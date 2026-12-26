@@ -1,0 +1,1121 @@
+import { HttpErrorResponse } from '@angular/common/http';
+import { Component, OnInit, inject, signal } from '@angular/core';
+import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
+import { Router } from '@angular/router';
+
+import { MembershipSummary } from '../../../core/models/auth.model';
+import { AuthService } from '../../../core/services/auth.service';
+import { GoogleIdentityService } from '../../../core/services/google-identity.service';
+import { TeamService } from '../../../core/services/team.service';
+import { ToastService } from '../../../core/services/toast.service';
+
+type AuthStep =
+  | 'login'
+  | 'register'
+  | 'invited'
+  | 'google-workspace'
+  | 'pick-workspace';
+
+@Component({
+  selector: 'app-login',
+  standalone: true,
+  imports: [ReactiveFormsModule],
+  template: `
+    <div class="saas-auth-shell">
+      <div class="saas-auth-box">
+        <div class="brand-mark-wrap">
+          <div class="brand-mark">SF</div>
+        </div>
+
+        <!-- ======================================================= -->
+        <!-- VISTA PRINCIPAL: GOOGLE + CORREO Y CONTRASEÑA JUNTOS    -->
+        <!-- ======================================================= -->
+        @if (step() === 'login') {
+          <div class="step-head">
+            <h1>Iniciar sesión</h1>
+            <p>Accede a tu espacio en SellFolder</p>
+          </div>
+
+          @if (errorMsg()) {
+            <div class="auth-error">{{ errorMsg() }}</div>
+          }
+
+          <button
+            type="button"
+            class="google-btn"
+            [disabled]="loading() || googleLoading()"
+            (click)="onContinueWithGoogle()"
+          >
+            @if (googleLoading()) {
+              <span class="sf-spinner sf-spinner-dark sf-spinner-xs"></span>
+            } @else {
+              <svg class="google-icon" viewBox="0 0 24 24" aria-hidden="true">
+                <path
+                  fill="#4285F4"
+                  d="M23.49 12.27c0-.79-.07-1.54-.19-2.27H12v4.51h6.47c-.29 1.48-1.14 2.73-2.4 3.58v3h3.86c2.26-2.09 3.56-5.17 3.56-8.82z"
+                />
+                <path
+                  fill="#34A853"
+                  d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.86-3c-1.08.72-2.45 1.16-4.07 1.16-3.13 0-5.78-2.11-6.73-4.96H1.29v3.09C3.26 21.3 7.31 24 12 24z"
+                />
+                <path
+                  fill="#FBBC05"
+                  d="M5.27 14.29c-.25-.72-.38-1.49-.38-2.29s.14-1.57.38-2.29V6.62H1.29a11.99 11.99 0 0 0 0 10.76l3.98-3.09z"
+                />
+                <path
+                  fill="#EA4335"
+                  d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.98 3.09c.95-2.85 3.6-4.96 6.73-4.96z"
+                />
+              </svg>
+            }
+            <span>{{ googleLoading() ? 'Conectando con Google...' : 'Continuar con Google' }}</span>
+          </button>
+
+          <div class="or-divider">
+            <span>o con tu correo</span>
+          </div>
+
+          <form [formGroup]="loginForm" (ngSubmit)="onSubmitLogin()" class="step-form">
+            <div class="form-field">
+              <label for="sf_login_email">Correo electrónico</label>
+              <input
+                id="sf_login_email"
+                type="email"
+                class="input input-lg"
+                formControlName="email"
+                placeholder="nombre@correo.com"
+                autocomplete="email"
+              />
+            </div>
+
+            <div class="form-field">
+              <label for="sf_login_pwd">Contraseña</label>
+              <div class="pwd-wrap">
+                <input
+                  id="sf_login_pwd"
+                  [type]="showPassword() ? 'text' : 'password'"
+                  class="input input-lg pwd-input"
+                  formControlName="password"
+                  placeholder="••••••••"
+                  autocomplete="current-password"
+                />
+                <button
+                  type="button"
+                  class="pwd-toggle"
+                  (click)="showPassword.set(!showPassword())"
+                  [attr.aria-label]="showPassword() ? 'Ocultar contraseña' : 'Ver contraseña'"
+                  [title]="showPassword() ? 'Ocultar contraseña' : 'Ver contraseña'"
+                >
+                  @if (showPassword()) {
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94" />
+                      <path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19" />
+                      <line x1="1" y1="1" x2="23" y2="23" />
+                    </svg>
+                  } @else {
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
+                      <circle cx="12" cy="12" r="3" />
+                    </svg>
+                  }
+                </button>
+              </div>
+            </div>
+
+            <button
+              type="submit"
+              class="btn btn-primary submit-lg"
+              [disabled]="loginForm.invalid || loading() || googleLoading()"
+            >
+              @if (loading()) {
+                <span class="sf-spinner sf-spinner-xs"></span>
+              }
+              <span>{{ loading() ? 'Iniciando sesión...' : 'Iniciar sesión' }}</span>
+            </button>
+          </form>
+
+          <div class="switch-mode-row">
+            <span>¿No tienes cuenta?</span>
+            <button type="button" class="switch-mode-btn" (click)="goToRegister()">
+              Crear cuenta
+            </button>
+          </div>
+        }
+
+        <!-- ======================================================= -->
+        <!-- VISTA REGISTRO: CREAR CUENTA Y ESPACIO EN UNA SOLA VISTA -->
+        <!-- ======================================================= -->
+        @if (step() === 'register') {
+          <div class="step-head">
+            <h1>Crear cuenta</h1>
+            <p>Configura tu cuenta y tu espacio de trabajo</p>
+          </div>
+
+          @if (errorMsg()) {
+            <div class="auth-error">{{ errorMsg() }}</div>
+          }
+
+          <button
+            type="button"
+            class="google-btn"
+            [disabled]="loading() || googleLoading()"
+            (click)="onContinueWithGoogle()"
+          >
+            @if (googleLoading()) {
+              <span class="sf-spinner sf-spinner-dark sf-spinner-xs"></span>
+            } @else {
+              <svg class="google-icon" viewBox="0 0 24 24" aria-hidden="true">
+                <path
+                  fill="#4285F4"
+                  d="M23.49 12.27c0-.79-.07-1.54-.19-2.27H12v4.51h6.47c-.29 1.48-1.14 2.73-2.4 3.58v3h3.86c2.26-2.09 3.56-5.17 3.56-8.82z"
+                />
+                <path
+                  fill="#34A853"
+                  d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.86-3c-1.08.72-2.45 1.16-4.07 1.16-3.13 0-5.78-2.11-6.73-4.96H1.29v3.09C3.26 21.3 7.31 24 12 24z"
+                />
+                <path
+                  fill="#FBBC05"
+                  d="M5.27 14.29c-.25-.72-.38-1.49-.38-2.29s.14-1.57.38-2.29V6.62H1.29a11.99 11.99 0 0 0 0 10.76l3.98-3.09z"
+                />
+                <path
+                  fill="#EA4335"
+                  d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.98 3.09c.95-2.85 3.6-4.96 6.73-4.96z"
+                />
+              </svg>
+            }
+            <span>{{ googleLoading() ? 'Conectando con Google...' : 'Registrarse con Google' }}</span>
+          </button>
+
+          <div class="or-divider">
+            <span>o con tu correo</span>
+          </div>
+
+          <form [formGroup]="registerForm" (ngSubmit)="onSubmitRegister()" class="step-form">
+            <div class="form-field">
+              <label for="sf_reg_name">Tu nombre</label>
+              <input
+                id="sf_reg_name"
+                type="text"
+                class="input input-lg"
+                formControlName="full_name"
+                placeholder="Ej. Maikol"
+                autocomplete="name"
+              />
+            </div>
+
+            <div class="form-field">
+              <label for="sf_reg_store">Nombre de tu espacio</label>
+              <input
+                id="sf_reg_store"
+                type="text"
+                class="input input-lg"
+                formControlName="store_name"
+                placeholder="Ej. Fotos y Pedidos Maikol"
+              />
+            </div>
+
+            <div class="form-field">
+              <label for="sf_reg_email">Correo electrónico</label>
+              <input
+                id="sf_reg_email"
+                type="email"
+                class="input input-lg"
+                formControlName="email"
+                placeholder="nombre@correo.com"
+                autocomplete="email"
+              />
+            </div>
+
+            <div class="form-field">
+              <label for="sf_reg_pwd">Contraseña</label>
+              <div class="pwd-wrap">
+                <input
+                  id="sf_reg_pwd"
+                  [type]="showPassword() ? 'text' : 'password'"
+                  class="input input-lg pwd-input"
+                  formControlName="password"
+                  placeholder="Mínimo 8 caracteres (letras y números)"
+                  autocomplete="new-password"
+                />
+                <button
+                  type="button"
+                  class="pwd-toggle"
+                  (click)="showPassword.set(!showPassword())"
+                  [attr.aria-label]="showPassword() ? 'Ocultar contraseña' : 'Ver contraseña'"
+                  [title]="showPassword() ? 'Ocultar contraseña' : 'Ver contraseña'"
+                >
+                  @if (showPassword()) {
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94" />
+                      <path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19" />
+                      <line x1="1" y1="1" x2="23" y2="23" />
+                    </svg>
+                  } @else {
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
+                      <circle cx="12" cy="12" r="3" />
+                    </svg>
+                  }
+                </button>
+              </div>
+            </div>
+
+            <button
+              type="submit"
+              class="btn btn-primary submit-lg"
+              [disabled]="registerForm.invalid || loading() || googleLoading()"
+            >
+              @if (loading()) {
+                <span class="sf-spinner sf-spinner-xs"></span>
+              }
+              <span>{{ loading() ? 'Creando espacio...' : 'Crear cuenta y espacio' }}</span>
+            </button>
+          </form>
+
+          <div class="switch-mode-row">
+            <span>¿Ya tienes cuenta?</span>
+            <button type="button" class="switch-mode-btn" (click)="goToLogin()">
+              Iniciar sesión
+            </button>
+          </div>
+        }
+
+        <!-- ======================================================= -->
+        <!-- VISTA INVITADO DETECTADO POR CORREO                     -->
+        <!-- ======================================================= -->
+        @if (step() === 'invited') {
+          <div class="step-head">
+            <h1>Tienes una invitación</h1>
+            <p>Asigna tu contraseña para entrar como invitado</p>
+          </div>
+
+          <div class="email-chip">
+            <span class="chip-mail">{{ activeEmail() }}</span>
+            <button type="button" class="chip-change" (click)="goToLogin()">Cambiar</button>
+          </div>
+
+          <div class="invite-spotlight">
+            <div class="inv-avatar">{{ storeInitials(invitedStoreNames()[0] || 'Espacio') }}</div>
+            <div class="inv-text">
+              <span class="inv-eyebrow">INVITACIÓN PENDIENTE</span>
+              <strong>{{ invitedStoreNames().join(' · ') }}</strong>
+            </div>
+          </div>
+
+          @if (errorMsg()) {
+            <div class="auth-error">{{ errorMsg() }}</div>
+          }
+
+          <form [formGroup]="invitedForm" (ngSubmit)="onSubmitInvited()" class="step-form">
+            <div class="form-field">
+              <label for="sf_inv_name">Tu nombre</label>
+              <input
+                id="sf_inv_name"
+                type="text"
+                class="input input-lg"
+                formControlName="full_name"
+                placeholder="Tu nombre y apellido"
+                autocomplete="name"
+              />
+            </div>
+
+            <div class="form-field">
+              <label for="sf_inv_pwd">Asignar contraseña</label>
+              <div class="pwd-wrap">
+                <input
+                  id="sf_inv_pwd"
+                  [type]="showPassword() ? 'text' : 'password'"
+                  class="input input-lg pwd-input"
+                  formControlName="password"
+                  placeholder="Mínimo 8 caracteres (letras y números)"
+                  autocomplete="new-password"
+                />
+                <button
+                  type="button"
+                  class="pwd-toggle"
+                  (click)="showPassword.set(!showPassword())"
+                  [attr.aria-label]="showPassword() ? 'Ocultar contraseña' : 'Ver contraseña'"
+                  [title]="showPassword() ? 'Ocultar contraseña' : 'Ver contraseña'"
+                >
+                  @if (showPassword()) {
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94" />
+                      <path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19" />
+                      <line x1="1" y1="1" x2="23" y2="23" />
+                    </svg>
+                  } @else {
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
+                      <circle cx="12" cy="12" r="3" />
+                    </svg>
+                  }
+                </button>
+              </div>
+            </div>
+
+            <button
+              type="submit"
+              class="btn btn-primary submit-lg"
+              [disabled]="invitedForm.invalid || loading()"
+            >
+              @if (loading()) {
+                <span class="sf-spinner sf-spinner-xs"></span>
+              }
+              <span>{{ loading() ? 'Entrando...' : 'Guardar contraseña y entrar' }}</span>
+            </button>
+          </form>
+
+          <div class="alt-action">
+            <button type="button" class="alt-link" (click)="switchToCreateOwnWorkspace()">
+              ¿Prefieres crear tu propio espacio independiente?
+            </button>
+          </div>
+        }
+
+        <!-- ======================================================= -->
+        <!-- PASO REGISTRO NUEVO CON GOOGLE (SOLO PIDE ESPACIO)      -->
+        <!-- ======================================================= -->
+        @if (step() === 'google-workspace') {
+          <div class="step-head">
+            <h1>Crea tu espacio</h1>
+            <p>Hola {{ googleVerifiedName() }}, ponle nombre a tu espacio de trabajo</p>
+          </div>
+
+          <div class="email-chip">
+            <span class="chip-mail">✓ {{ activeEmail() }}</span>
+            <button type="button" class="chip-change" (click)="goToLogin()">Cambiar</button>
+          </div>
+
+          @if (errorMsg()) {
+            <div class="auth-error">{{ errorMsg() }}</div>
+          }
+
+          <form
+            [formGroup]="googleWorkspaceForm"
+            (ngSubmit)="onSubmitGoogleWorkspace()"
+            class="step-form"
+          >
+            <div class="form-field">
+              <label for="sf_google_ws">Nombre de tu espacio</label>
+              <input
+                id="sf_google_ws"
+                type="text"
+                class="input input-lg"
+                formControlName="store_name"
+                placeholder="Ej. Maikol o nombre de tu espacio"
+              />
+            </div>
+
+            <button
+              type="submit"
+              class="btn btn-primary submit-lg"
+              [disabled]="googleWorkspaceForm.invalid || googleLoading()"
+            >
+              @if (googleLoading()) {
+                <span class="sf-spinner sf-spinner-xs"></span>
+              }
+              <span>{{ googleLoading() ? 'Creando espacio...' : 'Crear espacio y entrar' }}</span>
+            </button>
+          </form>
+        }
+
+        <!-- ======================================================= -->
+        <!-- SELECTOR DE ESPACIO (SI PERTENECE A 2 O MÁS ESPACIOS)   -->
+        <!-- ======================================================= -->
+        @if (step() === 'pick-workspace') {
+          <div class="step-head">
+            <h1>Selecciona un espacio</h1>
+            <p>Elige el espacio de trabajo al que quieres entrar</p>
+          </div>
+
+          <div class="workspaces-list">
+            @for (ws of workspaces(); track ws.tenant.id) {
+              <button
+                type="button"
+                class="ws-row"
+                [disabled]="loading()"
+                (click)="enterWorkspace(ws)"
+              >
+                <div class="ws-avatar">{{ storeInitials(ws.tenant.name) }}</div>
+                <div class="ws-meta">
+                  <span class="ws-name">{{ ws.tenant.name }}</span>
+                  <span class="ws-role">
+                    {{ ws.permissions.is_owner ? 'Propietario' : 'Invitado' }}
+                  </span>
+                </div>
+                <span class="ws-arrow">→</span>
+              </button>
+            }
+          </div>
+        }
+      </div>
+    </div>
+  `,
+  styles: [`
+    .saas-auth-shell {
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 1.5rem;
+      background:
+        radial-gradient(ellipse 80% 50% at 50% -10%, rgba(13, 148, 136, 0.08), transparent),
+        #f8fafc;
+    }
+    .saas-auth-box {
+      width: 100%;
+      max-width: 412px;
+      background: #ffffff;
+      border: 1px solid #e2e8f0;
+      border-radius: 16px;
+      padding: 2.15rem 2rem;
+      box-shadow:
+        0 1px 2px rgba(15, 23, 42, 0.03),
+        0 12px 32px -8px rgba(15, 23, 42, 0.07);
+    }
+    .brand-mark-wrap {
+      display: flex;
+      justify-content: center;
+      margin-bottom: 1.25rem;
+    }
+    .brand-mark {
+      width: 42px;
+      height: 42px;
+      border-radius: 11px;
+      background: #0f172a;
+      color: #ffffff;
+      font-weight: 800;
+      font-size: 0.92rem;
+      letter-spacing: -0.02em;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 2px 8px rgba(15, 23, 42, 0.16);
+    }
+    .step-head {
+      text-align: center;
+      margin-bottom: 1.35rem;
+    }
+    .step-head h1 {
+      margin: 0;
+      font-size: 1.34rem;
+      font-weight: 700;
+      letter-spacing: -0.025em;
+      color: #0f172a;
+    }
+    .step-head p {
+      margin: 0.35rem 0 0;
+      font-size: 0.88rem;
+      color: #64748b;
+      line-height: 1.4;
+    }
+
+    .google-btn {
+      width: 100%;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.65rem;
+      padding: 0.68rem 1rem;
+      border-radius: 10px;
+      border: 1px solid #cbd5e1;
+      background: #ffffff;
+      color: #0f172a;
+      font-size: 0.9rem;
+      font-weight: 600;
+      cursor: pointer;
+      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+      transition: background 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease;
+    }
+    .google-btn:hover:not(:disabled) {
+      background: #f8fafc;
+      border-color: #94a3b8;
+      box-shadow: 0 2px 6px rgba(15, 23, 42, 0.06);
+    }
+    .google-btn:disabled {
+      opacity: 0.65;
+      cursor: not-allowed;
+    }
+    .google-icon {
+      width: 18px;
+      height: 18px;
+      flex-shrink: 0;
+    }
+
+    .or-divider {
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+      margin: 1.1rem 0;
+      color: #94a3b8;
+      font-size: 0.76rem;
+      font-weight: 500;
+    }
+    .or-divider::before,
+    .or-divider::after {
+      content: '';
+      flex: 1;
+      height: 1px;
+      background: #e2e8f0;
+    }
+
+    .email-chip {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.5rem;
+      padding: 0.48rem 0.75rem;
+      margin-bottom: 1.1rem;
+      border-radius: 9px;
+      background: #f8fafc;
+      border: 1px solid #e2e8f0;
+    }
+    .chip-mail {
+      font-size: 0.83rem;
+      font-weight: 600;
+      color: #334155;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .chip-change {
+      border: none;
+      background: transparent;
+      color: #0d9488;
+      font-size: 0.78rem;
+      font-weight: 600;
+      cursor: pointer;
+      padding: 0;
+      flex-shrink: 0;
+    }
+    .chip-change:hover {
+      text-decoration: underline;
+    }
+
+    .invite-spotlight {
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+      padding: 0.75rem 0.85rem;
+      margin-bottom: 1.1rem;
+      border-radius: 11px;
+      background: #f0fdfa;
+      border: 1px solid #99f6e4;
+    }
+    .inv-avatar {
+      width: 36px;
+      height: 36px;
+      border-radius: 9px;
+      background: #0d9488;
+      color: #ffffff;
+      font-weight: 700;
+      font-size: 0.8rem;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+    .inv-text {
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+    }
+    .inv-eyebrow {
+      font-size: 0.66rem;
+      font-weight: 800;
+      letter-spacing: 0.05em;
+      color: #0f766e;
+    }
+    .inv-text strong {
+      font-size: 0.9rem;
+      color: #0f172a;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .auth-error {
+      padding: 0.68rem 0.85rem;
+      border-radius: 9px;
+      background: #fef2f2;
+      border: 1px solid #fecaca;
+      color: #dc2626;
+      font-size: 0.84rem;
+      font-weight: 500;
+      margin-bottom: 1rem;
+      line-height: 1.38;
+    }
+
+    .step-form {
+      display: flex;
+      flex-direction: column;
+      gap: 0.88rem;
+    }
+    .input-lg {
+      padding: 0.64rem 0.82rem;
+      font-size: 0.92rem;
+    }
+    .pwd-wrap {
+      position: relative;
+      display: flex;
+      align-items: center;
+    }
+    .pwd-input {
+      width: 100%;
+      padding-right: 2.6rem;
+    }
+    .pwd-toggle {
+      position: absolute;
+      right: 0.55rem;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 30px;
+      height: 30px;
+      border: none;
+      border-radius: 7px;
+      background: transparent;
+      color: #64748b;
+      cursor: pointer;
+      padding: 0;
+      transition: color 0.12s ease, background 0.12s ease;
+    }
+    .pwd-toggle:hover {
+      color: #0f172a;
+      background: #f1f5f9;
+    }
+    .submit-lg {
+      width: 100%;
+      padding: 0.68rem 1rem;
+      font-size: 0.9rem;
+      margin-top: 0.25rem;
+    }
+
+    .switch-mode-row {
+      margin-top: 1.25rem;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.4rem;
+      font-size: 0.85rem;
+      color: #64748b;
+    }
+    .switch-mode-btn {
+      border: none;
+      background: transparent;
+      color: #0f172a;
+      font-size: 0.85rem;
+      font-weight: 700;
+      cursor: pointer;
+      padding: 0;
+    }
+    .switch-mode-btn:hover {
+      color: #0d9488;
+      text-decoration: underline;
+    }
+
+    .alt-action {
+      margin-top: 1.15rem;
+      text-align: center;
+    }
+    .alt-link {
+      border: none;
+      background: transparent;
+      color: #64748b;
+      font-size: 0.8rem;
+      font-weight: 500;
+      cursor: pointer;
+      padding: 0;
+    }
+    .alt-link:hover {
+      color: #0f172a;
+      text-decoration: underline;
+    }
+
+    .workspaces-list {
+      display: flex;
+      flex-direction: column;
+      gap: 0.55rem;
+    }
+    .ws-row {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+      padding: 0.75rem 0.85rem;
+      border-radius: 11px;
+      border: 1px solid #e2e8f0;
+      background: #ffffff;
+      text-align: left;
+      cursor: pointer;
+      transition: border-color 0.14s ease, background 0.14s ease, transform 0.14s ease;
+    }
+    .ws-row:hover:not(:disabled) {
+      border-color: #94a3b8;
+      background: #f8fafc;
+      transform: translateY(-1px);
+    }
+    .ws-avatar {
+      width: 36px;
+      height: 36px;
+      border-radius: 9px;
+      background: #f1f5f9;
+      color: #0f172a;
+      font-weight: 700;
+      font-size: 0.8rem;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+    .ws-meta {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+    }
+    .ws-name {
+      font-size: 0.9rem;
+      font-weight: 600;
+      color: #0f172a;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .ws-role {
+      font-size: 0.76rem;
+      color: #64748b;
+    }
+    .ws-arrow {
+      color: #94a3b8;
+      font-weight: 600;
+      font-size: 0.95rem;
+    }
+  `],
+})
+export class LoginComponent implements OnInit {
+  private readonly fb = inject(FormBuilder);
+  private readonly auth = inject(AuthService);
+  private readonly googleIdentity = inject(GoogleIdentityService);
+  private readonly team = inject(TeamService);
+  private readonly router = inject(Router);
+  private readonly toast = inject(ToastService);
+
+  readonly step = signal<AuthStep>('login');
+  readonly activeEmail = signal('');
+  readonly invitedStoreNames = signal<string[]>([]);
+  readonly workspaces = signal<MembershipSummary[]>([]);
+  readonly loading = signal(false);
+  readonly googleLoading = signal(false);
+  readonly showPassword = signal(false);
+  readonly errorMsg = signal<string | null>(null);
+
+  readonly googleVerifiedName = signal('');
+  private pendingGoogleAccessToken: string | null = null;
+
+  readonly loginForm = this.fb.nonNullable.group({
+    email: ['', [Validators.required, Validators.email]],
+    password: ['', [Validators.required]],
+  });
+
+  readonly registerForm = this.fb.nonNullable.group({
+    full_name: ['', [Validators.required, Validators.minLength(2)]],
+    store_name: ['', [Validators.required, Validators.minLength(2)]],
+    email: ['', [Validators.required, Validators.email]],
+    password: [
+      '',
+      [
+        Validators.required,
+        Validators.minLength(8),
+        Validators.pattern(/^(?=.*[A-Za-z])(?=.*\d).{8,128}$/),
+      ],
+    ],
+  });
+
+  readonly invitedForm = this.fb.nonNullable.group({
+    full_name: ['', [Validators.required, Validators.minLength(2)]],
+    password: [
+      '',
+      [
+        Validators.required,
+        Validators.minLength(8),
+        Validators.pattern(/^(?=.*[A-Za-z])(?=.*\d).{8,128}$/),
+      ],
+    ],
+  });
+
+  readonly googleWorkspaceForm = this.fb.nonNullable.group({
+    store_name: ['', [Validators.required, Validators.minLength(2)]],
+  });
+
+  ngOnInit(): void {
+    void this.googleIdentity.warmup();
+  }
+
+  goToRegister(): void {
+    this.errorMsg.set(null);
+    const typedEmail = this.loginForm.getRawValue().email.trim();
+    if (typedEmail) {
+      this.registerForm.patchValue({ email: typedEmail });
+    }
+    this.step.set('register');
+  }
+
+  goToLogin(): void {
+    this.errorMsg.set(null);
+    this.pendingGoogleAccessToken = null;
+    const regEmail = this.registerForm.getRawValue().email.trim();
+    if (regEmail && !this.loginForm.getRawValue().email) {
+      this.loginForm.patchValue({ email: regEmail });
+    }
+    this.step.set('login');
+  }
+
+  switchToCreateOwnWorkspace(): void {
+    this.errorMsg.set(null);
+    const currentName = this.invitedForm.getRawValue().full_name;
+    this.registerForm.patchValue({
+      email: this.activeEmail(),
+      full_name: currentName || '',
+    });
+    this.step.set('register');
+  }
+
+  async onContinueWithGoogle(): Promise<void> {
+    if (this.googleLoading() || this.loading()) return;
+    this.errorMsg.set(null);
+    this.googleLoading.set(true);
+
+    try {
+      const accessToken = await this.googleIdentity.requestAccessToken();
+      this.pendingGoogleAccessToken = accessToken;
+
+      this.auth.authenticateWithGoogle({ access_token: accessToken }).subscribe({
+        next: (res) => {
+          this.googleLoading.set(false);
+          if (res.status === 'authenticated' && res.auth) {
+            const stores = res.auth.available_stores || [];
+            if (stores.length > 1) {
+              this.workspaces.set(stores);
+              this.step.set('pick-workspace');
+              return;
+            }
+            this.toast.success(`Bienvenido a ${res.auth.active_tenant.name}`);
+            void this.router.navigate(['/']);
+            return;
+          }
+
+          this.activeEmail.set(res.google_email || '');
+          this.googleVerifiedName.set(res.google_name || 'bienvenido');
+          this.googleWorkspaceForm.reset({
+            store_name: res.suggested_store_name || '',
+          });
+          this.step.set('google-workspace');
+          setTimeout(() => document.getElementById('sf_google_ws')?.focus(), 0);
+        },
+        error: (err: unknown) => {
+          this.googleLoading.set(false);
+          this.errorMsg.set(
+            err instanceof HttpErrorResponse
+              ? err.error?.detail || 'No se pudo completar el acceso con Google.'
+              : 'Error de conexión con el servidor.'
+          );
+        },
+      });
+    } catch (err: unknown) {
+      this.googleLoading.set(false);
+      const msg = err instanceof Error ? err.message : 'No se pudo conectar con Google.';
+      if (msg !== 'CLOSED' && !msg.includes('cancelado')) {
+        this.errorMsg.set(msg);
+      }
+    }
+  }
+
+  onSubmitGoogleWorkspace(): void {
+    if (
+      this.googleWorkspaceForm.invalid ||
+      this.googleLoading() ||
+      !this.pendingGoogleAccessToken
+    ) {
+      return;
+    }
+
+    this.googleLoading.set(true);
+    this.errorMsg.set(null);
+    const storeName = this.googleWorkspaceForm.getRawValue().store_name.trim();
+
+    this.auth
+      .authenticateWithGoogle({
+        access_token: this.pendingGoogleAccessToken,
+        store_name: storeName,
+      })
+      .subscribe({
+        next: (res) => {
+          this.googleLoading.set(false);
+          this.pendingGoogleAccessToken = null;
+          if (res.auth) {
+            this.toast.success(`Espacio "${res.auth.active_tenant.name}" listo.`);
+            void this.router.navigate(['/']);
+          }
+        },
+        error: (err: unknown) => {
+          this.googleLoading.set(false);
+          this.errorMsg.set(
+            err instanceof HttpErrorResponse
+              ? err.error?.detail || 'No se pudo crear el espacio.'
+              : 'Error de conexión.'
+          );
+        },
+      });
+  }
+
+  onSubmitLogin(): void {
+    if (this.loginForm.invalid || this.loading()) return;
+
+    const raw = this.loginForm.getRawValue();
+    const email = raw.email.trim().toLowerCase();
+    this.loading.set(true);
+    this.errorMsg.set(null);
+
+    this.auth
+      .login({
+        email,
+        password: raw.password,
+      })
+      .subscribe({
+        next: (res) => {
+          this.loading.set(false);
+          const stores = res.available_stores || [];
+          if (stores.length > 1) {
+            this.workspaces.set(stores);
+            this.step.set('pick-workspace');
+            return;
+          }
+          void this.router.navigate(['/']);
+        },
+        error: (err: unknown) => {
+          // Si es un invitado que aún no había asignado su contraseña, detecta su invitación
+          if (err instanceof HttpErrorResponse && err.status === 401) {
+            this.auth.lookupEmail(email).subscribe({
+              next: (lookup) => {
+                this.loading.set(false);
+                if (lookup.next_step === 'invited') {
+                  this.activeEmail.set(lookup.email);
+                  this.invitedStoreNames.set(lookup.invited_store_names || []);
+                  this.invitedForm.reset({
+                    full_name: lookup.suggested_name || '',
+                    password: '',
+                  });
+                  this.step.set('invited');
+                  return;
+                }
+                this.errorMsg.set(err.error?.detail || 'Correo o contraseña incorrectos.');
+              },
+              error: () => {
+                this.loading.set(false);
+                this.errorMsg.set(err.error?.detail || 'Correo o contraseña incorrectos.');
+              },
+            });
+            return;
+          }
+
+          this.loading.set(false);
+          this.errorMsg.set(
+            err instanceof HttpErrorResponse
+              ? err.error?.detail || 'Correo o contraseña incorrectos.'
+              : 'Error de conexión.'
+          );
+        },
+      });
+  }
+
+  onSubmitRegister(): void {
+    if (this.registerForm.invalid || this.loading()) return;
+
+    this.loading.set(true);
+    this.errorMsg.set(null);
+    const raw = this.registerForm.getRawValue();
+
+    this.auth
+      .registerOwner({
+        email: raw.email.trim().toLowerCase(),
+        full_name: raw.full_name.trim(),
+        store_name: raw.store_name.trim(),
+        password: raw.password,
+      })
+      .subscribe({
+        next: (res) => {
+          this.loading.set(false);
+          this.toast.success(`Espacio "${res.active_tenant.name}" listo.`);
+          void this.router.navigate(['/']);
+        },
+        error: (err: unknown) => {
+          this.loading.set(false);
+          this.errorMsg.set(
+            err instanceof HttpErrorResponse
+              ? err.error?.detail || 'No se pudo crear el espacio.'
+              : 'Error de conexión.'
+          );
+        },
+      });
+  }
+
+  onSubmitInvited(): void {
+    if (this.invitedForm.invalid || this.loading()) return;
+
+    this.loading.set(true);
+    this.errorMsg.set(null);
+    const raw = this.invitedForm.getRawValue();
+
+    this.team
+      .activateInvitedEmployeeByEmail({
+        email: this.activeEmail(),
+        full_name: raw.full_name.trim(),
+        password: raw.password,
+      })
+      .subscribe({
+        next: (res) => {
+          this.loading.set(false);
+          this.toast.success(`Bienvenido a ${res.active_tenant.name}`);
+          void this.router.navigate(['/']);
+        },
+        error: (err: unknown) => {
+          this.loading.set(false);
+          this.errorMsg.set(
+            err instanceof HttpErrorResponse
+              ? err.error?.detail || 'No se pudo completar el acceso.'
+              : 'Error de conexión.'
+          );
+        },
+      });
+  }
+
+  enterWorkspace(ws: MembershipSummary): void {
+    if (this.loading()) return;
+    if (this.auth.activeTenant()?.id === ws.tenant.id) {
+      void this.router.navigate(['/']);
+      return;
+    }
+
+    this.loading.set(true);
+    this.auth.switchTenant(ws.tenant.id).subscribe({
+      next: () => {
+        this.loading.set(false);
+        void this.router.navigate(['/']);
+      },
+      error: () => {
+        this.loading.set(false);
+        this.toast.error('No se pudo abrir ese espacio.');
+      },
+    });
+  }
+
+  storeInitials(name: string): string {
+    return (name || 'E')
+      .trim()
+      .split(/\s+/)
+      .slice(0, 2)
+      .map((w) => w[0]?.toUpperCase() || '')
+      .join('');
+  }
+}

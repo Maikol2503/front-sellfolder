@@ -1,0 +1,233 @@
+import { HttpClient, HttpParams } from '@angular/common/http';
+import { Injectable, inject, signal } from '@angular/core';
+import { Observable, tap } from 'rxjs';
+
+import { environment } from '../../../environments/environment';
+import {
+  NotificationItem,
+  NotificationListResponse,
+  UnreadCountResponse,
+} from '../models/notification.model';
+import { ToastService } from './toast.service';
+
+export type BrowserNotificationState = NotificationPermission | 'unsupported';
+
+const ALERTED_STORAGE_KEY = 'sf_alerted_notification_ids';
+const MAX_STORED_ALERT_IDS = 120;
+
+@Injectable({ providedIn: 'root' })
+export class NotificationService {
+  private readonly http = inject(HttpClient);
+  private readonly toast = inject(ToastService);
+  private readonly api = `${environment.apiUrl}/notifications`;
+
+  readonly unreadCount = signal(0);
+  readonly browserPermission = signal<BrowserNotificationState>(this.readBrowserPermission());
+
+  private swRegistrationPromise: Promise<ServiceWorkerRegistration | null> | null = null;
+  private fetchingNewAlerts = false;
+
+  constructor() {
+    if (this.supportsBrowserNotifications()) {
+      void this.ensureServiceWorker();
+    }
+  }
+
+  private supportsBrowserNotifications(): boolean {
+    return typeof window !== 'undefined' && 'Notification' in window;
+  }
+
+  private readBrowserPermission(): BrowserNotificationState {
+    if (!this.supportsBrowserNotifications()) {
+      return 'unsupported';
+    }
+    return Notification.permission;
+  }
+
+  private async ensureServiceWorker(): Promise<ServiceWorkerRegistration | null> {
+    if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) {
+      return null;
+    }
+    if (!this.swRegistrationPromise) {
+      this.swRegistrationPromise = navigator.serviceWorker
+        .register('/sw.js')
+        .catch(() => null);
+    }
+    return this.swRegistrationPromise;
+  }
+
+  async requestBrowserPermission(): Promise<BrowserNotificationState> {
+    if (!this.supportsBrowserNotifications()) {
+      this.browserPermission.set('unsupported');
+      return 'unsupported';
+    }
+    try {
+      await this.ensureServiceWorker();
+      const result = await Notification.requestPermission();
+      this.browserPermission.set(result);
+      if (result === 'granted') {
+        this.toast.success('Avisos activados en este dispositivo.');
+      } else if (result === 'denied') {
+        this.toast.error('Permiso bloqueado en el navegador. Actívalo en la configuración del sitio.');
+      }
+      return result;
+    } catch {
+      const current = this.readBrowserPermission();
+      this.browserPermission.set(current);
+      return current;
+    }
+  }
+
+  async sendTestDeviceNotification(): Promise<void> {
+    const state = this.readBrowserPermission();
+    this.browserPermission.set(state);
+    if (state !== 'granted') {
+      const next = await this.requestBrowserPermission();
+      if (next !== 'granted') return;
+    }
+    await this.showNativeNotification(
+      'SellFolder · Avisos activos',
+      'Cuando alguien venda un producto que tienes apartado, te saltará aquí.',
+      'sf-test-notification'
+    );
+  }
+
+  listNotifications(
+    onlyUnread = false,
+    limit = 30,
+    offset = 0
+  ): Observable<NotificationListResponse> {
+    let params = new HttpParams().set('limit', limit).set('offset', offset);
+    if (onlyUnread) {
+      params = params.set('only_unread', true);
+    }
+    return this.http.get<NotificationListResponse>(this.api, { params }).pipe(
+      tap((res) => this.unreadCount.set(res.unread_count))
+    );
+  }
+
+  refreshUnreadCount(): void {
+    this.http.get<UnreadCountResponse>(`${this.api}/unread-count`).subscribe({
+      next: (res) => {
+        this.unreadCount.set(res.unread_count);
+        if (res.unread_count > 0) {
+          this.checkAndDispatchNewAlerts();
+        }
+      },
+      error: () => {
+        // Silencioso en polling en segundo plano
+      },
+    });
+  }
+
+  private checkAndDispatchNewAlerts(): void {
+    if (this.fetchingNewAlerts) return;
+    this.fetchingNewAlerts = true;
+
+    const params = new HttpParams().set('limit', 5).set('offset', 0).set('only_unread', true);
+    this.http.get<NotificationListResponse>(this.api, { params }).subscribe({
+      next: (res) => {
+        this.fetchingNewAlerts = false;
+        const alerted = this.loadAlertedIds();
+        const fresh = res.items.filter((item) => !alerted.has(item.id));
+        if (fresh.length === 0) return;
+
+        for (const item of fresh) {
+          alerted.add(item.id);
+        }
+        this.saveAlertedIds(alerted);
+
+        // Mostrar aviso visual en la app y notificación nativa del sistema (PC / móvil)
+        for (const item of fresh.slice(0, 3)) {
+          this.toast.show(`${item.title}: ${item.message}`, 'info', 6000);
+          void this.showNativeNotification(
+            item.title,
+            item.message,
+            `sf-notif-${item.id}`,
+            item.thumbnail_data_url || undefined
+          );
+        }
+      },
+      error: () => {
+        this.fetchingNewAlerts = false;
+      },
+    });
+  }
+
+  private async showNativeNotification(
+    title: string,
+    body: string,
+    tag: string,
+    icon?: string
+  ): Promise<void> {
+    if (!this.supportsBrowserNotifications() || Notification.permission !== 'granted') {
+      return;
+    }
+
+    const options: NotificationOptions = {
+      body,
+      icon: icon || '/favicon.ico',
+      badge: '/favicon.ico',
+      tag,
+      data: { url: '/notifications' },
+    };
+
+    try {
+      const reg = await this.ensureServiceWorker();
+      if (reg && 'showNotification' in reg) {
+        await reg.showNotification(title, options);
+        return;
+      }
+    } catch {
+      // Fallback al constructor estándar en escritorio
+    }
+
+    try {
+      const notif = new Notification(title, options);
+      notif.onclick = () => {
+        window.focus();
+        notif.close();
+      };
+    } catch {
+      // En algunos navegadores móviles solo se permite vía ServiceWorkerRegistration
+    }
+  }
+
+  private loadAlertedIds(): Set<string> {
+    try {
+      const raw = localStorage.getItem(ALERTED_STORAGE_KEY);
+      if (!raw) return new Set<string>();
+      const parsed = JSON.parse(raw);
+      return Array.isArray(parsed) ? new Set<string>(parsed.map(String)) : new Set<string>();
+    } catch {
+      return new Set<string>();
+    }
+  }
+
+  private saveAlertedIds(ids: Set<string>): void {
+    try {
+      const trimmed = Array.from(ids).slice(-MAX_STORED_ALERT_IDS);
+      localStorage.setItem(ALERTED_STORAGE_KEY, JSON.stringify(trimmed));
+    } catch {
+      // Ignorar si localStorage no está disponible
+    }
+  }
+
+  markRead(notificationId: string): Observable<NotificationItem> {
+    return this.http.post<NotificationItem>(`${this.api}/${notificationId}/read`, {}).pipe(
+      tap(() => {
+        this.unreadCount.update((n) => Math.max(0, n - 1));
+      })
+    );
+  }
+
+  markAllRead(): Observable<{ marked_count: number }> {
+    return this.http.post<{ marked_count: number }>(`${this.api}/read-all`, {}).pipe(
+      tap(() => this.unreadCount.set(0))
+    );
+  }
+
+  resetLocalCount(): void {
+    this.unreadCount.set(0);
+  }
+}
