@@ -132,7 +132,7 @@ import { ToastService } from '../../core/services/toast.service';
                 type="file"
                 multiple
                 accept="image/jpeg,image/png,image/webp"
-                (change)="onNewGarmentFilesPicked($event)"
+                (change)="onNewProductFilesPicked($event)"
                 hidden
               />
             </label>
@@ -654,13 +654,13 @@ export class SidebarComponent implements OnInit, OnDestroy {
     }
   }
 
-  onNewGarmentFilesPicked(event: Event): void {
+  onNewProductFilesPicked(event: Event): void {
     const input = event.target as HTMLInputElement;
     if (input.files?.length) {
       const files = Array.from(input.files);
       input.value = '';
       this.layout.closeMobileSidebar();
-      this.catalog.startVirtualGarmentFromFiles(files);
+      this.catalog.startVirtualProductFromFiles(files);
     }
   }
 

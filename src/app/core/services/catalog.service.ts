@@ -1,27 +1,27 @@
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Injectable, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
-import { Observable, firstValueFrom } from 'rxjs';
+import { Observable } from 'rxjs';
 
 import { environment } from '../../../environments/environment';
 import {
-  AIGenerateGroupResponse,
-  CreateGarmentRequest,
-  CreatePhotoGroupRequest,
-  GarmentDetail,
-  GarmentStatus,
-  GarmentSummary,
-  PhotoGroup,
-  UpdateGarmentRequest,
-  UpdatePhotoGroupRequest,
+  AIGenerateFolderResponse,
+  CreateFolderRequest,
+  CreateProductRequest,
+  Folder,
+  ProductDetail,
+  ProductStatus,
+  ProductSummary,
+  UpdateFolderRequest,
+  UpdateProductRequest,
 } from '../models/catalog.model';
 import { PaginatedResponse } from '../models/pagination.model';
 import { ToastService } from './toast.service';
 
-export interface ListGarmentsQuery {
+export interface ListProductsQuery {
   q?: string;
-  status?: GarmentStatus | null;
-  has_available_groups?: boolean | null;
+  status?: ProductStatus | null;
+  has_available_folders?: boolean | null;
   taken_by_user_id?: string | null;
   is_published?: boolean | null;
   only_trashed?: boolean;
@@ -34,14 +34,14 @@ export class CatalogService {
   private readonly http = inject(HttpClient);
   private readonly router = inject(Router);
   private readonly toast = inject(ToastService);
-  private readonly garmentsApi = `${environment.apiUrl}/garments`;
-  private readonly groupsApi = `${environment.apiUrl}/photo-groups`;
+  private readonly productsApi = `${environment.apiUrl}/products`;
+  private readonly foldersApi = `${environment.apiUrl}/folders`;
 
-  readonly creatingQuickGarment = signal(false);
-  private readonly pendingFilesByGarment = new Map<string, File[]>();
+  readonly creatingQuickProduct = signal(false);
+  private readonly pendingFilesByProduct = new Map<string, File[]>();
   private readonly virtualDrafts = new Map<string, File[]>();
 
-  startVirtualGarmentFromFiles(rawFiles: File[]): void {
+  startVirtualProductFromFiles(rawFiles: File[]): void {
     const images = rawFiles.filter((f) =>
       ['image/jpeg', 'image/png', 'image/webp'].includes(f.type)
     );
@@ -52,7 +52,7 @@ export class CatalogService {
 
     const draftId = `draft-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
     this.virtualDrafts.set(draftId, images);
-    void this.router.navigate(['/garments', draftId]);
+    void this.router.navigate(['/products', draftId]);
   }
 
   consumeVirtualDraft(draftId: string): File[] | null {
@@ -61,13 +61,13 @@ export class CatalogService {
     return files;
   }
 
-  takePendingUploadFiles(garmentId: string): File[] {
-    const files = this.pendingFilesByGarment.get(garmentId) || [];
-    this.pendingFilesByGarment.delete(garmentId);
+  takePendingUploadFiles(productId: string): File[] {
+    const files = this.pendingFilesByProduct.get(productId) || [];
+    this.pendingFilesByProduct.delete(productId);
     return files;
   }
 
-  listGarments(query: ListGarmentsQuery = {}): Observable<PaginatedResponse<GarmentSummary>> {
+  listProducts(query: ListProductsQuery = {}): Observable<PaginatedResponse<ProductSummary>> {
     let params = new HttpParams()
       .set('limit', query.limit ?? 24)
       .set('offset', query.offset ?? 0);
@@ -78,8 +78,8 @@ export class CatalogService {
     if (query.status) {
       params = params.set('status', query.status);
     }
-    if (query.has_available_groups !== undefined && query.has_available_groups !== null) {
-      params = params.set('has_available_groups', query.has_available_groups);
+    if (query.has_available_folders !== undefined && query.has_available_folders !== null) {
+      params = params.set('has_available_folders', query.has_available_folders);
     }
     if (query.taken_by_user_id?.trim()) {
       params = params.set('taken_by_user_id', query.taken_by_user_id.trim());
@@ -91,55 +91,55 @@ export class CatalogService {
       params = params.set('only_trashed', true);
     }
 
-    return this.http.get<PaginatedResponse<GarmentSummary>>(this.garmentsApi, { params });
+    return this.http.get<PaginatedResponse<ProductSummary>>(this.productsApi, { params });
   }
 
-  getGarment(
-    garmentId: string,
-    groupsLimit = 20,
-    groupsOffset = 0,
-    includeTrashedGroups = false
-  ): Observable<GarmentDetail> {
+  getProduct(
+    productId: string,
+    foldersLimit = 20,
+    foldersOffset = 0,
+    includeTrashedFolders = false
+  ): Observable<ProductDetail> {
     const params = new HttpParams()
-      .set('groups_limit', groupsLimit)
-      .set('groups_offset', groupsOffset)
-      .set('include_trashed_groups', includeTrashedGroups);
-    return this.http.get<GarmentDetail>(`${this.garmentsApi}/${garmentId}`, { params });
+      .set('folders_limit', foldersLimit)
+      .set('folders_offset', foldersOffset)
+      .set('include_trashed_folders', includeTrashedFolders);
+    return this.http.get<ProductDetail>(`${this.productsApi}/${productId}`, { params });
   }
 
-  createGarment(payload: CreateGarmentRequest): Observable<GarmentDetail> {
-    return this.http.post<GarmentDetail>(this.garmentsApi, payload);
+  createProduct(payload: CreateProductRequest): Observable<ProductDetail> {
+    return this.http.post<ProductDetail>(this.productsApi, payload);
   }
 
-  updateGarment(garmentId: string, payload: UpdateGarmentRequest): Observable<GarmentDetail> {
-    return this.http.patch<GarmentDetail>(`${this.garmentsApi}/${garmentId}`, payload);
+  updateProduct(productId: string, payload: UpdateProductRequest): Observable<ProductDetail> {
+    return this.http.patch<ProductDetail>(`${this.productsApi}/${productId}`, payload);
   }
 
-  updateGarmentStatus(garmentId: string, status: GarmentStatus): Observable<GarmentDetail> {
-    return this.http.post<GarmentDetail>(`${this.garmentsApi}/${garmentId}/status`, { status });
+  updateProductStatus(productId: string, status: ProductStatus): Observable<ProductDetail> {
+    return this.http.post<ProductDetail>(`${this.productsApi}/${productId}/status`, { status });
   }
 
-  trashGarment(garmentId: string): Observable<void> {
-    return this.http.delete<void>(`${this.garmentsApi}/${garmentId}`);
+  trashProduct(productId: string): Observable<void> {
+    return this.http.delete<void>(`${this.productsApi}/${productId}`);
   }
 
-  restoreGarment(garmentId: string): Observable<GarmentDetail> {
-    return this.http.post<GarmentDetail>(`${this.garmentsApi}/${garmentId}/restore`, {});
+  restoreProduct(productId: string): Observable<ProductDetail> {
+    return this.http.post<ProductDetail>(`${this.productsApi}/${productId}/restore`, {});
   }
 
-  permanentDeleteGarment(garmentId: string): Observable<void> {
-    return this.http.delete<void>(`${this.garmentsApi}/${garmentId}/permanent`);
+  permanentDeleteProduct(productId: string): Observable<void> {
+    return this.http.delete<void>(`${this.productsApi}/${productId}/permanent`);
   }
 
-  listPhotoGroups(
-    garmentId: string,
+  listFolders(
+    productId: string,
     options: {
       is_taken?: boolean | null;
       only_trashed?: boolean;
       limit?: number;
       offset?: number;
     } = {}
-  ): Observable<PaginatedResponse<PhotoGroup>> {
+  ): Observable<PaginatedResponse<Folder>> {
     let params = new HttpParams()
       .set('limit', options.limit ?? 20)
       .set('offset', options.offset ?? 0);
@@ -151,55 +151,74 @@ export class CatalogService {
       params = params.set('only_trashed', true);
     }
 
-    return this.http.get<PaginatedResponse<PhotoGroup>>(
-      `${this.garmentsApi}/${garmentId}/groups`,
+    return this.http.get<PaginatedResponse<Folder>>(
+      `${this.productsApi}/${productId}/folders`,
       { params }
     );
   }
 
-  createPhotoGroup(garmentId: string, payload: CreatePhotoGroupRequest): Observable<PhotoGroup> {
-    return this.http.post<PhotoGroup>(`${this.garmentsApi}/${garmentId}/groups`, payload);
+  createFolder(productId: string, payload: CreateFolderRequest): Observable<Folder> {
+    return this.http.post<Folder>(`${this.productsApi}/${productId}/folders`, payload);
   }
 
-  updatePhotoGroup(groupId: string, payload: UpdatePhotoGroupRequest): Observable<PhotoGroup> {
-    return this.http.patch<PhotoGroup>(`${this.groupsApi}/${groupId}`, payload);
+  updateFolder(folderId: string, payload: UpdateFolderRequest): Observable<Folder> {
+    return this.http.patch<Folder>(`${this.foldersApi}/${folderId}`, payload);
   }
 
-  takePhotoGroup(groupId: string, note?: string | null): Observable<PhotoGroup> {
-    return this.http.post<PhotoGroup>(`${this.groupsApi}/${groupId}/take`, {
+  takeFolder(folderId: string, note?: string | null): Observable<Folder> {
+    return this.http.post<Folder>(`${this.foldersApi}/${folderId}/take`, {
       note: note?.trim() || null,
     });
   }
 
-  releasePhotoGroup(groupId: string): Observable<PhotoGroup> {
-    return this.http.post<PhotoGroup>(`${this.groupsApi}/${groupId}/release`, {});
+  releaseFolder(folderId: string): Observable<Folder> {
+    return this.http.post<Folder>(`${this.foldersApi}/${folderId}/release`, {});
   }
 
-  setPhotoGroupPublished(groupId: string, isPublished: boolean): Observable<PhotoGroup> {
-    return this.http.post<PhotoGroup>(`${this.groupsApi}/${groupId}/publish`, {
+  setFolderPublished(folderId: string, isPublished: boolean): Observable<Folder> {
+    return this.http.post<Folder>(`${this.foldersApi}/${folderId}/publish`, {
       is_published: isPublished,
     });
   }
 
-  trashPhotoGroup(groupId: string): Observable<void> {
-    return this.http.delete<void>(`${this.groupsApi}/${groupId}`);
+  trashFolder(folderId: string): Observable<void> {
+    return this.http.delete<void>(`${this.foldersApi}/${folderId}`);
   }
 
-  restorePhotoGroup(groupId: string): Observable<PhotoGroup> {
-    return this.http.post<PhotoGroup>(`${this.groupsApi}/${groupId}/restore`, {});
+  restoreFolder(folderId: string): Observable<Folder> {
+    return this.http.post<Folder>(`${this.foldersApi}/${folderId}/restore`, {});
   }
 
-  permanentDeletePhotoGroup(groupId: string): Observable<void> {
-    return this.http.delete<void>(`${this.groupsApi}/${groupId}/permanent`);
+  permanentDeleteFolder(folderId: string): Observable<void> {
+    return this.http.delete<void>(`${this.foldersApi}/${folderId}/permanent`);
   }
 
-  /**
-   * Genera título y descripción SEO en UNA SOLA CONSULTA a la IA (sin operadores retry).
-   */
-  generateGroupDetailsWithAi(groupId: string): Observable<AIGenerateGroupResponse> {
-    return this.http.post<AIGenerateGroupResponse>(
-      `${this.groupsApi}/${groupId}/generate-ai`,
+  generateFolderDetailsWithAi(folderId: string): Observable<AIGenerateFolderResponse> {
+    return this.http.post<AIGenerateFolderResponse>(
+      `${this.foldersApi}/${folderId}/generate-ai`,
       {}
+    );
+  }
+
+  generateAiPreviewFromFiles(
+    files: File[],
+    opts?: { brand?: string; size?: string; productId?: string; folderId?: string }
+  ): Observable<AIGenerateFolderResponse> {
+    const form = new FormData();
+    for (const file of files.slice(0, 6)) {
+      form.append('files', file, file.name);
+    }
+    if (opts?.brand?.trim()) form.append('brand', opts.brand.trim());
+    if (opts?.size?.trim()) form.append('size', opts.size.trim());
+    if (opts?.productId && !opts.productId.startsWith('draft-')) {
+      form.append('product_id', opts.productId);
+    }
+    if (opts?.folderId && !opts.folderId.startsWith('draft-')) {
+      form.append('folder_id', opts.folderId);
+    }
+    return this.http.post<AIGenerateFolderResponse>(
+      `${this.foldersApi}/generate-ai-preview`,
+      form
     );
   }
 }

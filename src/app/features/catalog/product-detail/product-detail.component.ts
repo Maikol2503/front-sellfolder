@@ -1,4 +1,4 @@
-import { DatePipe, Location } from '@angular/common';
+import { DatePipe, Location, NgTemplateOutlet } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, HostListener, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
@@ -6,11 +6,11 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { Subscription, firstValueFrom } from 'rxjs';
 
 import {
-  GarmentDetail,
-  GarmentStatus,
+  ProductDetail,
+  ProductStatus,
   Photo,
-  PhotoGroup,
-  UpdateGarmentRequest,
+  Folder,
+  UpdateProductRequest,
 } from '../../../core/models/catalog.model';
 import { AuthService } from '../../../core/services/auth.service';
 import { CatalogService } from '../../../core/services/catalog.service';
@@ -21,16 +21,16 @@ import { SecureImgComponent } from '../../../shared/components/secure-img/secure
 
 interface PendingPhotoUpload {
   tempId: string;
-  groupId: string | null;
+  folderId: string | null;
   previewUrl: string;
   filename: string;
   file: File;
 }
 
 @Component({
-  selector: 'app-garment-detail',
+  selector: 'app-product-detail',
   standalone: true,
-  imports: [RouterLink, FormsModule, DatePipe, SecureImgComponent, PhotoLightboxComponent],
+  imports: [RouterLink, FormsModule, DatePipe, NgTemplateOutlet, SecureImgComponent, PhotoLightboxComponent],
   template: `
     @if (loading()) {
       <div class="sf-page-loader">
@@ -42,7 +42,7 @@ interface PendingPhotoUpload {
         <a routerLink="/" class="btn btn-secondary">← Volver a Productos</a>
       </div>
     } @else {
-      <!-- BARRA SUPERIOR MÍNIMA DE LA PRENDA -->
+      <!-- BARRA SUPERIOR DEL PRODUCTO -->
       <header class="garment-topbar">
         <div class="topbar-left">
           <button
@@ -123,7 +123,7 @@ interface PendingPhotoUpload {
               }
             }
             @if (garment()!.status === 'sold') {
-              <span class="badge badge-danger">VENDIDA</span>
+              <span class="badge badge-danger">VENDIDO</span>
             } @else {
               <span class="badge badge-success">Disponible</span>
             }
@@ -131,7 +131,7 @@ interface PendingPhotoUpload {
         </div>
 
         <div class="topbar-actions">
-          @if (auth.hasPermission('can_take') || auth.hasPermission('can_edit')) {
+          @if ((auth.hasPermission('can_take') || auth.hasPermission('can_edit')) && !garment()!.id.startsWith('draft-')) {
             <button
               type="button"
               class="btn btn-secondary btn-sm"
@@ -144,24 +144,33 @@ interface PendingPhotoUpload {
               <span>{{ garment()!.status === 'sold' ? '↺ Marcar disponible' : '💰 Marcar vendido' }}</span>
             </button>
           }
-          @if (auth.hasPermission('can_delete')) {
+          @if (auth.hasPermission('can_delete') && !garment()!.id.startsWith('draft-')) {
             <button
               type="button"
-              class="btn btn-danger btn-sm"
+              class="btn btn-danger trash-icon-btn"
               [disabled]="trashingGarment()"
+              title="Eliminar producto"
+              aria-label="Eliminar producto"
               (click)="trashWholeGarment()"
             >
               @if (trashingGarment()) {
                 <span class="sf-spinner sf-spinner-dark sf-spinner-xs"></span>
+              } @else {
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <polyline points="3 6 5 6 21 6" />
+                  <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
+                  <path d="M10 11v6" />
+                  <path d="M14 11v6" />
+                  <path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2" />
+                </svg>
               }
-              <span>🗑 Eliminar producto</span>
             </button>
           }
         </div>
       </header>
 
       <!-- =================================================================== -->
-      <!-- VENTANA ESTILO GOOGLE CHROME: GRUPO 1 POR DEFECTO + NUEVAS PESTAÑAS -->
+      <!-- VENTANA ESTILO GOOGLE CHROME: CARPETA 1 POR DEFECTO + NUEVAS PESTAÑAS -->
       <!-- =================================================================== -->
       <div class="chrome-shell">
         <!-- 1. BARRA DE VIÑETAS / PESTAÑAS ARRIBA ESTILO GOOGLE CHROME -->
@@ -183,8 +192,8 @@ interface PendingPhotoUpload {
                   groupDisplayName(grp) +
                   (grp.is_taken
                     ? grp.is_published
-                      ? ' · Apartado y ya publicado'
-                      : ' · Apartado (pendiente por publicar)'
+                      ? ' · Apartada y ya publicada'
+                      : ' · Apartada (pendiente por publicar)'
                     : ' · Libre para publicar')
                 "
               >
@@ -200,7 +209,7 @@ interface PendingPhotoUpload {
                     [id]="'tab-rename-' + grp.id"
                     type="text"
                     class="tab-rename-input"
-                    [placeholder]="'Grupo ' + grp.group_number"
+                    [placeholder]="'Carpeta ' + grp.folder_number"
                     [(ngModel)]="inlineGroupNameDraft"
                     [disabled]="savingGroupName()"
                     maxlength="60"
@@ -239,7 +248,7 @@ interface PendingPhotoUpload {
                     <button
                       type="button"
                       class="tab-edit-btn"
-                      title="Renombrar grupo"
+                      title="Renombrar carpeta"
                       (click)="startEditingGroupName(grp, $event)"
                     >
                       <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -249,11 +258,11 @@ interface PendingPhotoUpload {
                     </button>
                   }
 
-                  @if (groups().length > 1 && auth.hasPermission('can_delete')) {
+                  @if (groups().length > 1 && auth.hasPermission('can_delete') && !grp.id.startsWith('draft-')) {
                     <button
                       type="button"
                       class="tab-close"
-                      title="Cerrar y enviar este grupo a la papelera"
+                      title="Cerrar y enviar esta carpeta a la papelera"
                       (click)="onCloseGroupTab(grp, $event)"
                     >
                       ✕
@@ -263,23 +272,23 @@ interface PendingPhotoUpload {
               </div>
             }
 
-            <!-- Fallback solo si un usuario sin permiso de crear abre una prenda antigua sin grupos -->
+            <!-- Fallback solo si un usuario sin permiso de crear abre un producto antiguo sin carpetas -->
             @if (groups().length === 0) {
               <div role="tab" class="chrome-tab is-active">
                 <span class="tab-dot dot-free"></span>
-                <span class="tab-title">Grupo 1</span>
+                <span class="tab-title">Carpeta 1</span>
               </div>
             }
 
-            <!-- Botón '+' estilo Google Chrome para abrir Grupo 2, Grupo 3... -->
+            <!-- Botón '+' estilo Google Chrome para abrir Carpeta 2, Carpeta 3... -->
             @if (auth.hasPermission('can_create')) {
               <button
                 type="button"
                 class="chrome-new-tab"
                 [class.is-drop-target]="hoveredDropTarget() === 'new'"
                 [disabled]="creatingGroup()"
-                title="Abrir nuevo grupo de fotos (también puedes arrastrar fotos encima)"
-                (click)="createPhotoGroupAndActivate()"
+                title="Abrir nueva carpeta (también puedes arrastrar fotos encima)"
+                (click)="createFolderAndActivate()"
                 (dragover)="onTabDragOver($event, 'new')"
                 (dragleave)="onTabDragLeave('new')"
                 (drop)="onDropOntoNewTabButton($event)"
@@ -304,15 +313,83 @@ interface PendingPhotoUpload {
               @if (distributing()) {
                 <span class="sf-spinner sf-spinner-dark sf-spinner-xs"></span>
               }
-              <span>{{ distributing() ? 'Repartiendo...' : '🪄 Repartir fotos en grupos' }}</span>
+              <span>{{ distributing() ? 'Repartiendo...' : '🪄 Repartir fotos en carpetas' }}</span>
             </button>
           }
         </div>
 
         <!-- 2. CUERPO DE LA VENTANA: FOTOS A LA IZQUIERDA + DETALLES A LA DERECHA LISTOS PARA COPIAR -->
+        <ng-template #groupTakeControls>
+          @if (activeGroup(); as grp) {
+            <label
+              class="group-take-pill"
+              [class.is-taken]="grp.is_taken"
+              [class.is-disabled]="!canToggleTaken(grp) || takingGroupBusy()"
+              [title]="
+                grp.is_taken && !canToggleTaken(grp)
+                  ? 'Solo la persona que apartó esta carpeta (o el propietario) puede liberarla'
+                  : ''
+              "
+            >
+              @if (takingGroupBusy()) {
+                <span class="sf-spinner sf-spinner-dark sf-spinner-xs"></span>
+              } @else {
+                <input
+                  type="checkbox"
+                  [checked]="grp.is_taken"
+                  [disabled]="!canToggleTaken(grp)"
+                  (change)="grp.is_taken ? releaseGroup(grp, $event) : toggleTakenGroup(grp)"
+                />
+              }
+              @if (!grp.is_taken) {
+                <span>Apartar esta carpeta</span>
+              } @else {
+                <span>
+                  Apartada por <strong>{{ grp.taken_by?.full_name || 'equipo' }}</strong>
+                </span>
+                @if (grp.taken_at) {
+                  <small class="taken-stamp">{{ grp.taken_at | date: 'dd/MM HH:mm' }}</small>
+                }
+              }
+            </label>
+
+            @if (grp.is_taken) {
+              <label
+                class="group-publish-pill"
+                [class.is-published]="grp.is_published"
+                [class.is-disabled]="!canTogglePublished(grp) || publishingGroupBusy()"
+                [title]="
+                  canTogglePublished(grp)
+                    ? 'Marca cuando ya hayas publicado este producto a la venta'
+                    : 'Solo la persona que apartó esta carpeta (o el propietario) puede marcarla'
+                "
+              >
+                @if (publishingGroupBusy()) {
+                  <span class="sf-spinner sf-spinner-dark sf-spinner-xs"></span>
+                } @else {
+                  <input
+                    type="checkbox"
+                    [checked]="grp.is_published"
+                    [disabled]="!canTogglePublished(grp)"
+                    (change)="togglePublishedGroup(grp)"
+                  />
+                }
+                @if (!grp.is_published) {
+                  <span>Ya publicado</span>
+                } @else {
+                  <span>Publicado en venta</span>
+                  @if (grp.published_at) {
+                    <small class="published-stamp">{{ grp.published_at | date: 'dd/MM HH:mm' }}</small>
+                  }
+                }
+              </label>
+            }
+          }
+        </ng-template>
+
         <div class="chrome-window-body">
           <!-- ================================================= -->
-          <!-- PANEL IZQUIERDO: FOTOS DEL GRUPO ACTIVO           -->
+          <!-- PANEL IZQUIERDO: FOTOS DE LA CARPETA ACTIVA           -->
           <!-- ================================================= -->
           <section
             class="window-photos-pane"
@@ -322,71 +399,9 @@ interface PendingPhotoUpload {
             <!-- Cabecera exclusiva del panel de fotos (sin robar espacio arriba de Detalles) -->
             <div class="chrome-toolbar">
               <div class="toolbar-left-check">
-                @if (activeGroup(); as grp) {
-                  <label
-                    class="group-take-pill"
-                    [class.is-taken]="grp.is_taken"
-                    [class.is-disabled]="!canToggleTaken(grp) || takingGroupBusy()"
-                    [title]="
-                      grp.is_taken && !canToggleTaken(grp)
-                        ? 'Solo la persona que apartó este grupo (o el propietario) puede liberarlo'
-                        : ''
-                    "
-                  >
-                    @if (takingGroupBusy()) {
-                      <span class="sf-spinner sf-spinner-dark sf-spinner-xs"></span>
-                    } @else {
-                      <input
-                        type="checkbox"
-                        [checked]="grp.is_taken"
-                        [disabled]="!canToggleTaken(grp)"
-                        (change)="grp.is_taken ? releaseGroup(grp) : toggleTakenGroup(grp)"
-                      />
-                    }
-                    @if (!grp.is_taken) {
-                      <span>Apartar este grupo</span>
-                    } @else {
-                      <span>
-                        Apartado por <strong>{{ grp.taken_by?.full_name || 'equipo' }}</strong>
-                      </span>
-                      @if (grp.taken_at) {
-                        <small class="taken-stamp">{{ grp.taken_at | date: 'dd/MM HH:mm' }}</small>
-                      }
-                    }
-                  </label>
-
-                  @if (grp.is_taken) {
-                    <label
-                      class="group-publish-pill"
-                      [class.is-published]="grp.is_published"
-                      [class.is-disabled]="!canTogglePublished(grp) || publishingGroupBusy()"
-                      [title]="
-                        canTogglePublished(grp)
-                          ? 'Marca cuando ya hayas publicado este producto a la venta'
-                          : 'Solo la persona que apartó este grupo (o el propietario) puede marcarlo'
-                      "
-                    >
-                      @if (publishingGroupBusy()) {
-                        <span class="sf-spinner sf-spinner-dark sf-spinner-xs"></span>
-                      } @else {
-                        <input
-                          type="checkbox"
-                          [checked]="grp.is_published"
-                          [disabled]="!canTogglePublished(grp)"
-                          (change)="togglePublishedGroup(grp)"
-                        />
-                      }
-                      @if (!grp.is_published) {
-                        <span>Ya publicado</span>
-                      } @else {
-                        <span>Publicado en venta</span>
-                        @if (grp.published_at) {
-                          <small class="published-stamp">{{ grp.published_at | date: 'dd/MM HH:mm' }}</small>
-                        }
-                      }
-                    </label>
-                  }
-                }
+                <div class="toolbar-take-desktop">
+                  <ng-container *ngTemplateOutlet="groupTakeControls" />
+                </div>
 
                 @if (auth.hasPermission('can_create') && (currentPhotos().length > 0 || activePendingUploads().length > 0)) {
                   <label class="btn btn-secondary btn-sm upload-btn">
@@ -453,7 +468,7 @@ interface PendingPhotoUpload {
 
                       @if (moveMenuOpen()) {
                         <div class="move-dropdown-menu" (click)="$event.stopPropagation()">
-                          <div class="move-menu-title">Mover a grupo:</div>
+                          <div class="move-menu-title">Mover a carpeta:</div>
                           @for (grp of otherGroups(); track grp.id) {
                             <button
                               type="button"
@@ -509,7 +524,7 @@ interface PendingPhotoUpload {
                 <label class="window-dropzone">
                   <div class="drop-icon">📸</div>
                   <strong>
-                    Suelta aquí las fotos para {{ activeGroup() ? groupDisplayName(activeGroup()!) : 'Grupo 1' }}
+                    Suelta aquí las fotos para {{ activeGroup() ? groupDisplayName(activeGroup()!) : 'Carpeta 1' }}
                   </strong>
                   <span>
                     Haz clic o arrastra imágenes JPG, PNG o WEBP
@@ -525,7 +540,7 @@ interface PendingPhotoUpload {
               } @else {
                 <div class="window-dropzone is-readonly">
                   <div class="drop-icon">📷</div>
-                  <strong>Este grupo aún no tiene fotos</strong>
+                  <strong>Esta carpeta aún no tiene fotos</strong>
                   <span>Pide a un miembro con permiso de subida que agregue las fotos.</span>
                 </div>
               }
@@ -602,12 +617,12 @@ interface PendingPhotoUpload {
           <!-- PANEL DERECHO: DETALLES EDITABLES + COPIAR        -->
           <!-- ================================================= -->
           <aside class="window-details-pane">
+            <div class="mobile-take-bar">
+              <ng-container *ngTemplateOutlet="groupTakeControls" />
+            </div>
+
             <div class="details-header">
               <div class="details-header-left">
-                <span class="details-eyebrow">
-                  {{ (activeGroup() ? groupDisplayName(activeGroup()!) : 'Grupo 1').toUpperCase() }}
-                </span>
-
                 @if (savingFicha()) {
                   <span class="saving-status">
                     <span class="sf-spinner sf-spinner-dark sf-spinner-xs"></span>
@@ -624,13 +639,11 @@ interface PendingPhotoUpload {
                 <button
                   type="button"
                   class="ai-subtle-btn"
-                  [disabled]="generatingAi() || currentPhotos().length === 0 || activePendingUploads().length > 0"
+                  [disabled]="generatingAi() || (currentPhotos().length === 0 && activePendingUploads().length === 0)"
                   [title]="
-                    activePendingUploads().length > 0
-                      ? 'Pulsa Guardar primero para subir las fotos antes de generar con IA'
-                      : currentPhotos().length === 0
-                        ? 'Sube y guarda al menos una foto en este grupo para generar con IA'
-                        : 'Analizar las fotos de este grupo con IA (1 sola consulta)'
+                    currentPhotos().length === 0 && activePendingUploads().length === 0
+                      ? 'Añade al menos una foto en esta carpeta para generar con IA'
+                      : 'Analizar las fotos de esta carpeta con IA (1 sola consulta)'
                   "
                   (click)="generateDetailsWithAi()"
                 >
@@ -681,7 +694,7 @@ interface PendingPhotoUpload {
                 />
                 @if (duplicateTitleGroupNumber(); as dupNum) {
                   <span class="dup-warn-msg">
-                    ⚠️ Idéntico al Grupo {{ dupNum }}. Cámbialo para que Vinted no detecte el mismo producto.
+                    ⚠️ Idéntico al de la Carpeta {{ dupNum }}. Cámbialo para evitar contenido duplicado.
                   </span>
                 }
               </div>
@@ -722,7 +735,7 @@ interface PendingPhotoUpload {
                 ></textarea>
                 @if (duplicateDescGroupNumber(); as dupDescNum) {
                   <span class="dup-warn-msg">
-                    ⚠️ Idéntica a la del Grupo {{ dupDescNum }}. Varía el texto para que Vinted no detecte duplicado.
+                    ⚠️ Idéntica a la de la Carpeta {{ dupDescNum }}. Varía el texto para evitar contenido duplicado.
                   </span>
                 }
               </div>
@@ -792,20 +805,38 @@ interface PendingPhotoUpload {
           }
           <button
             type="button"
+            class="btn btn-secondary btn-sm save-details-btn"
+            [class.is-unchanged]="!hasAnyPendingChanges() && !savingFicha()"
+            [disabled]="savingFicha() || !hasAnyPendingChanges()"
+            [title]="
+              hasAnyPendingChanges()
+                ? 'Guardar cambios y seguir aquí'
+                : 'No hay fotos ni detalles pendientes por guardar'
+            "
+            (click)="saveFicha(undefined, false, false)"
+          >
+            @if (savingFicha()) {
+              <span class="sf-spinner sf-spinner-dark sf-spinner-xs"></span>
+            }
+            <span>{{ savingFicha() ? 'Guardando...' : '💾 Guardar' }}</span>
+          </button>
+
+          <button
+            type="button"
             class="btn btn-primary btn-sm save-details-btn"
             [class.is-unchanged]="!hasAnyPendingChanges() && !savingFicha()"
             [disabled]="savingFicha() || !hasAnyPendingChanges()"
             [title]="
               hasAnyPendingChanges()
-                ? 'Guardar fotos y detalles del producto'
+                ? 'Guardar cambios y volver al catálogo'
                 : 'No hay fotos ni detalles pendientes por guardar'
             "
-            (click)="saveFicha()"
+            (click)="saveFicha(undefined, false, true)"
           >
             @if (savingFicha()) {
               <span class="sf-spinner sf-spinner-xs"></span>
             }
-            <span>{{ savingFicha() ? 'Guardando...' : '💾 Guardar' }}</span>
+            <span>{{ savingFicha() ? 'Guardando...' : 'Guardar y salir' }}</span>
           </button>
         </div>
       }
@@ -871,7 +902,7 @@ interface PendingPhotoUpload {
       width: 100%;
     }
 
-    /* CABECERA DE NAVEGACIÓN DE LA PRENDA */
+    /* CABECERA DE NAVEGACIÓN DEL PRODUCTO */
     .garment-topbar {
       max-width: 1280px;
       width: 100%;
@@ -995,6 +1026,18 @@ interface PendingPhotoUpload {
       display: flex;
       align-items: center;
       gap: 0.45rem;
+      margin-left: auto;
+    }
+    .trash-icon-btn {
+      width: 34px;
+      height: 34px;
+      padding: 0;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      border-radius: 9px;
+      margin-left: auto;
+      flex-shrink: 0;
     }
 
     /* ========================================================= */
@@ -1747,7 +1790,8 @@ interface PendingPhotoUpload {
       display: flex;
       align-items: center;
       justify-content: flex-end;
-      gap: 0.85rem;
+      flex-wrap: wrap;
+      gap: 0.65rem;
     }
     .footer-pending-hint {
       font-size: 0.8rem;
@@ -1791,7 +1835,31 @@ interface PendingPhotoUpload {
       padding-top: 0.35rem;
     }
 
+    .toolbar-take-desktop {
+      display: contents;
+    }
+    .mobile-take-bar {
+      display: none;
+    }
+
     @media (max-width: 980px) {
+      .toolbar-take-desktop {
+        display: none;
+      }
+      .mobile-take-bar {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.5rem;
+        background: #ffffff;
+        margin: -1.05rem -1.15rem 0.2rem;
+        padding: 0.75rem 1.15rem;
+        border-bottom: 1px solid var(--border-subtle);
+      }
+      .topbar-actions {
+        width: 100%;
+        justify-content: space-between;
+      }
       .chrome-window-body {
         grid-template-columns: 1fr;
       }
@@ -1806,7 +1874,7 @@ interface PendingPhotoUpload {
     }
   `],
 })
-export class GarmentDetailComponent implements OnInit, OnDestroy {
+export class ProductDetailComponent implements OnInit, OnDestroy {
   readonly auth = inject(AuthService);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
@@ -1816,9 +1884,9 @@ export class GarmentDetailComponent implements OnInit, OnDestroy {
   private readonly toast = inject(ToastService);
 
   readonly loading = signal(true);
-  readonly garment = signal<GarmentDetail | null>(null);
+  readonly garment = signal<ProductDetail | null>(null);
   readonly loosePhotos = signal<Photo[]>([]);
-  readonly groups = signal<PhotoGroup[]>([]);
+  readonly groups = signal<Folder[]>([]);
 
   readonly activeGroupId = signal<string | null>(null);
   readonly activeGroup = computed(() => {
@@ -1882,7 +1950,7 @@ export class GarmentDetailComponent implements OnInit, OnDestroy {
   readonly pendingUploads = signal<PendingPhotoUpload[]>([]);
   readonly activePendingUploads = computed(() => {
     const grpId = this.activeGroup()?.id ?? null;
-    return this.pendingUploads().filter((item) => item.groupId === grpId);
+    return this.pendingUploads().filter((item) => item.folderId === grpId);
   });
 
   readonly distributing = signal(false);
@@ -1942,7 +2010,7 @@ export class GarmentDetailComponent implements OnInit, OnDestroy {
   private draggedPhotoIds: string[] = [];
   private copiedTimer: ReturnType<typeof setTimeout> | null = null;
   private ensuringDefaultGroup = false;
-  private materializingPromise: Promise<GarmentDetail | null> | null = null;
+  private materializingPromise: Promise<ProductDetail | null> | null = null;
   private routeSub: Subscription | null = null;
   private currentRouteId: string | null = null;
 
@@ -2026,6 +2094,10 @@ export class GarmentDetailComponent implements OnInit, OnDestroy {
     this.loosePhotos.set([]);
     this.groups.set([]);
     this.garment.set(null);
+    this.generatingAi.set(false);
+    this.savingFicha.set(false);
+    this.uploadingPending.set(false);
+    this.justSavedFicha.set(false);
     this.ensuringDefaultGroup = false;
     this.materializingPromise = null;
   }
@@ -2034,10 +2106,10 @@ export class GarmentDetailComponent implements OnInit, OnDestroy {
     const nowIso = new Date().toISOString();
     const draftGroupId = `${draftId}-group-1`;
 
-    const virtualGroup: PhotoGroup = {
+    const virtualGroup: Folder = {
       id: draftGroupId,
-      garment_id: draftId,
-      group_number: 1,
+      product_id: draftId,
+      folder_number: 1,
       label: null,
       title: '',
       description: '',
@@ -2056,7 +2128,7 @@ export class GarmentDetailComponent implements OnInit, OnDestroy {
       updated_at: nowIso,
     };
 
-    const virtualGarment: GarmentDetail = {
+    const virtualGarment: ProductDetail = {
       id: draftId,
       code: null,
       name: null,
@@ -2064,8 +2136,8 @@ export class GarmentDetailComponent implements OnInit, OnDestroy {
       brand: null,
       base_price: null,
       status: 'available',
-      total_groups_count: 1,
-      available_groups_count: 1,
+      total_folders_count: 1,
+      available_folders_count: 1,
       loose_photos_count: 0,
       cover_photo_id: null,
       deleted_at: null,
@@ -2074,16 +2146,16 @@ export class GarmentDetailComponent implements OnInit, OnDestroy {
       description: null,
       notes: null,
       loose_photos: [],
-      groups: [virtualGroup],
-      groups_total: 1,
-      groups_limit: 100,
-      groups_offset: 0,
-      groups_has_more: false,
+      folders: [virtualGroup],
+      folders_total: 1,
+      folders_limit: 100,
+      folders_offset: 0,
+      folders_has_more: false,
     };
 
     const queue: PendingPhotoUpload[] = files.map((file, idx) => ({
       tempId: `${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 8)}`,
-      groupId: draftGroupId,
+      folderId: draftGroupId,
       previewUrl: URL.createObjectURL(file),
       filename: file.name,
       file,
@@ -2096,26 +2168,27 @@ export class GarmentDetailComponent implements OnInit, OnDestroy {
     this.syncFichaDraft();
     this.pendingUploads.set(queue);
     this.loading.set(false);
+    setTimeout(() => this.maybeAutoGenerateDraftAi(draftGroupId), 0);
   }
 
   private async materializeVirtualDraft(
     draftGroupId: string
-  ): Promise<GarmentDetail | null> {
+  ): Promise<ProductDetail | null> {
     try {
       const initialCode = this.fichaDraft.code.trim() || null;
       const createdGarment = await firstValueFrom(
-        this.catalog.createGarment({ code: initialCode })
+        this.catalog.createProduct({ code: initialCode })
       );
       const realGroup = await firstValueFrom(
-        this.catalog.createPhotoGroup(createdGarment.id, {})
+        this.catalog.createFolder(createdGarment.id, {})
       );
 
-      const materialized: GarmentDetail = {
+      const materialized: ProductDetail = {
         ...createdGarment,
-        groups: [realGroup],
-        groups_total: 1,
-        total_groups_count: 1,
-        available_groups_count: 1,
+        folders: [realGroup],
+        folders_total: 1,
+        total_folders_count: 1,
+        available_folders_count: 1,
       };
 
       this.garment.set(materialized);
@@ -2127,7 +2200,7 @@ export class GarmentDetailComponent implements OnInit, OnDestroy {
       }
 
       this.pendingUploads.update((prev) =>
-        prev.map((p) => (p.groupId === draftGroupId ? { ...p, groupId: realGroup.id } : p))
+        prev.map((p) => (p.folderId === draftGroupId ? { ...p, folderId: realGroup.id } : p))
       );
 
       this.currentRouteId = createdGarment.id;
@@ -2152,19 +2225,19 @@ export class GarmentDetailComponent implements OnInit, OnDestroy {
     }
   }
 
-  pendingCountForGroup(groupId: string): number {
-    return this.pendingUploads().filter((item) => item.groupId === groupId).length;
+  pendingCountForGroup(folderId: string): number {
+    return this.pendingUploads().filter((item) => item.folderId === folderId).length;
   }
 
-  groupDisplayName(grp: PhotoGroup): string {
-    return grp.label || `Grupo ${grp.group_number}`;
+  groupDisplayName(grp: Folder): string {
+    return grp.label || `Carpeta ${grp.folder_number}`;
   }
 
-  private reloadGarment(garmentId: string, initialLoad = false): void {
+  private reloadGarment(productId: string, initialLoad = false): void {
     if (initialLoad) {
       this.loading.set(true);
     }
-    this.catalog.getGarment(garmentId, 100, 0).subscribe({
+    this.catalog.getProduct(productId, 100, 0).subscribe({
       next: (detail) => {
         void this.hydrateAndEnsureDefaultGroup(detail);
       },
@@ -2176,18 +2249,18 @@ export class GarmentDetailComponent implements OnInit, OnDestroy {
   }
 
   /**
-   * Garantiza que toda prenda tenga siempre 'Grupo 1' como pestaña por defecto,
-   * absorbiendo automáticamente cualquier foto suelta de prendas anteriores.
+   * Garantiza que todo producto tenga siempre 'Carpeta 1' como pestaña por defecto,
+   * absorbiendo automáticamente cualquier foto suelta de productos anteriores.
    */
-  private async hydrateAndEnsureDefaultGroup(detail: GarmentDetail): Promise<void> {
+  private async hydrateAndEnsureDefaultGroup(detail: ProductDetail): Promise<void> {
     if (this.auth.hasPermission('can_create') && !this.ensuringDefaultGroup) {
-      if (detail.groups.length === 0) {
+      if (detail.folders.length === 0) {
         this.ensuringDefaultGroup = true;
         try {
           const initialTitle =
             detail.name && detail.name !== 'Prenda sin título' ? detail.name : '';
           const createdGroup = await firstValueFrom(
-            this.catalog.createPhotoGroup(detail.id, {
+            this.catalog.createFolder(detail.id, {
               title: initialTitle,
               description: detail.description || '',
               price: detail.base_price || '0.00',
@@ -2202,7 +2275,7 @@ export class GarmentDetailComponent implements OnInit, OnDestroy {
               )
             );
           }
-          const refreshed = await firstValueFrom(this.catalog.getGarment(detail.id, 100, 0));
+          const refreshed = await firstValueFrom(this.catalog.getProduct(detail.id, 100, 0));
           this.ensuringDefaultGroup = false;
           this.applyDetailState(refreshed);
           return;
@@ -2216,10 +2289,10 @@ export class GarmentDetailComponent implements OnInit, OnDestroy {
             this.photos.movePhotos(
               detail.id,
               detail.loose_photos.map((p) => p.id),
-              detail.groups[0].id
+              detail.folders[0].id
             )
           );
-          const refreshed = await firstValueFrom(this.catalog.getGarment(detail.id, 100, 0));
+          const refreshed = await firstValueFrom(this.catalog.getProduct(detail.id, 100, 0));
           this.ensuringDefaultGroup = false;
           this.applyDetailState(refreshed);
           return;
@@ -2232,27 +2305,27 @@ export class GarmentDetailComponent implements OnInit, OnDestroy {
     this.applyDetailState(detail);
   }
 
-  private applyDetailState(detail: GarmentDetail): void {
+  private applyDetailState(detail: ProductDetail): void {
     this.garment.set(detail);
     this.loosePhotos.set(detail.loose_photos || []);
-    this.groups.set(detail.groups || []);
+    this.groups.set(detail.folders || []);
 
     const currentId = this.activeGroupId();
-    if (!currentId || !detail.groups.some((g) => g.id === currentId)) {
-      this.activeGroupId.set(detail.groups[0]?.id ?? null);
+    if (!currentId || !detail.folders.some((g) => g.id === currentId)) {
+      this.activeGroupId.set(detail.folders[0]?.id ?? null);
     }
     this.syncFichaDraft();
     this.loading.set(false);
 
-    // Si venimos de crear la prenda eligiendo fotos desde la galería, las mostramos difuminadas de inmediato y subimos en segundo plano
+    // Si venimos de crear el producto eligiendo fotos desde la galería, las mostramos difuminadas de inmediato y subimos en segundo plano
     const queuedFiles = this.catalog.takePendingUploadFiles(detail.id);
     if (queuedFiles.length > 0) {
-      const targetGroup = this.activeGroup() || detail.groups[0] || null;
+      const targetGroup = this.activeGroup() || detail.folders[0] || null;
       this.uploadFilesToTarget(queuedFiles, targetGroup);
     }
   }
 
-  selectGroupTab(grp: PhotoGroup): void {
+  selectGroupTab(grp: Folder): void {
     if (this.editingGroupId() && this.editingGroupId() !== grp.id) {
       this.editingGroupId.set(null);
     }
@@ -2261,7 +2334,7 @@ export class GarmentDetailComponent implements OnInit, OnDestroy {
     this.clearSelection();
   }
 
-  startEditingGroupName(grp: PhotoGroup, event: Event): void {
+  startEditingGroupName(grp: Folder, event: Event): void {
     event.stopPropagation();
     if (!this.auth.hasPermission('can_edit')) return;
     this.inlineGroupNameDraft = grp.label || '';
@@ -2278,7 +2351,7 @@ export class GarmentDetailComponent implements OnInit, OnDestroy {
     this.editingGroupId.set(null);
   }
 
-  async saveEditingGroupName(grp: PhotoGroup, event: Event): Promise<void> {
+  async saveEditingGroupName(grp: Folder, event: Event): Promise<void> {
     event.preventDefault();
     event.stopPropagation();
     if (this.savingGroupName()) return;
@@ -2303,7 +2376,7 @@ export class GarmentDetailComponent implements OnInit, OnDestroy {
     this.savingGroupName.set(true);
     try {
       const updated = await firstValueFrom(
-        this.catalog.updatePhotoGroup(grp.id, { label: cleanLabel })
+        this.catalog.updateFolder(grp.id, { label: cleanLabel })
       );
       this.replaceGroup(updated);
       if (this.activeGroup()?.id === grp.id) {
@@ -2313,14 +2386,14 @@ export class GarmentDetailComponent implements OnInit, OnDestroy {
       this.editingGroupId.set(null);
       this.toast.success(
         cleanLabel
-          ? `Grupo renombrado a "${cleanLabel}".`
-          : `Nombre restablecido a "Grupo ${grp.group_number}".`
+          ? `Carpeta renombrada a "${cleanLabel}".`
+          : `Nombre restablecido a "Carpeta ${grp.folder_number}".`
       );
     } catch (err: unknown) {
       this.toast.error(
         err instanceof HttpErrorResponse
-          ? err.error?.detail || 'No se pudo renombrar el grupo.'
-          : 'Error al renombrar el grupo.'
+          ? err.error?.detail || 'No se pudo renombrar la carpeta.'
+          : 'Error al renombrar la carpeta.'
       );
     } finally {
       this.savingGroupName.set(false);
@@ -2370,7 +2443,7 @@ export class GarmentDetailComponent implements OnInit, OnDestroy {
     const g = gBefore;
     try {
       const updated = await firstValueFrom(
-        this.catalog.updateGarment(g.id, { code: cleanCode })
+        this.catalog.updateProduct(g.id, { code: cleanCode })
       );
       this.garment.set(updated);
       this.fichaDraft.code = updated.code || '';
@@ -2453,7 +2526,7 @@ export class GarmentDetailComponent implements OnInit, OnDestroy {
     const match = this.groups().find(
       (other) => other.id !== active.id && this.normalizeCompare(other.title) === current
     );
-    return match ? match.group_number : null;
+    return match ? match.folder_number : null;
   }
 
   duplicateDescGroupNumber(): number | null {
@@ -2463,29 +2536,37 @@ export class GarmentDetailComponent implements OnInit, OnDestroy {
     const match = this.groups().find(
       (other) => other.id !== active.id && this.normalizeCompare(other.description) === current
     );
-    return match ? match.group_number : null;
+    return match ? match.folder_number : null;
   }
 
   async generateDetailsWithAi(): Promise<void> {
     if (!this.auth.hasPermission('can_edit') || this.generatingAi()) return;
 
-    if (this.materializingPromise) {
-      await this.materializingPromise;
-    }
-
     const g = this.garment();
     const grp = this.activeGroup();
-    if (!g || !grp || g.id.startsWith('draft-') || grp.id.startsWith('draft-')) return;
-    if (this.currentPhotos().length === 0) {
-      this.toast.info('Sube primero al menos una foto en este grupo.');
+    const pendingFiles = this.activePendingUploads().map((p) => p.file);
+    if (!g || !grp) return;
+    if (this.currentPhotos().length === 0 && pendingFiles.length === 0) {
+      this.toast.info('Añade primero al menos una foto en esta carpeta.');
       return;
     }
 
     const requestedGroupId = grp.id;
     this.generatingAi.set(true);
     try {
-      // UNA SOLA CONSULTA: rellena únicamente el borrador en pantalla SIN guardar en backend
-      const res = await firstValueFrom(this.catalog.generateGroupDetailsWithAi(requestedGroupId));
+      // UNA SOLA CONSULTA: funciona tanto con fotos locales sin guardar como con fotos ya guardadas
+      const res =
+        pendingFiles.length > 0
+          ? await firstValueFrom(
+              this.catalog.generateAiPreviewFromFiles(pendingFiles, {
+                brand: this.fichaDraft.brand,
+                size: this.fichaDraft.size,
+                productId: g.id,
+                folderId: grp.id,
+              })
+            )
+          : await firstValueFrom(this.catalog.generateFolderDetailsWithAi(requestedGroupId));
+
       if (this.activeGroup()?.id === requestedGroupId) {
         this.fichaDraft.title = res.title || '';
         this.fichaDraft.description = res.description || '';
@@ -2497,7 +2578,7 @@ export class GarmentDetailComponent implements OnInit, OnDestroy {
         }
         this.justSavedFicha.set(false);
       }
-      this.toast.info('✨ Detalles generados. Pulsa "Guardar detalles" cuando quieras guardarlos.');
+      this.toast.info('✨ Detalles generados. Pulsa "Guardar" cuando quieras guardar y volver al catálogo.');
     } catch (err: unknown) {
       const detail =
         err instanceof HttpErrorResponse
@@ -2509,7 +2590,7 @@ export class GarmentDetailComponent implements OnInit, OnDestroy {
     }
   }
 
-  async saveFicha(event?: Event, silent = false): Promise<void> {
+  async saveFicha(event?: Event, silent = false, exitAfterSave = false): Promise<void> {
     event?.preventDefault();
     if (!this.auth.hasPermission('can_edit') && !this.auth.hasPermission('can_create')) return;
     if (this.savingFicha()) return;
@@ -2517,14 +2598,14 @@ export class GarmentDetailComponent implements OnInit, OnDestroy {
     const dupTitleNum = this.duplicateTitleGroupNumber();
     if (dupTitleNum !== null) {
       this.toast.error(
-        `El título no puede ser igual al del Grupo ${dupTitleNum} para evitar bloqueo en Vinted.`
+        `El título no puede ser igual al de la Carpeta ${dupTitleNum} para evitar contenido duplicado.`
       );
       return;
     }
     const dupDescNum = this.duplicateDescGroupNumber();
     if (dupDescNum !== null) {
       this.toast.error(
-        `La descripción no puede ser igual a la del Grupo ${dupDescNum} para evitar bloqueo en Vinted.`
+        `La descripción no puede ser igual a la de la Carpeta ${dupDescNum} para evitar contenido duplicado.`
       );
       return;
     }
@@ -2533,7 +2614,7 @@ export class GarmentDetailComponent implements OnInit, OnDestroy {
     this.justSavedFicha.set(false);
 
     try {
-      // 1. Si era un borrador virtual nuevo, crear primero producto + Grupo 1 en MySQL
+      // 1. Si era un borrador virtual nuevo, crear primero producto + Carpeta 1 en MySQL
       if (this.garment()?.id.startsWith('draft-')) {
         const draftGroupId = this.groups()[0]?.id;
         if (!draftGroupId) {
@@ -2566,7 +2647,7 @@ export class GarmentDetailComponent implements OnInit, OnDestroy {
         }
       }
 
-      // 3. Guardar detalles del grupo y del producto
+      // 3. Guardar detalles de la carpeta y del producto
       if (this.auth.hasPermission('can_edit')) {
         const grp = this.activeGroup();
         const cleanTitle = this.fichaDraft.title.trim();
@@ -2577,7 +2658,7 @@ export class GarmentDetailComponent implements OnInit, OnDestroy {
             : null;
 
         if (grp) {
-          const garmentPatch: UpdateGarmentRequest = {
+          const garmentPatch: UpdateProductRequest = {
             size: this.fichaDraft.size.trim() || null,
             brand: this.fichaDraft.brand.trim() || null,
             notes: this.fichaDraft.notes.trim() || null,
@@ -2590,25 +2671,20 @@ export class GarmentDetailComponent implements OnInit, OnDestroy {
 
           const [updatedGroup, updatedGarment] = await Promise.all([
             firstValueFrom(
-              this.catalog.updatePhotoGroup(grp.id, {
+              this.catalog.updateFolder(grp.id, {
                 label: this.fichaDraft.groupLabel.trim() || null,
                 title: cleanTitle,
                 description: cleanDesc,
                 price: cleanPrice ?? '0.00',
               })
             ),
-            firstValueFrom(this.catalog.updateGarment(g.id, garmentPatch)),
+            firstValueFrom(this.catalog.updateProduct(g.id, garmentPatch)),
           ]);
           this.replaceGroup(updatedGroup);
           this.garment.set(updatedGarment);
-
-          // Si se subieron fotos por primera vez y dejó título y descripción vacíos, autogenerar y guardar una vez
-          if (uploadedNewPhotos && !cleanTitle && !cleanDesc) {
-            await this.autoGenerateAndSaveGroupDetailsIfEmpty(g.id, grp.id);
-          }
         } else {
           const updatedGarment = await firstValueFrom(
-            this.catalog.updateGarment(g.id, {
+            this.catalog.updateProduct(g.id, {
               description: cleanDesc || null,
               base_price: cleanPrice,
               size: this.fichaDraft.size.trim() || null,
@@ -2626,6 +2702,10 @@ export class GarmentDetailComponent implements OnInit, OnDestroy {
       setTimeout(() => this.justSavedFicha.set(false), 1800);
       if (!silent) {
         this.toast.success('Guardado correctamente');
+      }
+      if (exitAfterSave) {
+        this.bypassLeaveGuard = true;
+        void this.router.navigate(['/catalog']);
       }
     } catch (err: unknown) {
       this.uploadingPending.set(false);
@@ -2663,7 +2743,7 @@ export class GarmentDetailComponent implements OnInit, OnDestroy {
     this.uploadFilesToTarget(Array.from(files), this.activeGroup());
   }
 
-  private uploadFilesToTarget(rawFiles: File[], targetGroup: PhotoGroup | null): void {
+  private uploadFilesToTarget(rawFiles: File[], targetGroup: Folder | null): void {
     const g = this.garment();
     if (!g) return;
 
@@ -2678,7 +2758,7 @@ export class GarmentDetailComponent implements OnInit, OnDestroy {
     const targetGroupId = targetGroup ? targetGroup.id : null;
     const queue: PendingPhotoUpload[] = valid.map((file, idx) => ({
       tempId: `${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 8)}`,
-      groupId: targetGroupId,
+      folderId: targetGroupId,
       previewUrl: URL.createObjectURL(file),
       filename: file.name,
       file,
@@ -2686,9 +2766,24 @@ export class GarmentDetailComponent implements OnInit, OnDestroy {
 
     // Mostrar al instante en borrador local; NO se suben al servidor hasta pulsar Guardar
     this.pendingUploads.update((prev) => [...prev, ...queue]);
+    this.maybeAutoGenerateDraftAi(targetGroupId);
   }
 
-  private async processUploadQueue(garmentId: string, queue: PendingPhotoUpload[]): Promise<number> {
+  private maybeAutoGenerateDraftAi(targetGroupId: string | null): void {
+    const isTargetingActive = !targetGroupId || this.activeGroup()?.id === targetGroupId;
+    if (
+      isTargetingActive &&
+      this.auth.hasPermission('can_edit') &&
+      !this.generatingAi() &&
+      !this.fichaDraft.title.trim() &&
+      !this.fichaDraft.description.trim() &&
+      !this.fichaDraft.size.trim()
+    ) {
+      void this.generateDetailsWithAi();
+    }
+  }
+
+  private async processUploadQueue(productId: string, queue: PendingPhotoUpload[]): Promise<number> {
     const CONCURRENCY = 3;
     let cursor = 0;
     let uploadedCount = 0;
@@ -2699,16 +2794,16 @@ export class GarmentDetailComponent implements OnInit, OnDestroy {
       while (cursor < queue.length) {
         const item = queue[cursor++];
         try {
-          const uploaded = item.groupId
-            ? await firstValueFrom(this.photos.uploadPhotos(item.groupId, [item.file]))
-            : await firstValueFrom(this.photos.uploadLoosePhotos(garmentId, [item.file]));
+          const uploaded = item.folderId
+            ? await firstValueFrom(this.photos.uploadPhotos(item.folderId, [item.file]))
+            : await firstValueFrom(this.photos.uploadLoosePhotos(productId, [item.file]));
 
           uploadedCount += uploaded.length;
 
-          if (item.groupId) {
+          if (item.folderId) {
             this.groups.update((list) =>
               list.map((grp) =>
-                grp.id === item.groupId
+                grp.id === item.folderId
                   ? {
                       ...grp,
                       photos: [...grp.photos, ...uploaded],
@@ -2746,18 +2841,18 @@ export class GarmentDetailComponent implements OnInit, OnDestroy {
   }
 
   /**
-   * Si es la primera vez que se suben fotos a un grupo (sin título ni descripción todavía),
+   * Si es la primera vez que se suben fotos a una carpeta (sin título ni descripción todavía),
    * genera título y descripción con IA en una sola consulta y los guarda en base de datos.
    */
   private async autoGenerateAndSaveGroupDetailsIfEmpty(
-    garmentId: string,
-    groupId: string
+    productId: string,
+    folderId: string
   ): Promise<void> {
     if (!this.auth.hasPermission('can_edit') || this.generatingAi()) return;
 
-    const grp = this.groups().find((item) => item.id === groupId);
+    const grp = this.groups().find((item) => item.id === folderId);
     const g = this.garment();
-    if (!grp || !g || g.id !== garmentId || g.id.startsWith('draft-') || grp.id.startsWith('draft-')) {
+    if (!grp || !g || g.id !== productId || g.id.startsWith('draft-') || grp.id.startsWith('draft-')) {
       return;
     }
     if (grp.photos.length === 0) return;
@@ -2767,7 +2862,7 @@ export class GarmentDetailComponent implements OnInit, OnDestroy {
       return;
     }
     if (
-      this.activeGroup()?.id === groupId &&
+      this.activeGroup()?.id === folderId &&
       (this.fichaDraft.title.trim() || this.fichaDraft.description.trim())
     ) {
       return;
@@ -2775,7 +2870,7 @@ export class GarmentDetailComponent implements OnInit, OnDestroy {
 
     this.generatingAi.set(true);
     try {
-      const res = await firstValueFrom(this.catalog.generateGroupDetailsWithAi(groupId));
+      const res = await firstValueFrom(this.catalog.generateFolderDetailsWithAi(folderId));
       const nextTitle = (res.title || '').trim();
       const nextDesc = (res.description || '').trim();
       if (!nextTitle && !nextDesc) {
@@ -2788,7 +2883,7 @@ export class GarmentDetailComponent implements OnInit, OnDestroy {
           : g.base_price || '0.00';
 
       const updatedGroup = await firstValueFrom(
-        this.catalog.updatePhotoGroup(groupId, {
+        this.catalog.updateFolder(folderId, {
           title: nextTitle,
           description: nextDesc,
           price: currentPrice,
@@ -2796,17 +2891,17 @@ export class GarmentDetailComponent implements OnInit, OnDestroy {
       );
       this.replaceGroup(updatedGroup);
 
-      const garmentPatch: UpdateGarmentRequest = {};
+      const garmentPatch: UpdateProductRequest = {};
       if (!g.brand && res.brand) garmentPatch.brand = res.brand;
       if (!g.size && res.size) garmentPatch.size = res.size;
       if (Object.keys(garmentPatch).length > 0) {
         const updatedGarment = await firstValueFrom(
-          this.catalog.updateGarment(garmentId, garmentPatch)
+          this.catalog.updateProduct(productId, garmentPatch)
         );
         this.garment.set(updatedGarment);
       }
 
-      if (this.activeGroup()?.id === groupId) {
+      if (this.activeGroup()?.id === folderId) {
         this.fichaDraft.title = updatedGroup.title || '';
         this.fichaDraft.description = updatedGroup.description || '';
         if (!this.fichaDraft.brand.trim() && res.brand) {
@@ -2834,7 +2929,7 @@ export class GarmentDetailComponent implements OnInit, OnDestroy {
 
   // ---------------- PESTAÑAS ESTILO CHROME Y DRAG & DROP ----------------
 
-  async createPhotoGroupAndActivate(): Promise<void> {
+  async createFolderAndActivate(): Promise<void> {
     if (this.creatingGroup()) return;
     if (this.materializingPromise) {
       await this.materializingPromise;
@@ -2842,16 +2937,16 @@ export class GarmentDetailComponent implements OnInit, OnDestroy {
     const g = this.garment();
     if (!g || g.id.startsWith('draft-')) return;
     this.creatingGroup.set(true);
-    this.catalog.createPhotoGroup(g.id, {}).subscribe({
+    this.catalog.createFolder(g.id, {}).subscribe({
       next: (created) => {
         this.creatingGroup.set(false);
         this.groups.update((prev) => [...prev, created]);
         this.selectGroupTab(created);
-        this.toast.info(`Pestaña Grupo ${created.group_number} abierta.`);
+        this.toast.info(`Pestaña Carpeta ${created.folder_number} abierta.`);
       },
       error: () => {
         this.creatingGroup.set(false);
-        this.toast.error('No se pudo crear el grupo de fotos.');
+        this.toast.error('No se pudo crear la carpeta.');
       },
     });
   }
@@ -2872,7 +2967,7 @@ export class GarmentDetailComponent implements OnInit, OnDestroy {
 
     if (!droppedFiles.length && !movedIds.length) return;
 
-    this.catalog.createPhotoGroup(g.id, {}).subscribe({
+    this.catalog.createFolder(g.id, {}).subscribe({
       next: (created) => {
         this.groups.update((prev) => [...prev, created]);
         this.selectGroupTab(created);
@@ -2882,13 +2977,13 @@ export class GarmentDetailComponent implements OnInit, OnDestroy {
           this.executeMovePhotos(movedIds, created.id);
         }
       },
-      error: () => this.toast.error('No se pudo crear la nueva pestaña de grupo.'),
+      error: () => this.toast.error('No se pudo crear la nueva carpeta.'),
     });
   }
 
-  onCloseGroupTab(grp: PhotoGroup, event: MouseEvent): void {
+  onCloseGroupTab(grp: Folder, event: MouseEvent): void {
     event.stopPropagation();
-    this.trashPhotoGroup(grp);
+    this.trashFolder(grp);
   }
 
   async autoDistributeCurrentGroupPhotos(): Promise<void> {
@@ -2910,7 +3005,7 @@ export class GarmentDetailComponent implements OnInit, OnDestroy {
         return;
       }
 
-      let cursor = perBucket; // deja las primeras 'perBucket' fotos en el grupo actual
+      let cursor = perBucket; // deja las primeras 'perBucket' fotos en la carpeta actual
       for (const dst of emptyTargets) {
         const sliceIds = source.photos.slice(cursor, cursor + perBucket).map((p) => p.id);
         cursor += perBucket;
@@ -3034,7 +3129,7 @@ export class GarmentDetailComponent implements OnInit, OnDestroy {
     }
   }
 
-  onDropOntoTab(event: DragEvent, targetGroup: PhotoGroup): void {
+  onDropOntoTab(event: DragEvent, targetGroup: Folder): void {
     event.preventDefault();
     event.stopPropagation();
     this.hoveredDropTarget.set(null);
@@ -3135,7 +3230,7 @@ export class GarmentDetailComponent implements OnInit, OnDestroy {
 
     const g = this.garment();
     const grp = this.activeGroup();
-    const prefix = `${g?.code || 'producto'}_g${grp?.group_number ?? 1}`;
+    const prefix = `${g?.code || 'producto'}_g${grp?.folder_number ?? 1}`;
 
     this.bulkActionBusy.set(true);
     try {
@@ -3189,18 +3284,18 @@ export class GarmentDetailComponent implements OnInit, OnDestroy {
 
   // ---------------- CHECK USADO, ZIP, COPIADO EN 1 CLIC Y PAPELERA ----------------
 
-  takeAndZipGroup(grp: PhotoGroup): void {
+  takeAndZipGroup(grp: Folder): void {
     if (this.takingGroupBusy()) return;
     this.takingGroupBusy.set(true);
-    this.catalog.takePhotoGroup(grp.id).subscribe({
+    this.catalog.takeFolder(grp.id).subscribe({
       next: (updated) => {
         this.replaceGroup(updated);
-        this.toast.success(`Grupo ${grp.group_number} apartado a tu nombre.`);
+        this.toast.success(`Carpeta ${grp.folder_number} apartada a tu nombre.`);
         if (updated.photos.length > 0) {
           this.photos
-            .downloadGroupZip(
+            .downloadFolderZip(
               grp.id,
-              `${this.garment()?.code || 'prenda'}_grupo${grp.group_number}.zip`
+              `${this.garment()?.code || 'producto'}_carpeta${grp.folder_number}.zip`
             )
             .subscribe({
               next: () => this.takingGroupBusy.set(false),
@@ -3220,14 +3315,14 @@ export class GarmentDetailComponent implements OnInit, OnDestroy {
     });
   }
 
-  toggleTakenGroup(grp: PhotoGroup): void {
+  toggleTakenGroup(grp: Folder): void {
     if (this.takingGroupBusy()) return;
     this.takingGroupBusy.set(true);
-    this.catalog.takePhotoGroup(grp.id).subscribe({
+    this.catalog.takeFolder(grp.id).subscribe({
       next: (updated) => {
         this.takingGroupBusy.set(false);
         this.replaceGroup(updated);
-        this.toast.success(`Grupo ${grp.group_number} apartado a tu nombre.`);
+        this.toast.success(`Carpeta ${grp.folder_number} apartada a tu nombre.`);
       },
       error: (err: unknown) => {
         this.takingGroupBusy.set(false);
@@ -3239,7 +3334,7 @@ export class GarmentDetailComponent implements OnInit, OnDestroy {
     });
   }
 
-  canToggleTaken(grp: PhotoGroup): boolean {
+  canToggleTaken(grp: Folder): boolean {
     if (!this.auth.hasPermission('can_take')) return false;
     if (!grp.is_taken) {
       return this.garment()?.status !== 'sold';
@@ -3249,28 +3344,42 @@ export class GarmentDetailComponent implements OnInit, OnDestroy {
     return isHolder || this.auth.hasPermission('can_manage_team');
   }
 
-  releaseGroup(grp: PhotoGroup): void {
+  releaseGroup(grp: Folder, event?: Event): void {
     if (this.takingGroupBusy() || !this.canToggleTaken(grp)) return;
+
+    const currentUserId = this.auth.user()?.id;
+    const isOtherHolder = !!grp.taken_by && grp.taken_by.id !== currentUserId;
+    if (isOtherHolder) {
+      const holderName = grp.taken_by?.full_name || 'otra persona';
+      if (!confirm(`Esta carpeta está apartada por ${holderName}. ¿Seguro que deseas quitar su selección?`)) {
+        const inputEl = event?.target as HTMLInputElement | null;
+        if (inputEl) {
+          inputEl.checked = true;
+        }
+        return;
+      }
+    }
+
     this.takingGroupBusy.set(true);
-    this.catalog.releasePhotoGroup(grp.id).subscribe({
+    this.catalog.releaseFolder(grp.id).subscribe({
       next: (updated) => {
         this.takingGroupBusy.set(false);
         this.replaceGroup(updated);
-        this.toast.info(`Grupo ${grp.group_number} libre de nuevo.`);
+        this.toast.info(`Carpeta ${grp.folder_number} libre de nuevo.`);
       },
       error: (err: unknown) => {
         this.takingGroupBusy.set(false);
         this.toast.error(
           err instanceof HttpErrorResponse
-            ? err.error?.detail || 'No se pudo liberar el grupo.'
-            : 'No se pudo liberar el grupo.'
+            ? err.error?.detail || 'No se pudo liberar la carpeta.'
+            : 'No se pudo liberar la carpeta.'
         );
         if (this.garment()) this.reloadGarment(this.garment()!.id, false);
       },
     });
   }
 
-  canTogglePublished(grp: PhotoGroup): boolean {
+  canTogglePublished(grp: Folder): boolean {
     if (!grp.is_taken || !this.auth.hasPermission('can_take')) return false;
     if (!grp.is_published && this.garment()?.status === 'sold') return false;
     const currentUserId = this.auth.user()?.id;
@@ -3278,18 +3387,18 @@ export class GarmentDetailComponent implements OnInit, OnDestroy {
     return isHolder || this.auth.hasPermission('can_manage_team');
   }
 
-  togglePublishedGroup(grp: PhotoGroup): void {
+  togglePublishedGroup(grp: Folder): void {
     if (this.publishingGroupBusy() || !this.canTogglePublished(grp)) return;
     const nextPublished = !grp.is_published;
     this.publishingGroupBusy.set(true);
-    this.catalog.setPhotoGroupPublished(grp.id, nextPublished).subscribe({
+    this.catalog.setFolderPublished(grp.id, nextPublished).subscribe({
       next: (updated) => {
         this.publishingGroupBusy.set(false);
         this.replaceGroup(updated);
         this.toast.success(
           nextPublished
-            ? `Grupo ${grp.group_number} marcado como ya publicado.`
-            : `Grupo ${grp.group_number} devuelto a pendiente por publicar.`
+            ? `Carpeta ${grp.folder_number} marcada como ya publicada.`
+            : `Carpeta ${grp.folder_number} devuelta a pendiente por publicar.`
         );
       },
       error: (err: unknown) => {
@@ -3310,7 +3419,7 @@ export class GarmentDetailComponent implements OnInit, OnDestroy {
     const list = this.currentPhotos();
     if (!list.length) return;
 
-    const prefix = `${g.code || 'producto'}_g${grp?.group_number ?? 1}`;
+    const prefix = `${g.code || 'producto'}_g${grp?.folder_number ?? 1}`;
 
     this.downloadingZip.set(true);
     try {
@@ -3328,8 +3437,8 @@ export class GarmentDetailComponent implements OnInit, OnDestroy {
     const g = this.garment();
     if (!g || this.togglingSold()) return;
     this.togglingSold.set(true);
-    const nextStatus: GarmentStatus = g.status === 'sold' ? 'available' : 'sold';
-    this.catalog.updateGarmentStatus(g.id, nextStatus).subscribe({
+    const nextStatus: ProductStatus = g.status === 'sold' ? 'available' : 'sold';
+    this.catalog.updateProductStatus(g.id, nextStatus).subscribe({
       next: (updated) => {
         this.togglingSold.set(false);
         this.garment.set(updated);
@@ -3361,10 +3470,10 @@ export class GarmentDetailComponent implements OnInit, OnDestroy {
     event.stopPropagation();
     this.photos.trashPhoto(photo.id).subscribe({
       next: () => {
-        if (photo.group_id) {
+        if (photo.folder_id) {
           this.groups.update((list) =>
             list.map((g) =>
-              g.id === photo.group_id
+              g.id === photo.folder_id
                 ? {
                     ...g,
                     photos: g.photos.filter((p) => p.id !== photo.id),
@@ -3380,11 +3489,11 @@ export class GarmentDetailComponent implements OnInit, OnDestroy {
     });
   }
 
-  trashPhotoGroup(grp: PhotoGroup): void {
+  trashFolder(grp: Folder): void {
     if (!confirm(`¿Cerrar y enviar "${this.groupDisplayName(grp)}" a la papelera?`)) {
       return;
     }
-    this.catalog.trashPhotoGroup(grp.id).subscribe({
+    this.catalog.trashFolder(grp.id).subscribe({
       next: () => {
         const remaining = this.groups().filter((item) => item.id !== grp.id);
         this.groups.set(remaining);
@@ -3400,7 +3509,7 @@ export class GarmentDetailComponent implements OnInit, OnDestroy {
     if (!g || this.trashingGarment()) return;
     if (!confirm('¿Enviar este producto a la papelera?')) return;
     this.trashingGarment.set(true);
-    this.catalog.trashGarment(g.id).subscribe({
+    this.catalog.trashProduct(g.id).subscribe({
       next: () => void this.router.navigate(['/']),
       error: () => {
         this.trashingGarment.set(false);
@@ -3414,7 +3523,7 @@ export class GarmentDetailComponent implements OnInit, OnDestroy {
     this.lightboxStartIndex.set(index);
   }
 
-  private replaceGroup(updated: PhotoGroup): void {
+  private replaceGroup(updated: Folder): void {
     this.groups.update((list) => list.map((g) => (g.id === updated.id ? updated : g)));
   }
 }

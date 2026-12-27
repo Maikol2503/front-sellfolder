@@ -126,7 +126,7 @@ import { ToastService } from '../../../core/services/toast.service';
                   type="password"
                   class="input"
                   formControlName="password"
-                  placeholder="Mínimo 8 caracteres (letras y números)"
+                  placeholder="Mínimo 8 caracteres, 1 mayúscula y 1 número"
                   autocomplete="new-password"
                 />
               </div>
@@ -363,7 +363,7 @@ export class AcceptInviteComponent implements OnInit {
       [
         Validators.required,
         Validators.minLength(8),
-        Validators.pattern(/^(?=.*[A-Za-z])(?=.*\d).{8,128}$/),
+        Validators.pattern(/^(?=.*[A-Z])(?=.*\d).{8,128}$/),
       ],
     ],
     confirm_password: ['', [Validators.required]],

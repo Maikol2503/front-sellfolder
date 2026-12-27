@@ -2,10 +2,10 @@ import { Component, HostListener, computed, effect, inject, signal, untracked } 
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 
-import { GarmentSummary } from '../../../core/models/catalog.model';
+import { ProductSummary } from '../../../core/models/catalog.model';
 import { TeamMember } from '../../../core/models/team.model';
 import { AuthService } from '../../../core/services/auth.service';
-import { CatalogService, ListGarmentsQuery } from '../../../core/services/catalog.service';
+import { CatalogService, ListProductsQuery } from '../../../core/services/catalog.service';
 import { LayoutStateService } from '../../../core/services/layout-state.service';
 import { TeamService } from '../../../core/services/team.service';
 import { SecureImgComponent } from '../../../shared/components/secure-img/secure-img.component';
@@ -23,7 +23,7 @@ const PAGE_SIZE = 24;
       [class.page-drop-hover]="droppingFiles()"
       (dragover)="onCanvasDragOver($event)"
       (dragleave)="onCanvasDragLeave($event)"
-      (drop)="onCanvasDropNewGarment($event)"
+      (drop)="onCanvasDropNewProduct($event)"
     >
       <!-- Parte superior limpia: buscador y filtros siempre en su posición -->
       <div class="top-search-row">
@@ -88,7 +88,7 @@ const PAGE_SIZE = 24;
               [class.seg-active]="statusFilter() === 'sold' && !takenByMemberId()"
               (click)="selectFilter('sold')"
             >
-              Vendidas
+              Vendidos
             </button>
             <button
               type="button"
@@ -96,7 +96,7 @@ const PAGE_SIZE = 24;
               [class.seg-active]="statusFilter() === 'all' && !takenByMemberId()"
               (click)="selectFilter('all')"
             >
-              Todas
+              Todos
             </button>
           </div>
 
@@ -192,9 +192,9 @@ const PAGE_SIZE = 24;
         </div>
       </div>
 
-      @if (catalog.creatingQuickGarment()) {
+      @if (catalog.creatingQuickProduct()) {
         <div class="status-banner card">
-          ⏳ Creando prenda y optimizando tus fotos...
+          ⏳ Creando producto y optimizando tus fotos...
         </div>
       }
 
@@ -244,7 +244,7 @@ const PAGE_SIZE = 24;
                   : takenByMemberId()
                     ? 'Esta persona no tiene productos apartados'
                     : statusFilter() === 'free'
-                      ? 'No hay productos con grupos libres por apartar'
+                      ? 'No hay productos con carpetas libres por apartar'
                       : statusFilter() === 'mine'
                         ? 'No tienes apartados pendientes por publicar'
                         : statusFilter() === 'published'
@@ -273,7 +273,7 @@ const PAGE_SIZE = 24;
                     type="file"
                     multiple
                     accept="image/jpeg,image/png,image/webp"
-                    (change)="onQuickGarmentFiles($event)"
+                    (change)="onQuickProductFiles($event)"
                     hidden
                   />
                 </label>
@@ -283,7 +283,7 @@ const PAGE_SIZE = 24;
                 class="btn btn-secondary btn-sm"
                 (click)="statusFilter.set('all')"
               >
-                Ver todas
+                Ver todos
               </button>
             </div>
           }
@@ -292,8 +292,8 @@ const PAGE_SIZE = 24;
         <div class="cards-grid">
           @for (item of items(); track item.id) {
             <a
-              [routerLink]="['/garments', item.id]"
-              class="garment-tile card"
+              [routerLink]="['/products', item.id]"
+              class="product-tile card"
               [class.tile-is-sold]="item.status === 'sold'"
             >
               <div class="tile-media">
@@ -323,7 +323,7 @@ const PAGE_SIZE = 24;
                   }
 
                   @if (item.status === 'sold') {
-                    <span class="sold-badge">VENDIDA</span>
+                    <span class="sold-badge">VENDIDO</span>
                   }
                 </div>
               </div>
@@ -340,13 +340,13 @@ const PAGE_SIZE = 24;
                     <span class="size-chip">Talla {{ item.size }}</span>
                   }
 
-                  @if (item.total_groups_count > 0) {
+                  @if (item.total_folders_count > 0) {
                     <span
-                      class="groups-indicator"
-                      [class.has-free]="item.available_groups_count > 0 && item.status !== 'sold'"
+                      class="folders-indicator"
+                      [class.has-free]="item.available_folders_count > 0 && item.status !== 'sold'"
                     >
                       <span class="dot"></span>
-                      {{ item.available_groups_count }}/{{ item.total_groups_count }} grupos libres
+                      {{ item.available_folders_count }}/{{ item.total_folders_count }} carpetas libres
                     </span>
                   } @else if (item.loose_photos_count > 0) {
                     <span class="loose-indicator">
@@ -354,7 +354,7 @@ const PAGE_SIZE = 24;
                       {{ item.loose_photos_count === 1 ? 'foto' : 'fotos' }}
                     </span>
                   } @else {
-                    <span class="loose-indicator">Vacía</span>
+                    <span class="loose-indicator">Vacío</span>
                   }
                 </div>
               </div>
@@ -391,7 +391,7 @@ const PAGE_SIZE = 24;
             type="file"
             multiple
             accept="image/jpeg,image/png,image/webp"
-            (change)="onQuickGarmentFiles($event)"
+            (change)="onQuickProductFiles($event)"
             hidden
           />
         </label>
@@ -637,13 +637,13 @@ const PAGE_SIZE = 24;
       background: linear-gradient(90deg, #f1f5f9 25%, #ffffff 50%, #f1f5f9 75%);
       background-size: 200% 100%;
     }
-    .garment-tile {
+    .product-tile {
       overflow: hidden;
       display: flex;
       flex-direction: column;
       transition: transform 0.14s ease, box-shadow 0.14s ease, border-color 0.14s ease;
     }
-    .garment-tile:hover {
+    .product-tile:hover {
       transform: translateY(-2px);
       box-shadow: var(--shadow-md);
       border-color: #cbd5e1;
@@ -768,23 +768,23 @@ const PAGE_SIZE = 24;
       border-radius: 5px;
       font-weight: 600;
     }
-    .groups-indicator {
+    .folders-indicator {
       display: inline-flex;
       align-items: center;
       gap: 0.3rem;
       color: var(--text-muted);
       font-weight: 600;
     }
-    .groups-indicator .dot {
+    .folders-indicator .dot {
       width: 7px;
       height: 7px;
       border-radius: 999px;
       background: #f59e0b;
     }
-    .groups-indicator.has-free {
+    .folders-indicator.has-free {
       color: #15803d;
     }
-    .groups-indicator.has-free .dot {
+    .folders-indicator.has-free .dot {
       background: #16a34a;
     }
     .loose-indicator {
@@ -940,7 +940,7 @@ export class CatalogHomeComponent {
     if (!id) return null;
     return this.teamMembers().find((m) => m.user.id === id)?.user.full_name || null;
   });
-  readonly items = signal<GarmentSummary[]>([]);
+  readonly items = signal<ProductSummary[]>([]);
   readonly total = signal(0);
   readonly hasMore = signal(false);
   readonly loading = signal(false);
@@ -1038,22 +1038,22 @@ export class CatalogHomeComponent {
     this.droppingFiles.set(false);
   }
 
-  onQuickGarmentFiles(event: Event): void {
+  onQuickProductFiles(event: Event): void {
     const input = event.target as HTMLInputElement;
     if (input.files?.length) {
       const files = Array.from(input.files);
       input.value = '';
-      this.catalog.startVirtualGarmentFromFiles(files);
+      this.catalog.startVirtualProductFromFiles(files);
     }
   }
 
-  onCanvasDropNewGarment(event: DragEvent): void {
+  onCanvasDropNewProduct(event: DragEvent): void {
     if (!this.auth.hasPermission('can_create')) return;
     const fileList = event.dataTransfer?.files;
     if (!fileList?.length) return;
     event.preventDefault();
     this.droppingFiles.set(false);
-    this.catalog.startVirtualGarmentFromFiles(Array.from(fileList));
+    this.catalog.startVirtualProductFromFiles(Array.from(fileList));
   }
 
   loadMore(): void {
@@ -1080,7 +1080,7 @@ export class CatalogHomeComponent {
       this.loading.set(true);
     }
 
-    const query: ListGarmentsQuery = { q, limit: PAGE_SIZE, offset };
+    const query: ListProductsQuery = { q, limit: PAGE_SIZE, offset };
     if (memberUserId) {
       query.status = 'available';
       query.taken_by_user_id = memberUserId;
@@ -1088,7 +1088,7 @@ export class CatalogHomeComponent {
       query.status = 'available';
     } else if (filter === 'free') {
       query.status = 'available';
-      query.has_available_groups = true;
+      query.has_available_folders = true;
     } else if (filter === 'mine') {
       query.status = 'available';
       query.taken_by_user_id = 'me';
@@ -1101,7 +1101,7 @@ export class CatalogHomeComponent {
       query.status = 'sold';
     }
 
-    this.catalog.listGarments(query).subscribe({
+    this.catalog.listProducts(query).subscribe({
       next: (res) => {
         this.items.set(append ? [...this.items(), ...res.items] : res.items);
         this.total.set(res.total);

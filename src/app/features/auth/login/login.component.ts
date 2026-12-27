@@ -234,7 +234,7 @@ type AuthStep =
                   [type]="showPassword() ? 'text' : 'password'"
                   class="input input-lg pwd-input"
                   formControlName="password"
-                  placeholder="Mínimo 8 caracteres (letras y números)"
+                  placeholder="Mínimo 8 caracteres, 1 mayúscula y 1 número"
                   autocomplete="new-password"
                 />
                 <button
@@ -257,6 +257,17 @@ type AuthStep =
                     </svg>
                   }
                 </button>
+              </div>
+              <div class="pwd-rules">
+                <span [class.ok]="registerForm.controls.password.value.length >= 8">
+                  {{ registerForm.controls.password.value.length >= 8 ? '✓' : '•' }} Mínimo 8 caracteres
+                </span>
+                <span [class.ok]="hasUppercase(registerForm.controls.password.value)">
+                  {{ hasUppercase(registerForm.controls.password.value) ? '✓' : '•' }} 1 mayúscula
+                </span>
+                <span [class.ok]="hasDigit(registerForm.controls.password.value)">
+                  {{ hasDigit(registerForm.controls.password.value) ? '✓' : '•' }} 1 número
+                </span>
               </div>
             </div>
 
@@ -350,6 +361,17 @@ type AuthStep =
                     </svg>
                   }
                 </button>
+              </div>
+              <div class="pwd-rules">
+                <span [class.ok]="invitedForm.controls.password.value.length >= 8">
+                  {{ invitedForm.controls.password.value.length >= 8 ? '✓' : '•' }} Mínimo 8 caracteres
+                </span>
+                <span [class.ok]="hasUppercase(invitedForm.controls.password.value)">
+                  {{ hasUppercase(invitedForm.controls.password.value) ? '✓' : '•' }} 1 mayúscula
+                </span>
+                <span [class.ok]="hasDigit(invitedForm.controls.password.value)">
+                  {{ hasDigit(invitedForm.controls.password.value) ? '✓' : '•' }} 1 número
+                </span>
               </div>
             </div>
 
@@ -768,6 +790,18 @@ type AuthStep =
       justify-content: center;
       flex-shrink: 0;
     }
+    .pwd-rules {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.65rem;
+      margin-top: 0.35rem;
+      font-size: 0.74rem;
+      font-weight: 600;
+      color: #64748b;
+    }
+    .pwd-rules .ok {
+      color: #16a34a;
+    }
     .ws-meta {
       flex: 1;
       min-width: 0;
@@ -827,7 +861,7 @@ export class LoginComponent implements OnInit {
       [
         Validators.required,
         Validators.minLength(8),
-        Validators.pattern(/^(?=.*[A-Za-z])(?=.*\d).{8,128}$/),
+        Validators.pattern(/^(?=.*[A-Z])(?=.*\d).{8,128}$/),
       ],
     ],
   });
@@ -839,10 +873,18 @@ export class LoginComponent implements OnInit {
       [
         Validators.required,
         Validators.minLength(8),
-        Validators.pattern(/^(?=.*[A-Za-z])(?=.*\d).{8,128}$/),
+        Validators.pattern(/^(?=.*[A-Z])(?=.*\d).{8,128}$/),
       ],
     ],
   });
+
+  hasUppercase(value: string): boolean {
+    return /[A-Z]/.test(value);
+  }
+
+  hasDigit(value: string): boolean {
+    return /\d/.test(value);
+  }
 
   readonly googleWorkspaceForm = this.fb.nonNullable.group({
     store_name: ['', [Validators.required, Validators.minLength(2)]],

@@ -139,10 +139,10 @@ const PAGE_SIZE = 36;
               </button>
 
               <div class="tile-meta-bar">
-                @if (photo.garment_code) {
-                  <span class="meta-code">#{{ photo.garment_code }}</span>
-                } @else if (photo.group_number) {
-                  <span class="meta-code">G{{ photo.group_number }}</span>
+                @if (photo.product_code) {
+                  <span class="meta-code">#{{ photo.product_code }}</span>
+                } @else if (photo.folder_number) {
+                  <span class="meta-code">C{{ photo.folder_number }}</span>
                 } @else {
                   <span></span>
                 }

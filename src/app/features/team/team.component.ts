@@ -87,7 +87,7 @@ import { ToastService } from '../../core/services/toast.service';
                   [disabled]="!canGrant('can_take')"
                   (change)="onCreateCheckChanged('can_take')"
                 />
-                <span>Apartar grupos, marcar publicado/vendido y descargar fotos</span>
+                <span>Apartar carpetas, marcar publicado/vendido y descargar fotos</span>
               </label>
 
               <label class="check-item">
@@ -98,7 +98,7 @@ import { ToastService } from '../../core/services/toast.service';
                   [disabled]="!canGrant('can_delete')"
                   (change)="onCreateCheckChanged('can_delete')"
                 />
-                <span>Eliminar fotos, grupos o productos (papelera)</span>
+                <span>Eliminar fotos, carpetas o productos (papelera)</span>
               </label>
 
               <label class="check-item">
@@ -109,7 +109,7 @@ import { ToastService } from '../../core/services/toast.service';
                   [disabled]="!canGrant('can_create')"
                   (change)="onCreateCheckChanged('can_create')"
                 />
-                <span>Subir fotos y crear productos o grupos nuevos</span>
+                <span>Subir fotos y crear productos o carpetas nuevas</span>
               </label>
 
               <label class="check-item">
@@ -221,7 +221,7 @@ import { ToastService } from '../../core/services/toast.service';
 
                     @if (m.is_owner) {
                       <div class="owner-perms-note">
-                        Control total permanente del espacio, productos, grupos de fotos, papelera definitiva y configuración.
+                        Control total permanente del espacio, productos, carpetas, papelera definitiva y configuración.
                       </div>
                     } @else {
                       <div class="perm-pills-grid">

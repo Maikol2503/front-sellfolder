@@ -12,8 +12,8 @@ const MAX_CACHED_BLOBS = 200;
 export class PhotoService {
   private readonly http = inject(HttpClient);
   private readonly photosApi = `${environment.apiUrl}/photos`;
-  private readonly groupsApi = `${environment.apiUrl}/photo-groups`;
-  private readonly garmentsApi = `${environment.apiUrl}/garments`;
+  private readonly foldersApi = `${environment.apiUrl}/folders`;
+  private readonly productsApi = `${environment.apiUrl}/products`;
 
   // Caché LRU acotada de Blob URLs para fotos privadas de Cloudflare R2
   private readonly blobCache = new Map<string, string>();
@@ -72,29 +72,29 @@ export class PhotoService {
     this.blobCache.clear();
   }
 
-  uploadLoosePhotos(garmentId: string, files: File[]): Observable<Photo[]> {
+  uploadLoosePhotos(productId: string, files: File[]): Observable<Photo[]> {
     const formData = new FormData();
     for (const file of files) {
       formData.append('files', file, file.name);
     }
-    return this.http.post<Photo[]>(`${this.garmentsApi}/${garmentId}/photos`, formData);
+    return this.http.post<Photo[]>(`${this.productsApi}/${productId}/photos`, formData);
   }
 
   movePhotos(
-    garmentId: string,
+    productId: string,
     photoIds: string[],
-    targetGroupId: string | null
+    targetFolderId: string | null
   ): Observable<Photo[]> {
     return this.http.post<Photo[]>(`${this.photosApi}/move`, {
-      garment_id: garmentId,
+      product_id: productId,
       photo_ids: photoIds,
-      target_group_id: targetGroupId,
+      target_folder_id: targetFolderId,
     });
   }
 
-  downloadLooseZip(garmentId: string, fallbackName = 'fotos_carpeta.zip'): Observable<void> {
+  downloadLooseZip(productId: string, fallbackName = 'fotos_producto.zip'): Observable<void> {
     return this.http
-      .get(`${this.garmentsApi}/${garmentId}/download-zip`, {
+      .get(`${this.productsApi}/${productId}/download-zip`, {
         observe: 'response',
         responseType: 'blob',
       })
@@ -110,16 +110,16 @@ export class PhotoService {
       );
   }
 
-  uploadPhotos(groupId: string, files: File[]): Observable<Photo[]> {
+  uploadPhotos(folderId: string, files: File[]): Observable<Photo[]> {
     const formData = new FormData();
     for (const file of files) {
       formData.append('files', file, file.name);
     }
-    return this.http.post<Photo[]>(`${this.groupsApi}/${groupId}/photos`, formData);
+    return this.http.post<Photo[]>(`${this.foldersApi}/${folderId}/photos`, formData);
   }
 
-  reorderPhotos(groupId: string, photoIds: string[]): Observable<Photo[]> {
-    return this.http.put<Photo[]>(`${this.groupsApi}/${groupId}/photos/reorder`, {
+  reorderPhotos(folderId: string, photoIds: string[]): Observable<Photo[]> {
+    return this.http.put<Photo[]>(`${this.foldersApi}/${folderId}/photos/reorder`, {
       photo_ids: photoIds,
     });
   }
@@ -260,10 +260,10 @@ export class PhotoService {
       );
   }
 
-  downloadGroupZip(groupId: string, fallbackName = 'grupo_vinted.zip', includeText = true): Observable<void> {
+  downloadFolderZip(folderId: string, fallbackName = 'carpeta_producto.zip', includeText = true): Observable<void> {
     const params = new HttpParams().set('include_text', includeText);
     return this.http
-      .get(`${this.groupsApi}/${groupId}/download-zip`, {
+      .get(`${this.foldersApi}/${folderId}/download-zip`, {
         params,
         observe: 'response',
         responseType: 'blob',
@@ -282,8 +282,8 @@ export class PhotoService {
   }
 
   listPhotos(options: {
-    garment_id?: string;
-    group_id?: string;
+    product_id?: string;
+    folder_id?: string;
     only_trashed?: boolean;
     limit?: number;
     offset?: number;
@@ -292,11 +292,11 @@ export class PhotoService {
       .set('limit', options.limit ?? 24)
       .set('offset', options.offset ?? 0);
 
-    if (options.garment_id) {
-      params = params.set('garment_id', options.garment_id);
+    if (options.product_id) {
+      params = params.set('product_id', options.product_id);
     }
-    if (options.group_id) {
-      params = params.set('group_id', options.group_id);
+    if (options.folder_id) {
+      params = params.set('folder_id', options.folder_id);
     }
     if (options.only_trashed) {
       params = params.set('only_trashed', true);

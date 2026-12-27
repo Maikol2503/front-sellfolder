@@ -35,15 +35,20 @@ export const routes: Routes = [
           ),
       },
       {
-        path: 'garments/:id',
+        path: 'products/:id',
         canDeactivate: [
           (component: { canLeaveRoute?: () => boolean }) =>
             component?.canLeaveRoute ? component.canLeaveRoute() : true,
         ],
         loadComponent: () =>
-          import('./features/catalog/garment-detail/garment-detail.component').then(
-            (m) => m.GarmentDetailComponent
+          import('./features/catalog/product-detail/product-detail.component').then(
+            (m) => m.ProductDetailComponent
           ),
+      },
+      {
+        path: 'garments/:id',
+        redirectTo: 'products/:id',
+        pathMatch: 'full',
       },
       {
         path: 'notifications',

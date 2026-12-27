@@ -141,7 +141,7 @@ const AUTO_SEEN_DELAY_MS = 1800;
           <div class="empty-icon">🔔</div>
           <h2>{{ onlyUnread() ? 'No tienes notificaciones nuevas' : 'Sin notificaciones aún' }}</h2>
           <p>
-            Cuando alguien marque como vendido o elimine un producto del que tengas un grupo apartado,
+            Cuando alguien marque como vendido o elimine un producto del que tengas una carpeta apartada,
             te avisaremos aquí para que lo retires de tus anuncios.
           </p>
         </div>
@@ -165,15 +165,15 @@ const AUTO_SEEN_DELAY_MS = 1800;
                   />
                 } @else {
                   <div class="notif-thumb-fallback">
-                    {{ n.event_type === 'GARMENT_SOLD' ? '💰' : '🗑️' }}
+                    {{ n.event_type === 'PRODUCT_SOLD' ? '💰' : '🗑️' }}
                   </div>
                 }
                 <span
                   class="event-mini-badge"
-                  [class.is-sold]="n.event_type === 'GARMENT_SOLD'"
-                  [title]="n.event_type === 'GARMENT_SOLD' ? 'Vendido' : 'Eliminado'"
+                  [class.is-sold]="n.event_type === 'PRODUCT_SOLD'"
+                  [title]="n.event_type === 'PRODUCT_SOLD' ? 'Vendido' : 'Eliminado'"
                 >
-                  {{ n.event_type === 'GARMENT_SOLD' ? '💰' : '🗑️' }}
+                  {{ n.event_type === 'PRODUCT_SOLD' ? '💰' : '🗑️' }}
                 </span>
               </div>
 
@@ -191,19 +191,19 @@ const AUTO_SEEN_DELAY_MS = 1800;
 
                 <div class="notif-meta">
                   <span>{{ n.created_at | date: 'dd/MM/yyyy HH:mm' }}</span>
-                  @if (n.group_number) {
-                    <span>· Grupo {{ n.group_number }}</span>
+                  @if (n.folder_number) {
+                    <span>· Carpeta {{ n.folder_number }}</span>
                   }
-                  @if (!n.garment_id) {
+                  @if (!n.product_id) {
                     <span class="deleted-tag">· Producto eliminado</span>
                   }
                 </div>
               </div>
 
               <div class="notif-actions">
-                @if (n.garment_id) {
+                @if (n.product_id) {
                   <a
-                    [routerLink]="['/garments', n.garment_id]"
+                    [routerLink]="['/products', n.product_id]"
                     class="btn btn-secondary btn-xs"
                     (click)="!n.is_read && markOneRead(n)"
                   >

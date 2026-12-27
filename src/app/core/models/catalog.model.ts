@@ -1,11 +1,11 @@
-export type GarmentStatus = 'available' | 'sold' | 'archived';
+export type ProductStatus = 'available' | 'sold' | 'archived';
 
 export interface Photo {
   id: string;
-  garment_id: string;
-  group_id: string | null;
-  garment_code?: string | null;
-  group_number?: number | null;
+  product_id: string;
+  folder_id: string | null;
+  product_code?: string | null;
+  folder_number?: number | null;
   original_filename: string;
   mime_type: string;
   file_size_bytes: number;
@@ -22,10 +22,10 @@ export interface TakenByUser {
   email: string;
 }
 
-export interface PhotoGroup {
+export interface Folder {
   id: string;
-  garment_id: string;
-  group_number: number;
+  product_id: string;
+  folder_number: number;
   label: string | null;
   title: string;
   description: string;
@@ -44,16 +44,16 @@ export interface PhotoGroup {
   updated_at: string;
 }
 
-export interface GarmentSummary {
+export interface ProductSummary {
   id: string;
   code: string | null;
   name: string | null;
   size: string | null;
   brand: string | null;
   base_price: string | null;
-  status: GarmentStatus;
-  total_groups_count: number;
-  available_groups_count: number;
+  status: ProductStatus;
+  total_folders_count: number;
+  available_folders_count: number;
   loose_photos_count: number;
   cover_photo_id: string | null;
   taken_by_names?: string[];
@@ -62,53 +62,53 @@ export interface GarmentSummary {
   updated_at: string;
 }
 
-export interface GarmentDetail extends GarmentSummary {
+export interface ProductDetail extends ProductSummary {
   description: string | null;
   notes: string | null;
   loose_photos: Photo[];
-  groups: PhotoGroup[];
-  groups_total: number;
-  groups_limit: number;
-  groups_offset: number;
-  groups_has_more: boolean;
+  folders: Folder[];
+  folders_total: number;
+  folders_limit: number;
+  folders_offset: number;
+  folders_has_more: boolean;
 }
 
-export interface CreateGarmentRequest {
+export interface CreateProductRequest {
   code?: string | null;
   name?: string | null;
   description?: string | null;
   size?: string | null;
   brand?: string | null;
-  base_price?: string | number | null;
+  base_price?: string | null;
   notes?: string | null;
 }
 
-export interface UpdateGarmentRequest {
+export interface UpdateProductRequest {
   code?: string | null;
   name?: string | null;
   description?: string | null;
   size?: string | null;
   brand?: string | null;
-  base_price?: string | number | null;
+  base_price?: string | null;
   notes?: string | null;
-  status?: GarmentStatus;
+  status?: ProductStatus;
 }
 
-export interface CreatePhotoGroupRequest {
+export interface CreateFolderRequest {
   label?: string | null;
   title?: string;
   description?: string;
-  price?: string | number;
+  price?: string;
 }
 
-export interface UpdatePhotoGroupRequest {
+export interface UpdateFolderRequest {
   label?: string | null;
   title?: string;
   description?: string;
-  price?: string | number;
+  price?: string;
 }
 
-export interface AIGenerateGroupResponse {
+export interface AIGenerateFolderResponse {
   title: string;
   description: string;
   brand: string | null;

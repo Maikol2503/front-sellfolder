@@ -13,22 +13,32 @@ interface ActionDisplay {
 }
 
 const ACTION_MAP: Record<string, ActionDisplay> = {
-  PHOTO_GROUP_TAKEN: {
+  FOLDER_TAKEN: {
     icon: '✅',
-    label: 'Grupo de fotos marcado como usado',
+    label: 'Carpeta apartada',
     badgeClass: 'badge badge-warning',
   },
-  PHOTO_GROUP_RELEASED: {
+  FOLDER_RELEASED: {
     icon: '↺',
-    label: 'Grupo de fotos liberado',
+    label: 'Carpeta liberada',
     badgeClass: 'badge badge-success',
   },
-  PHOTO_GROUP_ZIP_DOWNLOADED: {
-    icon: '📦',
-    label: 'ZIP de grupo descargado',
+  FOLDER_PUBLISHED: {
+    icon: '🚀',
+    label: 'Carpeta marcada como publicada',
+    badgeClass: 'badge badge-success',
+  },
+  FOLDER_UNPUBLISHED: {
+    icon: '↺',
+    label: 'Carpeta desmarcada como publicada',
     badgeClass: 'badge badge-neutral',
   },
-  GARMENT_ZIP_DOWNLOADED: {
+  FOLDER_ZIP_DOWNLOADED: {
+    icon: '📦',
+    label: 'ZIP de carpeta descargado',
+    badgeClass: 'badge badge-neutral',
+  },
+  PRODUCT_ZIP_DOWNLOADED: {
     icon: '📦',
     label: 'ZIP de producto descargado',
     badgeClass: 'badge badge-neutral',
@@ -40,7 +50,7 @@ const ACTION_MAP: Record<string, ActionDisplay> = {
   },
   PHOTOS_MOVED: {
     icon: '⇄',
-    label: 'Fotos movidas de colección',
+    label: 'Fotos movidas de carpeta',
     badgeClass: 'badge badge-neutral',
   },
   PHOTOS_REORDERED: {
@@ -48,54 +58,59 @@ const ACTION_MAP: Record<string, ActionDisplay> = {
     label: 'Orden de fotos cambiado',
     badgeClass: 'badge badge-neutral',
   },
-  GARMENT_CREATED: {
+  PRODUCT_CREATED: {
     icon: '📦',
     label: 'Nuevo producto creado',
     badgeClass: 'badge badge-success',
   },
-  GARMENT_UPDATED: {
+  PRODUCT_UPDATED: {
     icon: '✏️',
     label: 'Ficha de producto editada',
     badgeClass: 'badge badge-neutral',
   },
-  GARMENT_TRASHED: {
+  PRODUCT_STATUS_CHANGED: {
+    icon: '💰',
+    label: 'Estado de venta cambiado',
+    badgeClass: 'badge badge-warning',
+  },
+  PRODUCT_TRASHED: {
     icon: '🗑️',
     label: 'Producto enviado a papelera',
     badgeClass: 'badge badge-danger',
   },
-  GARMENT_RESTORED: {
+  PRODUCT_RESTORED: {
     icon: '↺',
     label: 'Producto restaurado',
     badgeClass: 'badge badge-success',
   },
-  GARMENT_PERMANENTLY_DELETED: {
+  PRODUCT_PERMANENTLY_DELETED: {
     icon: '🔥',
     label: 'Producto eliminado definitivo',
     badgeClass: 'badge badge-danger',
   },
-  PHOTO_GROUP_CREATED: {
+  FOLDER_CREATED: {
     icon: '🗂️',
-    label: 'Nuevo grupo de fotos creado',
+    label: 'Nueva carpeta creada',
     badgeClass: 'badge badge-success',
   },
-  PHOTO_GROUP_UPDATED: {
+  FOLDER_UPDATED: {
     icon: '✏️',
-    label: 'Ficha de grupo editada',
+    label: 'Carpeta editada',
     badgeClass: 'badge badge-neutral',
   },
-  PHOTO_GROUP_TRASHED: {
+  FOLDER_TRASHED: {
     icon: '🗑️',
-    label: 'Grupo enviado a papelera',
+    label: 'Carpeta enviada a papelera',
     badgeClass: 'badge badge-danger',
   },
-  PHOTO_GROUP_RESTORED: {
+  FOLDER_RESTORED: {
     icon: '↺',
-    label: 'Grupo restaurado',
+    label: 'Carpeta restaurada',
     badgeClass: 'badge badge-success',
   },
-  PHOTO_GROUP_PERMANENTLY_DELETED: {
+  FOLDER_PERMANENTLY_DELETED: {
     icon: '🔥',
-    label: 'Grupo eliminado definitivo',
+    label: 'Carpeta eliminada definitivo',
     badgeClass: 'badge badge-danger',
   },
   PHOTO_TRASHED: {
@@ -211,13 +226,14 @@ const PAGE_SIZE = 50;
             (change)="loadLogs(false)"
           >
             <option value="">Todas las acciones</option>
-            <option value="PHOTO_GROUP_TAKEN">✅ Grupos marcados como usados</option>
-            <option value="PHOTO_GROUP_RELEASED">↺ Grupos liberados</option>
-            <option value="PHOTO_GROUP_ZIP_DOWNLOADED">📦 Descargas ZIP de grupos</option>
+            <option value="FOLDER_TAKEN">✅ Carpetas apartadas</option>
+            <option value="FOLDER_RELEASED">↺ Carpetas liberadas</option>
+            <option value="FOLDER_PUBLISHED">🚀 Carpetas publicadas</option>
+            <option value="FOLDER_ZIP_DOWNLOADED">📦 Descargas ZIP de carpetas</option>
             <option value="PHOTOS_UPLOADED">📸 Subidas de fotos</option>
             <option value="PHOTOS_MOVED">⇄ Movimientos de fotos</option>
-            <option value="GARMENT_CREATED">📦 Productos creados</option>
-            <option value="GARMENT_TRASHED">🗑️ Productos enviados a papelera</option>
+            <option value="PRODUCT_CREATED">📦 Productos creados</option>
+            <option value="PRODUCT_TRASHED">🗑️ Productos enviados a papelera</option>
             <option value="INVITATION_CREATED">🔗 Invitaciones creadas</option>
             <option value="MEMBER_PERMISSIONS_UPDATED">🛡️ Cambios de permisos</option>
             <option value="LOGIN_SUCCESS">🔑 Inicios de sesión</option>
@@ -244,7 +260,7 @@ const PAGE_SIZE = 50;
       } @else if (logs().length === 0) {
         <div class="empty-box card">
           <h3>Sin eventos para este filtro</h3>
-          <p>Aquí verás quién cogió grupos de fotos, subió lotes o descargó archivos.</p>
+          <p>Aquí verás quién apartó carpetas, subió archivos o descargó fotos.</p>
         </div>
       } @else {
         <div class="logs-card card">
@@ -498,14 +514,14 @@ export class AuditComponent implements OnInit {
     if (details['code']) {
       parts.push(`Código #${details['code']}`);
     }
-    if (details['garment_code']) {
-      parts.push(`Código #${details['garment_code']}`);
+    if (details['product_code']) {
+      parts.push(`Código #${details['product_code']}`);
     }
     if (details['name']) {
       parts.push(`"${details['name']}"`);
     }
-    if (details['group_number']) {
-      parts.push(`Grupo ${details['group_number']}`);
+    if (details['folder_number']) {
+      parts.push(`Carpeta ${details['folder_number']}`);
     }
     if (details['uploaded_count']) {
       parts.push(`${details['uploaded_count']} foto(s)`);
@@ -514,7 +530,7 @@ export class AuditComponent implements OnInit {
       parts.push(`${details['photos_count']} foto(s)`);
     }
     if (details['count'] !== undefined) {
-      parts.push(`${details['count']} foto(s) movidas de grupo`);
+      parts.push(`${details['count']} foto(s) movidas de carpeta`);
     }
     if (details['label']) {
       parts.push(`Etiqueta: ${details['label']}`);
@@ -526,7 +542,7 @@ export class AuditComponent implements OnInit {
       parts.push(`Nota: "${details['note']}"`);
     }
     if (details['status']) {
-      parts.push(`Estado: ${details['status'] === 'sold' ? 'Vendida' : 'Disponible'}`);
+      parts.push(`Estado: ${details['status'] === 'sold' ? 'Vendido' : 'Disponible'}`);
     }
 
     return parts.join(' · ');

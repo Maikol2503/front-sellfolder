@@ -1,14 +1,14 @@
-export type NotificationEventType = 'GARMENT_SOLD' | 'GARMENT_DELETED';
+export type NotificationEventType = 'PRODUCT_SOLD' | 'PRODUCT_DELETED';
 
 export interface NotificationItem {
   id: string;
-  garment_id: string | null;
+  product_id: string | null;
   event_type: NotificationEventType | string;
   title: string;
   message: string;
-  garment_code: string | null;
-  garment_name: string | null;
-  group_number: number | null;
+  product_code: string | null;
+  product_name: string | null;
+  folder_number: number | null;
   actor_name: string | null;
   cover_photo_id: string | null;
   thumbnail_data_url: string | null;

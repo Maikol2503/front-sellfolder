@@ -324,7 +324,7 @@ type SettingsSection = 'photos' | 'general' | 'ai';
                 <p class="panel-desc">
                   Esta acción elimina de forma permanente el espacio
                   <strong>{{ savedStoreName || storeName }}</strong>, todas sus fotos almacenadas en
-                  la nube, productos, grupos, descripciones, invitaciones y conexiones de invitados.
+                  la nube, productos, carpetas, descripciones, invitaciones y conexiones de invitados.
                   No se puede deshacer.
                 </p>
               </div>
@@ -394,8 +394,8 @@ type SettingsSection = 'photos' | 'general' | 'ai';
                 <p class="panel-desc">
                   Este prompt se guarda en base de datos de forma independiente para tu espacio
                   (<strong>{{ storeName || 'este espacio' }}</strong>). Al pulsar
-                  <strong>✨ Generar detalles con IA</strong> en un grupo, se envía una única
-                  consulta con las fotos de ese grupo siguiendo estas reglas.
+                  <strong>✨ Generar título y descripción con IA</strong> en una carpeta, se envía una única
+                  consulta con las fotos de esa carpeta siguiendo estas reglas.
                 </p>
               </div>
 
