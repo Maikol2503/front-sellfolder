@@ -393,6 +393,8 @@ interface PendingPhotoUpload {
           <!-- ================================================= -->
           <section
             class="window-photos-pane"
+            [class.is-marquee-selecting]="marqueeBox() !== null"
+            (mousedown)="onPhotosPaneMouseDown($event)"
             (dragover)="onWorkspaceDragOver($event)"
             (drop)="onWorkspaceFileDrop($event)"
           >
@@ -549,8 +551,9 @@ interface PendingPhotoUpload {
                 @for (photo of currentPhotos(); track photo.id; let idx = $index) {
                   <div
                     class="photo-tile"
+                    [attr.data-photo-id]="photo.id"
                     [class.is-selected]="isSelected(photo.id)"
-                    [class.is-dragging]="draggingPhotoId() === photo.id"
+                    [class.is-dragging]="isPhotoBeingDragged(photo.id)"
                     [class.is-reorder-target]="hoveredPhotoDropId() === photo.id"
                     [draggable]="auth.hasPermission('can_edit') || auth.hasPermission('can_create')"
                     (dragstart)="onPhotoDragStart($event, photo)"
@@ -558,7 +561,7 @@ interface PendingPhotoUpload {
                     (dragover)="onPhotoTileDragOver($event, photo)"
                     (dragleave)="onPhotoTileDragLeave(photo.id)"
                     (drop)="onPhotoTileDrop($event, photo)"
-                    (click)="onPhotoTileClick(photo, idx)"
+                    (click)="onPhotoTileClick(photo, idx, $event)"
                   >
                     <app-secure-img [photoId]="photo.id" [alt]="photo.original_filename" />
 
@@ -878,6 +881,16 @@ interface PendingPhotoUpload {
           </div>
         </div>
       </div>
+    }
+
+    @if (marqueeBox(); as box) {
+      <div
+        class="marquee-selection-box"
+        [style.left.px]="box.left"
+        [style.top.px]="box.top"
+        [style.width.px]="box.width"
+        [style.height.px]="box.height"
+      ></div>
     }
 
     @if (lightboxPhotos()) {
@@ -1842,6 +1855,18 @@ interface PendingPhotoUpload {
       display: none;
     }
 
+    .marquee-selection-box {
+      position: fixed;
+      z-index: 65;
+      pointer-events: none;
+      border: 1.5px solid #2563eb;
+      background: rgba(37, 99, 235, 0.14);
+      border-radius: 4px;
+    }
+    .window-photos-pane.is-marquee-selecting {
+      user-select: none;
+    }
+
     @media (max-width: 980px) {
       .toolbar-take-desktop {
         display: none;
@@ -1963,6 +1988,10 @@ export class ProductDetailComponent implements OnInit, OnDestroy {
   readonly hoveredDropTarget = signal<string | null>(null);
   readonly draggingPhotoId = signal<string | null>(null);
   readonly hoveredPhotoDropId = signal<string | null>(null);
+  readonly marqueeBox = signal<{ left: number; top: number; width: number; height: number } | null>(null);
+
+  private marqueeStart: { x: number; y: number } | null = null;
+  private marqueeBaseSelection: string[] = [];
   readonly selectedPhotoIds = signal<string[]>([]);
   readonly bulkActionBusy = signal(false);
   readonly moveMenuOpen = signal(false);
@@ -3027,12 +3056,85 @@ export class ProductDetailComponent implements OnInit, OnDestroy {
     this.draggedPhotoIds = currentSel.includes(photo.id) ? [...currentSel] : [photo.id];
     this.draggingPhotoId.set(photo.id);
     if (event.dataTransfer) {
-      event.dataTransfer.effectAllowed = 'move';
+      event.dataTransfer.effectAllowed = 'copyMove';
       event.dataTransfer.setData(
         'application/x-sellfolder-photos',
         JSON.stringify(this.draggedPhotoIds)
       );
+
+      if (this.draggedPhotoIds.length > 1) {
+        const ghost = document.createElement('div');
+        ghost.textContent = `📸 ${this.draggedPhotoIds.length} fotos`;
+        ghost.style.cssText =
+          'position:fixed;top:-1000px;left:-1000px;padding:6px 12px;border-radius:999px;background:#0f172a;color:#fff;font-size:12px;font-weight:700;box-shadow:0 4px 12px rgba(15,23,42,0.25);';
+        document.body.appendChild(ghost);
+        event.dataTransfer.setDragImage(ghost, 20, 16);
+        setTimeout(() => ghost.remove(), 0);
+      }
     }
+  }
+
+  isPhotoBeingDragged(photoId: string): boolean {
+    if (!this.draggingPhotoId()) return false;
+    return this.draggingPhotoId() === photoId || this.draggedPhotoIds.includes(photoId);
+  }
+
+  onPhotosPaneMouseDown(event: MouseEvent): void {
+    if (event.button !== 0 || this.currentPhotos().length === 0) return;
+    const target = event.target as HTMLElement | null;
+    if (!target) return;
+    if (
+      target.closest(
+        '.photo-tile, button, input, label, a, .selection-bar, .chrome-toolbar, .move-menu'
+      )
+    ) {
+      return;
+    }
+
+    this.marqueeStart = { x: event.clientX, y: event.clientY };
+    this.marqueeBaseSelection =
+      event.shiftKey || event.metaKey || event.ctrlKey ? [...this.selectedPhotoIds()] : [];
+  }
+
+  @HostListener('window:mousemove', ['$event'])
+  onWindowMouseMove(event: MouseEvent): void {
+    if (!this.marqueeStart) return;
+    const left = Math.min(this.marqueeStart.x, event.clientX);
+    const top = Math.min(this.marqueeStart.y, event.clientY);
+    const width = Math.abs(event.clientX - this.marqueeStart.x);
+    const height = Math.abs(event.clientY - this.marqueeStart.y);
+
+    if (width < 6 && height < 6 && !this.marqueeBox()) {
+      return;
+    }
+
+    const box = { left, top, width, height };
+    this.marqueeBox.set(box);
+
+    const right = left + width;
+    const bottom = top + height;
+    const tiles = document.querySelectorAll<HTMLElement>('.photos-grid .photo-tile[data-photo-id]');
+    const hitIds: string[] = [];
+    tiles.forEach((tile) => {
+      const rect = tile.getBoundingClientRect();
+      if (rect.left < right && rect.right > left && rect.top < bottom && rect.bottom > top) {
+        const pid = tile.dataset['photoId'];
+        if (pid) hitIds.push(pid);
+      }
+    });
+
+    this.selectedPhotoIds.set(Array.from(new Set([...this.marqueeBaseSelection, ...hitIds])));
+  }
+
+  @HostListener('window:mouseup')
+  onWindowMouseUp(): void {
+    if (!this.marqueeStart) return;
+    const hadBox = this.marqueeBox() !== null;
+    if (!hadBox && this.marqueeBaseSelection.length === 0) {
+      this.clearSelection();
+    }
+    this.marqueeStart = null;
+    this.marqueeBox.set(null);
   }
 
   onPhotoDragEnd(): void {
@@ -3182,7 +3284,16 @@ export class ProductDetailComponent implements OnInit, OnDestroy {
     return this.selectedPhotoIds().includes(photoId);
   }
 
-  onPhotoTileClick(_photo: Photo, index: number): void {
+  onPhotoTileClick(photo: Photo, index: number, event?: MouseEvent): void {
+    if (event && (event.shiftKey || event.metaKey || event.ctrlKey)) {
+      event.preventDefault();
+      this.toggleSelectPhoto(photo.id, event);
+      return;
+    }
+    if (this.selectedPhotoIds().length > 0) {
+      this.toggleSelectPhoto(photo.id, event!);
+      return;
+    }
     this.openLightbox(this.currentPhotos(), index);
   }
 
