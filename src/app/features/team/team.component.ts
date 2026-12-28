@@ -494,7 +494,10 @@ import { ToastService } from '../../core/services/toast.service';
     .invite-panel,
     .members-panel,
     .invites-history {
-      padding: 1.25rem;
+      padding: 0.2rem 0;
+      border: none;
+      box-shadow: none;
+      background: transparent;
     }
     .right-stack {
       display: flex;
@@ -520,11 +523,22 @@ import { ToastService } from '../../core/services/toast.service';
       flex-direction: column;
       gap: 0.9rem;
     }
+    .invite-panel .input {
+      border: 1.5px solid transparent;
+      background: var(--bg-card);
+      border-radius: var(--radius-md);
+      padding: 0.6rem 0.78rem;
+    }
+    .invite-panel .input:focus {
+      background: var(--bg-surface);
+      border-color: var(--brand);
+      box-shadow: none;
+    }
     .checks-box {
-      background: var(--bg-app);
-      border: 1px solid var(--border-subtle);
-      border-radius: var(--radius-sm);
-      padding: 0.85rem;
+      background: var(--bg-card);
+      border: none;
+      border-radius: var(--radius-lg);
+      padding: 0.9rem;
       display: flex;
       flex-direction: column;
       gap: 0.55rem;
@@ -582,13 +596,13 @@ import { ToastService } from '../../core/services/toast.service';
       gap: 0.85rem;
     }
     .member-card {
-      border: 1px solid var(--border-subtle);
-      border-radius: var(--radius-sm);
-      padding: 0.9rem;
+      border: none;
+      border-radius: var(--radius-lg);
+      padding: 0.95rem 1rem;
       display: flex;
       flex-direction: column;
       gap: 0.75rem;
-      background: #ffffff;
+      background: var(--bg-card);
     }
     .member-paused {
       background: #fafafa;
@@ -647,9 +661,9 @@ import { ToastService } from '../../core/services/toast.service';
     .owner-perms-note {
       font-size: 0.8rem;
       color: var(--text-muted);
-      background: var(--bg-app);
-      padding: 0.5rem 0.7rem;
-      border-radius: 7px;
+      background: var(--bg-surface);
+      padding: 0.5rem 0.75rem;
+      border-radius: 10px;
     }
     .perm-pills-grid {
       display: flex;
@@ -660,10 +674,10 @@ import { ToastService } from '../../core/services/toast.service';
       display: inline-flex;
       align-items: center;
       gap: 0.38rem;
-      padding: 0.32rem 0.62rem;
-      border-radius: 8px;
-      border: 1px solid var(--border-color);
-      background: var(--bg-app);
+      padding: 0.34rem 0.7rem;
+      border-radius: var(--radius-pill);
+      border: none;
+      background: var(--bg-surface);
       font-size: 0.78rem;
       font-weight: 500;
       color: var(--text-secondary);
@@ -671,9 +685,8 @@ import { ToastService } from '../../core/services/toast.service';
       user-select: none;
     }
     .perm-chip.chip-on {
-      background: #f0fdf4;
-      border-color: #bbf7d0;
-      color: #166534;
+      background: var(--success-soft);
+      color: var(--success);
       font-weight: 600;
     }
     .perm-chip input {
@@ -690,10 +703,10 @@ import { ToastService } from '../../core/services/toast.service';
       display: flex;
       flex-direction: column;
       gap: 0.7rem;
-      padding: 0.85rem 0.9rem;
-      border: 1px solid var(--border-subtle);
-      border-radius: var(--radius-sm);
-      background: #ffffff;
+      padding: 0.9rem 1rem;
+      border: none;
+      border-radius: var(--radius-lg);
+      background: var(--bg-card);
     }
     .invite-inactive {
       background: #fafafa;

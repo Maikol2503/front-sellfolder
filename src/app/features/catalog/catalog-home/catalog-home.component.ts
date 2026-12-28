@@ -458,18 +458,16 @@ const PAGE_SIZE = 24;
     }
 
     .top-search-row {
-      margin-bottom: 1.35rem;
+      margin-bottom: 1rem;
       display: flex;
       align-items: center;
       justify-content: space-between;
-      flex-wrap: wrap;
-      gap: 0.75rem;
+      flex-wrap: nowrap;
+      gap: 0.6rem;
     }
+    .sku-search-box,
     .filters-cluster {
-      display: flex;
-      align-items: center;
-      flex-wrap: wrap;
-      gap: 0.5rem;
+      display: none !important;
     }
     .segmented-tabs {
       display: inline-flex;
@@ -734,7 +732,7 @@ const PAGE_SIZE = 24;
       min-width: 0;
     }
     .code-chip {
-      background: var(--bg-subtle);
+      background: var(--bg-surface);
       color: var(--text-secondary);
       padding: 0.12rem 0.45rem;
       border-radius: 5px;
@@ -810,7 +808,7 @@ const PAGE_SIZE = 24;
       font-size: 0.76rem;
     }
     .size-chip {
-      background: var(--bg-subtle);
+      background: var(--bg-surface);
       color: var(--text-secondary);
       padding: 0.12rem 0.45rem;
       border-radius: 5px;
@@ -885,112 +883,98 @@ const PAGE_SIZE = 24;
       text-align: center;
     }
 
-    /* Botón de filtro compacto y botón '+' flotante: ocultos en escritorio, visibles en móvil */
-    .mobile-active-filter-label,
-    .mobile-filter-host,
+    /* Etiqueta del filtro activo + botón de filtro desplegable (escritorio y móvil) */
+    .mobile-active-filter-label {
+      display: inline-flex;
+      align-items: center;
+      font-size: 0.96rem;
+      font-weight: 700;
+      color: var(--text-primary);
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .mobile-filter-host {
+      position: relative;
+      display: inline-flex;
+      flex-shrink: 0;
+    }
+    .mobile-filter-btn {
+      position: relative;
+      width: 40px;
+      height: 40px;
+      border-radius: var(--radius-pill);
+      border: 1px solid var(--border-color);
+      background: var(--bg-card);
+      color: var(--text-secondary);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: background 0.14s ease, color 0.14s ease, border-color 0.14s ease;
+    }
+    .mobile-filter-btn:hover,
+    .mobile-filter-btn.is-open {
+      background: var(--bg-hover);
+      color: var(--text-primary);
+    }
+    .mobile-filter-btn.has-active {
+      background: var(--selected-bg);
+      border-color: transparent;
+      color: var(--selected-text);
+    }
+    .mobile-filter-dot {
+      position: absolute;
+      top: 6px;
+      right: 6px;
+      width: 7px;
+      height: 7px;
+      border-radius: var(--radius-pill);
+      background: var(--brand);
+      border: 1.5px solid var(--bg-surface);
+    }
+    .mobile-filter-popover {
+      position: absolute;
+      top: calc(100% + 6px);
+      right: 0;
+      width: 245px;
+      max-width: calc(100vw - 2rem);
+      max-height: 70vh;
+      overflow-y: auto;
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+      box-shadow: var(--shadow-md);
+      padding: 0.45rem;
+      z-index: 45;
+      display: flex;
+      flex-direction: column;
+      gap: 0.12rem;
+    }
+    .mobile-filter-divider {
+      height: 1px;
+      background: var(--border-subtle);
+      margin: 0.35rem 0.25rem;
+    }
+
+    /* Botón '+' flotante solo en móvil (en PC está en el sidebar) */
     .mobile-sf-fab {
       display: none;
     }
 
-    @media (max-width: 1200px) {
-      .member-popover {
-        left: 0;
-        right: auto;
-        max-width: calc(100vw - 2rem);
-      }
-    }
-
     @media (max-width: 960px) {
       .catalog-page {
-        background: #ffffff;
+        background: var(--bg-surface);
         border-radius: 0;
         padding: 0.75rem 0.9rem 5.5rem;
         min-height: calc(100vh - 54px);
       }
       .top-search-row {
-        flex-wrap: nowrap;
-        justify-content: space-between;
-        gap: 0.5rem;
         margin-bottom: 0.85rem;
       }
-      .sku-search-box {
-        display: none;
-      }
-      .filters-cluster {
-        display: none;
-      }
       .mobile-active-filter-label {
-        display: inline-flex;
-        align-items: center;
-        font-size: 0.86rem;
-        font-weight: 700;
-        color: var(--text-primary);
-        min-width: 0;
-        overflow: hidden;
-        text-overflow: ellipsis;
-        white-space: nowrap;
-      }
-      .mobile-filter-host {
-        position: relative;
-        display: inline-flex;
-        flex-shrink: 0;
-      }
-      .mobile-filter-btn {
-        position: relative;
-        width: 40px;
-        height: 40px;
-        border-radius: 999px;
-        border: 1px solid var(--border-color);
-        background: #ffffff;
-        color: var(--text-secondary);
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        box-shadow: var(--shadow-xs);
-        cursor: pointer;
-        transition: border-color 0.14s ease, color 0.14s ease, background 0.14s ease;
-      }
-      .mobile-filter-btn.is-open {
-        border-color: #94a3b8;
-        color: var(--text-primary);
-      }
-      .mobile-filter-btn.has-active {
-        background: var(--selected-bg);
-        border-color: transparent;
-        color: var(--selected-text);
-      }
-      .mobile-filter-dot {
-        position: absolute;
-        top: 6px;
-        right: 6px;
-        width: 7px;
-        height: 7px;
-        border-radius: 999px;
-        background: var(--brand);
-        border: 1.5px solid var(--bg-surface);
-      }
-      .mobile-filter-popover {
-        position: absolute;
-        top: calc(100% + 6px);
-        right: 0;
-        width: 240px;
-        max-width: calc(100vw - 2rem);
-        max-height: 70vh;
-        overflow-y: auto;
-        background: #ffffff;
-        border: 1px solid var(--border-color);
-        border-radius: 12px;
-        box-shadow: 0 12px 28px -6px rgba(15, 23, 42, 0.16);
-        padding: 0.45rem;
-        z-index: 45;
-        display: flex;
-        flex-direction: column;
-        gap: 0.12rem;
-      }
-      .mobile-filter-divider {
-        height: 1px;
-        background: var(--border-color);
-        margin: 0.35rem 0.25rem;
+        font-size: 0.88rem;
       }
       .mobile-sf-fab {
         position: fixed;

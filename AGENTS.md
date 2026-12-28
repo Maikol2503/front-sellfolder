@@ -47,34 +47,37 @@ Este archivo define la identidad visual propia de SellFolder, su paleta oficial 
 
 ---
 
-## 3. Patrones de Layout y Componentes (Escritorio y Móvil)
+## 3. Patrones de Layout y Componentes (Unificados en PC y Móvil)
+
+> **Regla clave**: Todos los patrones minimalistas de tarjetas, filtros, buscador superior, menús `⋮` y formularios suaves aplican **tanto en modo escritorio (PC) como en modo móvil**, adaptando únicamente el número de columnas según el ancho de pantalla.
 
 ### Shell Principal y Navegación (`main-layout`, `sidebar`, `topbar`)
-- **Escritorio (`> 980px`)**: El sidebar descansa sobre `var(--bg-app)` sin línea divisoria (`border-right: none`) y el área `.dashboard-content` actúa como un lienzo blanco redondeado (`background: var(--bg-surface); border-radius: var(--radius-lg)`).
+- **Escritorio (`> 980px`)**: El sidebar descansa sobre `var(--bg-app)` sin línea divisoria (`border-right: none`), arriba se muestra la barra superior global (`topbar`) sobre `var(--bg-app)` con el buscador, y debajo `.dashboard-content` actúa como un lienzo blanco redondeado (`background: var(--bg-surface); border-radius: var(--radius-lg)`).
 - **Móvil (`<= 980px`)**: Las vistas (`Productos`, `Papelera`, `Notificaciones`, `Invitados`, `Actividad`, `Configuración`) van en blanco limpio **de borde a borde**, sin marcos ni paddings grises sobrantes a los lados.
 - **Sidebar**: Enlaces en formato píldora (`border-radius: 999px`) con ruta activa en `var(--selected-bg)` (`#c2e7ff`). Botón `＋ Nuevo producto` blanco elevado (`var(--shadow-sm)`, `16px`) en escritorio, y tonal `var(--brand-soft)` en el drawer móvil (`border-radius: 0 24px 24px 0`).
-- **Buscador**: Píldora `var(--bg-subtle)` (`#e9eef6`) sin borde; al enfocar pasa a `var(--bg-surface)` con `var(--shadow-sm)`. En móvil vive en la barra superior (`topbar`) y despliega un panel modal debajo con resultados directos.
+- **Buscador global (`topbar`)**: Presente en la barra superior tanto en PC como en móvil, en píldora `var(--bg-subtle)` (`#e9eef6`) sin borde; al enfocar pasa a `var(--bg-surface)` con `var(--shadow-sm)` y despliega debajo un panel modal con resultados directos.
 
 ### Catálogo de Productos (`catalog-home`)
-- Filtro principal por defecto: **Disponibles para apartar** (sin duplicar un filtro "Disponibles" genérico).
-- En móvil (`<= 960px`), los filtros se recogen en un único botón circular de icono de filtro con menú desplegable, acompañado de la etiqueta del filtro activo.
-- Botón flotante `＋` (FAB) abajo a la derecha en móvil: `58x58px`, `border-radius: 18px`, `background: var(--brand-soft)`, `color: var(--brand)`.
+- Filtro principal por defecto: **Disponibles para apartar** (sin duplicar un filtro "Disponibles" genérico ni repetir barra de búsqueda dentro del catálogo).
+- **En PC y móvil**: Los filtros se recogen en un único botón circular de icono de filtro con menú desplegable, acompañado a la izquierda por la etiqueta del filtro activo.
+- Botón flotante `＋` (FAB) abajo a la derecha en móvil (`58x58px`, `border-radius: 18px`, `background: var(--brand-soft)`, `color: var(--brand)`).
 
 ### Tarjetas de Productos, Fotos y Papelera (`product-detail`, `trash`, `catalog-home`)
-- **Contenedor de tarjeta**: `background: var(--bg-card)` (`#f0f4f9`), `border-radius: 16px`, `border: none`, sin sombras.
+- **Contenedor de tarjeta (PC y móvil)**: `background: var(--bg-card)` (`#f0f4f9`), `border-radius: 16px`, `border: none`, sin sombras.
 - **Selección**: Al seleccionar una tarjeta de foto, todo el fondo de la tarjeta pasa a `var(--selected-bg)` (`#c2e7ff`) con texto `var(--selected-text)`. La barra de acciones de selección múltiple usa también una píldora clara `var(--bg-card)`.
-- **Móvil (`<= 980px`)**:
-  - Cuadrícula de **2 columnas**.
+- **Estructura de tarjeta de foto (PC y móvil)**:
+  - Cuadrícula `auto-fill` en PC y **2 columnas** en móvil (`<= 980px`).
   - Miniatura interna con `border-radius: 10px`, `width: 100%; height: auto; aspect-ratio: 4 / 5;` (vertical, sin estirar ni deformar la foto).
   - Mini-cabecera encima de cada foto con icono `--file-badge`, nombre corto (`Portada`, `Foto 2`, `#código`), **clic en la barra superior de la tarjeta (sin tocar la foto) para seleccionar/deseleccionar**, y botón `⋮` con menú contextual (*Seleccionar*, *Mover a* —solo si existen otras carpetas—, y *Eliminar* / *Restaurar*).
 
-### Detalle de Producto (`product-detail`)
-- **Móvil (`<= 980px`)**:
-  - Una sola barra superior limpia sobre `var(--bg-card)` (`←`, `#código`, menú `⋮` con acciones globales; sin barra global duplicada ni icono de IA arriba).
-  - **Viñetas de carpetas** (`Carpeta 1`, `Carpeta 2`, y botón `＋` al lado) arriba estilo pestaña, fundiéndose con la hoja blanca redondeada inferior (`border-radius: 20px 20px 0 0`).
-  - Dentro de la hoja blanca, fila superior de chips suaves: **Apartar** (con circulito gris vacío cuando está libre), **Publicado** y **Descargar** (ubicado junto a las fotos de la carpeta activa, no en el menú global `⋮`).
-  - **Orden fijo vertical en móvil**: primero las fotos arriba y **siempre abajo del todo** el formulario minimalista de detalles (inputs suaves en `var(--bg-card)`, iconos discretos de copiar en Título y Descripción, y botón sutil de IA).
-  - La barra flotante de **Guardar / Guardar y salir** en móvil solo se muestra cuando existen cambios pendientes.
+### Detalle de Producto (`product-detail`) y Formularios (`team`, `audit`, `notifications`, `settings`)
+- **Cabecera y viñetas (PC y móvil)**:
+  - Cabecera limpia con `←`, `#código` editable y menú `⋮` para acciones globales (sin cartel verde redundante de "Disponible" ni cajas exteriores con borde).
+  - **Viñetas de carpetas** (`Carpeta 1`, `Carpeta 2`, y botón `＋` al lado) arriba sobre `var(--bg-card)`, fundiéndose con la superficie blanca inferior.
+  - Barra de carpeta con chips suaves: **Apartar** (con circulito gris vacío cuando está libre), **Publicado**, **＋ Agregar fotos** (en PC; FAB `＋` en móvil) y **Descargar**.
+- **Disposición y campos**:
+  - En PC: 2 columnas limpias (fotos a la izquierda, formulario minimalista a la derecha). En móvil (`<= 980px`): fotos arriba y formulario de detalles **siempre abajo del todo**.
+  - En todas las pantallas (`product-detail`, `team`, `audit`, `notifications`, `settings`), evitar paneles con borde/sombra ("doble caja"): usar inputs suaves en `var(--bg-card)` sin bordes duros y bloques/tarjetas independientes en `var(--bg-card)` con `border-radius: 16px`.
 - **Drag & Drop en escritorio**: No mutar `transform`/`opacity` síncronamente dentro de `dragstart` (diferir con `requestAnimationFrame`) y no bloquear el arrastre nativo de `<img>` en `SecureImgComponent`.
 
 ---

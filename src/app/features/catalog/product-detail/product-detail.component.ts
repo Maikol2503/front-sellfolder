@@ -458,70 +458,6 @@ interface PendingPhotoUpload {
         </ng-template>
 
         <div class="chrome-window-body">
-          <!-- CHIPS EN HOJA BLANCA (SOLO MÓVIL): APARTAR / PUBLICADO -->
-          @if (activeGroup(); as mGrp) {
-            <div class="m-sf-subbar">
-              <div class="m-sf-status-chips">
-                <button
-                  type="button"
-                  class="m-status-chip"
-                  [class.is-taken]="mGrp.is_taken"
-                  [disabled]="!canToggleTaken(mGrp) || takingGroupBusy()"
-                  (click)="mGrp.is_taken ? releaseGroup(mGrp, $event) : toggleTakenGroup(mGrp)"
-                >
-                  @if (takingGroupBusy()) {
-                    <span class="sf-spinner sf-spinner-dark sf-spinner-xs"></span>
-                  } @else {
-                    <span class="m-chip-dot" [class.is-on]="mGrp.is_taken"></span>
-                  }
-                  @if (!mGrp.is_taken) {
-                    <span>Apartar</span>
-                  } @else {
-                    <span>Apartada · {{ mGrp.taken_by?.full_name || 'equipo' }}</span>
-                  }
-                </button>
-
-                @if (mGrp.is_taken) {
-                  <button
-                    type="button"
-                    class="m-status-chip"
-                    [class.is-published]="mGrp.is_published"
-                    [disabled]="!canTogglePublished(mGrp) || publishingGroupBusy()"
-                    (click)="togglePublishedGroup(mGrp)"
-                  >
-                    @if (publishingGroupBusy()) {
-                      <span class="sf-spinner sf-spinner-dark sf-spinner-xs"></span>
-                    } @else if (mGrp.is_published) {
-                      <span>✓ Publicado</span>
-                    } @else {
-                      <span>Marcar publicado</span>
-                    }
-                  </button>
-                }
-              </div>
-
-              @if (currentPhotos().length > 0) {
-                <button
-                  type="button"
-                  class="m-status-chip m-download-chip"
-                  [disabled]="downloadingZip()"
-                  title="Descargar fotos de esta carpeta"
-                  (click)="downloadAllCurrentPhotos()"
-                >
-                  @if (downloadingZip()) {
-                    <span class="sf-spinner sf-spinner-dark sf-spinner-xs"></span>
-                  } @else {
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                      <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-                      <polyline points="7 10 12 15 17 10" />
-                      <line x1="12" y1="15" x2="12" y2="3" />
-                    </svg>
-                  }
-                  <span>{{ downloadingZip() ? 'Descargando...' : 'Descargar' }}</span>
-                </button>
-              }
-            </div>
-          }
           <!-- ================================================= -->
           <!-- PANEL IZQUIERDO: FOTOS DE LA CARPETA ACTIVA           -->
           <!-- ================================================= -->
@@ -532,6 +468,85 @@ interface PendingPhotoUpload {
             (dragover)="onWorkspaceDragOver($event)"
             (drop)="onWorkspaceFileDrop($event)"
           >
+            @if (activeGroup(); as mGrp) {
+              <div class="m-sf-subbar">
+                <div class="m-sf-status-chips">
+                  <button
+                    type="button"
+                    class="m-status-chip"
+                    [class.is-taken]="mGrp.is_taken"
+                    [disabled]="!canToggleTaken(mGrp) || takingGroupBusy()"
+                    (click)="mGrp.is_taken ? releaseGroup(mGrp, $event) : toggleTakenGroup(mGrp)"
+                  >
+                    @if (takingGroupBusy()) {
+                      <span class="sf-spinner sf-spinner-dark sf-spinner-xs"></span>
+                    } @else {
+                      <span class="m-chip-dot" [class.is-on]="mGrp.is_taken"></span>
+                    }
+                    @if (!mGrp.is_taken) {
+                      <span>Apartar</span>
+                    } @else {
+                      <span>Apartada · {{ mGrp.taken_by?.full_name || 'equipo' }}</span>
+                    }
+                  </button>
+
+                  @if (mGrp.is_taken) {
+                    <button
+                      type="button"
+                      class="m-status-chip"
+                      [class.is-published]="mGrp.is_published"
+                      [disabled]="!canTogglePublished(mGrp) || publishingGroupBusy()"
+                      (click)="togglePublishedGroup(mGrp)"
+                    >
+                      @if (publishingGroupBusy()) {
+                        <span class="sf-spinner sf-spinner-dark sf-spinner-xs"></span>
+                      } @else if (mGrp.is_published) {
+                        <span>✓ Publicado</span>
+                      } @else {
+                        <span>Marcar publicado</span>
+                      }
+                    </button>
+                  }
+                </div>
+
+                <div class="m-sf-right-chips">
+                  @if (auth.hasPermission('can_create') && (currentPhotos().length > 0 || activePendingUploads().length > 0)) {
+                    <label class="m-status-chip m-add-chip desktop-add-chip">
+                      <span>＋ Agregar fotos</span>
+                      <input
+                        type="file"
+                        multiple
+                        accept="image/jpeg,image/png,image/webp"
+                        (change)="onFilePicker($event)"
+                        hidden
+                      />
+                    </label>
+                  }
+
+                  @if (currentPhotos().length > 0) {
+                    <button
+                      type="button"
+                      class="m-status-chip m-download-chip"
+                      [disabled]="downloadingZip()"
+                      title="Descargar fotos de esta carpeta"
+                      (click)="downloadAllCurrentPhotos()"
+                    >
+                      @if (downloadingZip()) {
+                        <span class="sf-spinner sf-spinner-dark sf-spinner-xs"></span>
+                      } @else {
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                          <polyline points="7 10 12 15 17 10" />
+                          <line x1="12" y1="15" x2="12" y2="3" />
+                        </svg>
+                      }
+                      <span>{{ downloadingZip() ? 'Descargando...' : 'Descargar' }}</span>
+                    </button>
+                  }
+                </div>
+              </div>
+            }
+
             <!-- Cabecera exclusiva del panel de fotos (sin robar espacio arriba de Detalles) -->
             <div class="chrome-toolbar">
               <div class="toolbar-left-check">
@@ -1198,21 +1213,20 @@ interface PendingPhotoUpload {
       gap: 0.75rem;
     }
     .back-link {
-      width: 34px;
-      height: 34px;
+      width: 36px;
+      height: 36px;
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      color: var(--text-secondary);
-      border-radius: 9px;
-      background: #ffffff;
-      border: 1px solid var(--border-color);
-      transition: color 0.12s ease, border-color 0.12s ease, background 0.12s ease;
+      color: var(--text-primary);
+      border-radius: var(--radius-pill);
+      background: transparent;
+      border: none;
+      cursor: pointer;
+      transition: background 0.12s ease;
     }
     .back-link:hover {
-      color: var(--text-primary);
-      border-color: #cbd5e1;
-      background: #f8fafc;
+      background: var(--bg-card);
     }
     .garment-heading {
       display: flex;
@@ -1318,20 +1332,89 @@ interface PendingPhotoUpload {
       flex-shrink: 0;
     }
 
+    .desktop-only-badge,
+    .desktop-topbar-actions,
+    .chrome-toolbar,
+    .mobile-take-bar,
+    .badge-order,
+    .tile-select,
+    .tile-remove-pending {
+      display: none !important;
+    }
+
+    .m-sf-top-actions {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      gap: 0.15rem;
+      margin-left: auto;
+      flex-shrink: 0;
+    }
+    .m-sf-icon-btn {
+      width: 38px;
+      height: 38px;
+      border: none;
+      border-radius: var(--radius-pill);
+      background: transparent;
+      color: var(--text-secondary);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+    }
+    .m-sf-icon-btn:hover {
+      background: var(--bg-card);
+      color: var(--text-primary);
+    }
+    .m-sf-popover {
+      position: absolute;
+      top: calc(100% + 4px);
+      right: 0;
+      min-width: 215px;
+      background: var(--bg-surface);
+      border-radius: 14px;
+      box-shadow: var(--shadow-md);
+      border: 1px solid var(--border-subtle);
+      padding: 0.35rem;
+      z-index: 60;
+      display: flex;
+      flex-direction: column;
+      gap: 0.1rem;
+    }
+    .m-sf-menu-item {
+      width: 100%;
+      border: none;
+      background: transparent;
+      padding: 0.56rem 0.75rem;
+      border-radius: 10px;
+      text-align: left;
+      font-size: 0.85rem;
+      font-weight: 500;
+      color: var(--text-primary);
+      cursor: pointer;
+    }
+    .m-sf-menu-item:hover {
+      background: var(--bg-card);
+    }
+    .m-sf-menu-item.is-danger {
+      color: var(--danger);
+    }
+
     .chrome-shell {
       max-width: 1280px;
       width: 100%;
       margin: 0 auto;
-      border-radius: 14px;
-      border: 1px solid #d5dce6;
-      background: #ffffff;
-      box-shadow: var(--shadow-sm);
-      overflow: hidden;
+      border-radius: 0;
+      border: none;
+      background: transparent;
+      box-shadow: none;
+      overflow: visible;
     }
 
     .chrome-tabstrip {
-      background: var(--bg-subtle);
-      padding: 0.5rem 0.65rem 0;
+      background: var(--bg-card);
+      border-radius: 16px 16px 0 0;
+      padding: 0.42rem 0.65rem 0;
       display: flex;
       align-items: center;
       justify-content: space-between;
@@ -1615,8 +1698,65 @@ interface PendingPhotoUpload {
     }
 
     .window-photos-pane {
-      padding: 1.15rem;
+      padding: 0.95rem 1rem 1rem 0.2rem;
       min-width: 0;
+    }
+    .m-sf-subbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+      margin-bottom: 0.85rem;
+    }
+    .m-sf-status-chips,
+    .m-sf-right-chips {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.4rem;
+    }
+    .m-status-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.38rem;
+      height: 32px;
+      padding: 0 0.8rem;
+      border: none;
+      border-radius: var(--radius-pill);
+      background: var(--bg-card);
+      color: var(--text-secondary);
+      font-size: 0.8rem;
+      font-weight: 500;
+      cursor: pointer;
+      transition: background 0.12s ease;
+    }
+    .m-status-chip:hover:not(:disabled) {
+      background: var(--bg-card-hover);
+      color: var(--text-primary);
+    }
+    .m-status-chip.is-taken {
+      background: var(--warning-soft);
+      color: var(--warning);
+    }
+    .m-status-chip.is-published {
+      background: var(--selected-bg);
+      color: var(--selected-text);
+    }
+    .m-status-chip:disabled {
+      opacity: 0.65;
+    }
+    .m-chip-dot {
+      width: 13px;
+      height: 13px;
+      border-radius: var(--radius-pill);
+      border: 1.6px solid #94a3b8;
+      background: transparent;
+      flex-shrink: 0;
+    }
+    .m-chip-dot.is-on {
+      border-color: var(--warning);
+      background: var(--warning);
     }
     .selection-bar {
       display: flex;
@@ -1762,23 +1902,21 @@ interface PendingPhotoUpload {
       justify-content: center;
       text-align: center;
       gap: 0.45rem;
-      min-height: 360px;
-      padding: 2.5rem 1.25rem;
-      border: 1.5px dashed #cbd5e1;
-      border-radius: 12px;
-      background: #f8fafc;
+      min-height: 320px;
+      padding: 2.2rem 1.25rem;
+      border: none;
+      border-radius: 18px;
+      background: var(--bg-card);
       cursor: pointer;
     }
     .window-dropzone:hover {
-      border-color: #94a3b8;
-      background: #f1f5f9;
+      background: var(--bg-card-hover);
     }
     .window-dropzone.is-readonly {
       cursor: default;
     }
     .window-dropzone.is-readonly:hover {
-      border-color: #cbd5e1;
-      background: #f8fafc;
+      background: var(--bg-card);
     }
     .drop-icon {
       font-size: 1.9rem;
@@ -1791,21 +1929,33 @@ interface PendingPhotoUpload {
 
     .photos-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(142px, 1fr));
+      grid-template-columns: repeat(auto-fill, minmax(168px, 1fr));
       gap: 0.8rem;
     }
     .photo-tile {
       position: relative;
-      aspect-ratio: 4 / 5;
-      border-radius: 10px;
-      overflow: hidden;
-      background: var(--bg-subtle);
-      border: 1px solid var(--border-subtle);
+      aspect-ratio: auto;
+      overflow: visible;
+      border: none;
+      border-radius: var(--radius-lg);
+      background: var(--bg-card);
+      padding: 0.52rem 0.55rem 0.58rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.48rem;
       cursor: pointer;
+      transition: background 0.12s ease;
+    }
+    .photo-tile:hover {
+      background: var(--bg-card-hover);
+    }
+    .photo-tile.has-menu-open {
+      z-index: 30;
     }
     .photo-tile.is-selected {
-      outline: 3px solid var(--brand);
-      outline-offset: 2px;
+      background: var(--selected-bg);
+      color: var(--selected-text);
+      outline: none;
     }
     .photo-tile.is-dragging {
       opacity: 0.42;
@@ -1903,20 +2053,157 @@ interface PendingPhotoUpload {
     .photo-media-box {
       position: relative;
       width: 100%;
-      height: 100%;
+      height: auto;
+      aspect-ratio: 4 / 5;
+      border-radius: 10px;
+      overflow: hidden;
+      background: var(--bg-media);
     }
-    .sf-card-head,
-    .m-sf-top-actions,
-    .m-sf-subbar,
-    .m-sf-status-chips,
+    .sf-card-head {
+      position: relative;
+      display: flex;
+      align-items: center;
+      gap: 0.42rem;
+      min-width: 0;
+      padding: 0.08rem 0.1rem;
+      cursor: pointer;
+    }
+    .sf-file-icon {
+      width: 19px;
+      height: 19px;
+      border-radius: 5px;
+      background: var(--file-badge);
+      color: #ffffff;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+    .sf-file-icon.is-draft {
+      background: #f59e0b;
+    }
+    .sf-file-label {
+      flex: 1;
+      min-width: 0;
+      font-size: 0.8rem;
+      font-weight: 500;
+      color: var(--text-primary);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .sf-selected-pill {
+      width: 18px;
+      height: 18px;
+      border-radius: var(--radius-pill);
+      background: var(--brand);
+      color: #ffffff;
+      font-size: 0.68rem;
+      font-weight: 800;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+    .sf-card-check {
+      width: 24px;
+      height: 24px;
+      border: none;
+      border-radius: var(--radius-pill);
+      background: transparent;
+      color: var(--text-secondary);
+      font-size: 0.75rem;
+      font-weight: 700;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      cursor: pointer;
+      padding: 0;
+    }
+    .sf-card-check:hover {
+      background: rgba(31, 31, 31, 0.07);
+    }
+    .sf-card-check.is-remove {
+      color: var(--danger);
+    }
+    .photo-card-menu {
+      position: absolute;
+      top: calc(100% + 4px);
+      right: 0;
+      min-width: 186px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+      box-shadow: var(--shadow-md);
+      padding: 0.3rem;
+      z-index: 50;
+      display: flex;
+      flex-direction: column;
+      gap: 0.1rem;
+    }
+    .photo-menu-item,
+    .photo-menu-back {
+      width: 100%;
+      border: none;
+      background: transparent;
+      padding: 0.5rem 0.62rem;
+      border-radius: 8px;
+      display: flex;
+      align-items: center;
+      gap: 0.42rem;
+      text-align: left;
+      font-size: 0.82rem;
+      font-weight: 500;
+      color: var(--text-primary);
+      cursor: pointer;
+    }
+    .photo-menu-item:hover,
+    .photo-menu-back:hover {
+      background: var(--bg-card);
+    }
+    .photo-menu-item.has-sub {
+      justify-content: space-between;
+    }
+    .photo-menu-item.is-danger {
+      color: var(--danger);
+    }
+    .photo-menu-back {
+      font-weight: 700;
+      font-size: 0.78rem;
+      color: var(--text-secondary);
+      border-bottom: 1px solid var(--border-subtle);
+      border-radius: 8px 8px 0 0;
+      margin-bottom: 0.1rem;
+    }
+    .menu-chevron {
+      color: var(--text-muted);
+      font-size: 1rem;
+      line-height: 1;
+    }
+    .photo-menu-folder-name {
+      flex: 1;
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .photo-menu-folder-count {
+      font-size: 0.72rem;
+      color: var(--text-muted);
+      background: var(--bg-card);
+      padding: 0.05rem 0.36rem;
+      border-radius: var(--radius-pill);
+    }
+
     .m-sf-fab {
       display: none;
     }
 
     .window-details-pane {
       border-left: 1px solid var(--border-subtle);
-      background: #fafafa;
-      padding: 1.05rem 1.15rem;
+      background: transparent;
+      padding: 0.95rem 0.2rem 1rem 1.25rem;
       display: flex;
       flex-direction: column;
       gap: 0.72rem;
@@ -1939,21 +2226,20 @@ interface PendingPhotoUpload {
       display: inline-flex;
       align-items: center;
       gap: 0.35rem;
-      padding: 0.28rem 0.68rem;
-      border-radius: 999px;
-      border: 1px solid #e2e8f0;
-      background: #ffffff;
-      color: #334155;
-      font-size: 0.74rem;
+      padding: 0.32rem 0.76rem;
+      border-radius: var(--radius-pill);
+      border: none;
+      background: var(--brand-soft);
+      color: var(--brand-on-soft);
+      font-size: 0.75rem;
       font-weight: 600;
       cursor: pointer;
       white-space: nowrap;
-      transition: border-color 0.14s ease, background 0.14s ease, color 0.14s ease;
+      transition: background 0.14s ease;
     }
     .ai-subtle-btn:hover:not(:disabled) {
-      border-color: #94a3b8;
-      color: #0f172a;
-      background: #f8fafc;
+      background: var(--selected-bg);
+      color: var(--selected-text);
     }
     .ai-subtle-btn:disabled {
       opacity: 0.45;
@@ -2021,17 +2307,17 @@ interface PendingPhotoUpload {
       color: #64748b;
     }
     .minimal-input {
-      border: 1px solid #e2e8f0;
-      background: #ffffff;
-      border-radius: 8px;
-      font-size: 0.85rem;
-      padding: 0.5rem 0.68rem;
+      border: 1.5px solid transparent;
+      background: var(--bg-card);
+      border-radius: var(--radius-md);
+      font-size: 0.87rem;
+      padding: 0.58rem 0.76rem;
       box-shadow: none;
     }
     .minimal-input:focus {
-      background: #ffffff;
-      border-color: #94a3b8;
-      box-shadow: 0 0 0 2px rgba(148, 163, 184, 0.14);
+      background: var(--bg-surface);
+      border-color: var(--brand);
+      box-shadow: none;
     }
     .minimal-textarea {
       line-height: 1.42;
@@ -2115,14 +2401,8 @@ interface PendingPhotoUpload {
     }
 
     @media (max-width: 980px) {
-      .desktop-only-badge,
-      .desktop-topbar-actions,
-      .chrome-strip-action,
-      .chrome-toolbar,
-      .mobile-take-bar,
-      .badge-order,
-      .tile-select,
-      .tile-remove-pending {
+      .desktop-add-chip,
+      .chrome-strip-action {
         display: none !important;
       }
 

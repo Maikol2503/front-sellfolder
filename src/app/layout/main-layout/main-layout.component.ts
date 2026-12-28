@@ -48,8 +48,8 @@ import { TopbarComponent } from '../topbar/topbar.component';
       flex: 1;
       background: var(--bg-surface);
       border-radius: var(--radius-lg);
-      margin: 0.75rem 0.95rem 0.95rem 0;
-      padding: 1.35rem 1.65rem 2.5rem;
+      margin: 0 0.95rem 0.95rem 0;
+      padding: 1.25rem 1.65rem 2.5rem;
       max-width: 1440px;
       width: auto;
     }

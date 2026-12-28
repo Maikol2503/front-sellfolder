@@ -482,26 +482,26 @@ type SettingsSection = 'photos' | 'general' | 'ai';
     .settings-tabs {
       display: inline-flex;
       flex-wrap: wrap;
-      gap: 0.25rem;
-      background: #e2e8f0;
-      padding: 0.24rem;
-      border-radius: 10px;
+      gap: 0.2rem;
+      background: var(--bg-subtle);
+      padding: 0.22rem;
+      border-radius: var(--radius-pill);
       align-self: flex-start;
     }
     .sec-tab {
       border: none;
       background: transparent;
-      padding: 0.44rem 0.9rem;
-      border-radius: 8px;
+      padding: 0.42rem 0.95rem;
+      border-radius: var(--radius-pill);
       font-size: 0.84rem;
       font-weight: 600;
       color: var(--text-secondary);
       cursor: pointer;
     }
     .sec-active {
-      background: #ffffff;
-      color: var(--text-primary);
-      box-shadow: var(--shadow-xs);
+      background: var(--selected-bg);
+      color: var(--selected-text);
+      box-shadow: none;
     }
     .loading-box {
       padding: 2.5rem;
@@ -518,10 +518,24 @@ type SettingsSection = 'photos' | 'general' | 'ai';
     .main-panel,
     .tester-panel,
     .general-panel {
-      padding: 1.35rem;
+      padding: 0.25rem 0;
+      border: none;
+      box-shadow: none;
+      background: transparent;
       display: flex;
       flex-direction: column;
-      gap: 1.25rem;
+      gap: 1.15rem;
+    }
+    .settings-page .input {
+      border: 1.5px solid transparent;
+      background: var(--bg-card);
+      border-radius: var(--radius-md);
+      padding: 0.6rem 0.78rem;
+    }
+    .settings-page .input:focus {
+      background: var(--bg-surface);
+      border-color: var(--brand);
+      box-shadow: none;
     }
     .switch-banner {
       display: flex;
@@ -588,22 +602,20 @@ type SettingsSection = 'photos' | 'general' | 'ai';
     }
     .preset-card {
       text-align: left;
-      padding: 0.8rem 0.9rem;
-      border-radius: 10px;
-      border: 1px solid var(--border-color);
-      background: var(--bg-app);
+      padding: 0.85rem 0.95rem;
+      border-radius: var(--radius-lg);
+      border: none;
+      background: var(--bg-card);
       display: flex;
       flex-direction: column;
       gap: 0.22rem;
       cursor: pointer;
-      transition: all 0.12s ease;
+      transition: background 0.12s ease;
     }
     .preset-card:hover {
-      border-color: #94a3b8;
-      background: #ffffff;
+      background: var(--bg-card-hover);
     }
     .preset-card.preset-active {
-      border-color: var(--brand);
       background: var(--selected-bg);
       color: var(--selected-text);
       box-shadow: none;
@@ -634,10 +646,10 @@ type SettingsSection = 'photos' | 'general' | 'ai';
       gap: 0.85rem;
     }
     .quality-box {
-      padding: 0.9rem 1rem;
-      border-radius: 10px;
-      background: var(--bg-app);
-      border: 1px solid var(--border-subtle);
+      padding: 0.95rem 1rem;
+      border-radius: var(--radius-lg);
+      background: var(--bg-card);
+      border: none;
       display: flex;
       flex-direction: column;
       gap: 0.5rem;
@@ -692,10 +704,10 @@ type SettingsSection = 'photos' | 'general' | 'ai';
       line-height: 1.42;
     }
     .tester-dropzone {
-      border: 1.5px dashed #cbd5e1;
-      border-radius: 10px;
-      padding: 1.15rem 0.9rem;
-      background: var(--bg-app);
+      border: none;
+      border-radius: var(--radius-lg);
+      padding: 1.25rem 0.95rem;
+      background: var(--bg-card);
       text-align: center;
       display: flex;
       flex-direction: column;
@@ -703,7 +715,6 @@ type SettingsSection = 'photos' | 'general' | 'ai';
       cursor: pointer;
     }
     .tester-dropzone:hover {
-      border-color: var(--brand);
       background: var(--brand-soft);
     }
     .tester-dropzone span {

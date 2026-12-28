@@ -354,29 +354,35 @@ const PAGE_SIZE = 50;
     }
     .filter-select {
       width: 265px;
-      padding: 0.48rem 0.7rem;
+      padding: 0.52rem 0.82rem;
       font-size: 0.84rem;
+      border: none;
+      border-radius: var(--radius-pill);
+      background: var(--bg-card);
     }
     .logs-card {
       display: flex;
       flex-direction: column;
-      overflow: hidden;
+      gap: 0.55rem;
+      border: none;
+      box-shadow: none;
+      background: transparent;
+      overflow: visible;
     }
     .log-row {
       display: flex;
       align-items: center;
       gap: 0.85rem;
-      padding: 0.85rem 1.1rem;
-      border-bottom: 1px solid var(--border-subtle);
-    }
-    .log-row:last-child {
+      padding: 0.85rem 1.05rem;
       border-bottom: none;
+      border-radius: var(--radius-lg);
+      background: var(--bg-card);
     }
     .log-icon {
       width: 34px;
       height: 34px;
-      border-radius: 9px;
-      background: var(--bg-app);
+      border-radius: 10px;
+      background: var(--bg-surface);
       display: flex;
       align-items: center;
       justify-content: center;

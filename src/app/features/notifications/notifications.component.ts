@@ -336,21 +336,21 @@ const AUTO_SEEN_DELAY_MS = 1800;
       justify-content: space-between;
       flex-wrap: wrap;
       gap: 0.75rem;
-      padding: 0.85rem 1rem;
-      border-radius: 12px;
-      border: 1px solid #bae6fd;
-      background: #f0f9ff;
+      padding: 0.9rem 1.05rem;
+      border-radius: var(--radius-lg);
+      border: none;
+      background: var(--brand-soft);
     }
     .push-prompt-text {
       display: flex;
       flex-direction: column;
       gap: 0.15rem;
       font-size: 0.84rem;
-      color: #0c4a6e;
+      color: var(--brand-on-soft);
     }
     .push-prompt-text span {
       font-size: 0.79rem;
-      color: #0369a1;
+      color: var(--brand);
     }
     .btn-sm {
       padding: 0.42rem 0.82rem;
@@ -372,6 +372,7 @@ const AUTO_SEEN_DELAY_MS = 1800;
       align-items: center;
       gap: 1rem;
       border: none;
+      border-radius: var(--radius-lg);
       background: var(--bg-card);
     }
     .notif-card.is-unread {
@@ -382,10 +383,10 @@ const AUTO_SEEN_DELAY_MS = 1800;
       position: relative;
       width: 60px;
       height: 60px;
-      border-radius: 11px;
+      border-radius: var(--radius-md);
       overflow: hidden;
-      background: var(--bg-app);
-      border: 1px solid var(--border-subtle);
+      background: var(--bg-media);
+      border: none;
       flex-shrink: 0;
     }
     .notif-thumb-img {

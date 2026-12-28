@@ -288,21 +288,20 @@ const PAGE_SIZE = 36;
       gap: 0.55rem;
     }
     .back-link {
-      width: 34px;
-      height: 34px;
+      width: 36px;
+      height: 36px;
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      color: var(--text-secondary);
-      border-radius: 9px;
-      background: #ffffff;
-      border: 1px solid var(--border-color);
+      color: var(--text-primary);
+      border-radius: var(--radius-pill);
+      background: transparent;
+      border: none;
       cursor: pointer;
       flex-shrink: 0;
     }
     .back-link:hover {
-      color: var(--text-primary);
-      background: #f8fafc;
+      background: var(--bg-card);
     }
     .head-left h1 {
       margin: 0;
@@ -409,79 +408,142 @@ const PAGE_SIZE = 36;
     /* Cuadrícula visual de miniaturas */
     .photos-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+      grid-template-columns: repeat(auto-fill, minmax(175px, 1fr));
       gap: 0.85rem;
+    }
+    .tile-select,
+    .tile-meta-bar {
+      display: none !important;
     }
     .photo-tile {
       position: relative;
+      aspect-ratio: auto;
+      overflow: visible;
+      border: none;
+      border-radius: var(--radius-lg);
+      background: var(--bg-card);
+      padding: 0.52rem 0.55rem 0.58rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.48rem;
+      cursor: pointer;
+      transition: background 0.12s ease;
+    }
+    .photo-tile:hover {
+      background: var(--bg-card-hover);
+    }
+    .photo-tile.has-menu-open {
+      z-index: 30;
+    }
+    .photo-tile.is-selected {
+      background: var(--selected-bg);
+      color: var(--selected-text);
+      outline: none;
+    }
+    .sf-card-head {
+      position: relative;
+      display: flex;
+      align-items: center;
+      gap: 0.42rem;
+      min-width: 0;
+      padding: 0.1rem;
+      cursor: pointer;
+    }
+    .sf-file-icon {
+      width: 19px;
+      height: 19px;
+      border-radius: 5px;
+      background: var(--file-badge);
+      color: #ffffff;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+    .sf-file-label {
+      flex: 1;
+      min-width: 0;
+      font-size: 0.8rem;
+      font-weight: 500;
+      color: var(--text-primary);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .sf-selected-pill {
+      width: 18px;
+      height: 18px;
+      border-radius: var(--radius-pill);
+      background: var(--brand);
+      color: #ffffff;
+      font-size: 0.68rem;
+      font-weight: 800;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+    .sf-card-check {
+      width: 24px;
+      height: 24px;
+      border: none;
+      border-radius: var(--radius-pill);
+      background: transparent;
+      color: var(--text-secondary);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      cursor: pointer;
+      padding: 0;
+    }
+    .sf-card-check:hover {
+      background: rgba(31, 31, 31, 0.07);
+    }
+    .photo-card-menu {
+      position: absolute;
+      top: calc(100% + 4px);
+      right: 0;
+      min-width: 186px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+      box-shadow: var(--shadow-md);
+      padding: 0.3rem;
+      z-index: 50;
+      display: flex;
+      flex-direction: column;
+      gap: 0.1rem;
+    }
+    .photo-menu-item {
+      width: 100%;
+      border: none;
+      background: transparent;
+      padding: 0.5rem 0.62rem;
+      border-radius: 8px;
+      display: flex;
+      align-items: center;
+      gap: 0.42rem;
+      text-align: left;
+      font-size: 0.82rem;
+      font-weight: 500;
+      color: var(--text-primary);
+      cursor: pointer;
+    }
+    .photo-menu-item:hover {
+      background: var(--bg-card);
+    }
+    .photo-menu-item.is-danger {
+      color: var(--danger);
+    }
+    .photo-media-box {
+      position: relative;
+      width: 100%;
+      height: auto;
       aspect-ratio: 4 / 5;
       border-radius: 10px;
       overflow: hidden;
-      background: var(--bg-subtle);
-      border: 1px solid var(--border-subtle);
-      cursor: pointer;
-      transition: transform 0.12s ease;
-    }
-    .photo-tile.is-selected {
-      outline: 3px solid var(--brand);
-      outline-offset: 2px;
-    }
-    .tile-select {
-      position: absolute;
-      top: 0.45rem;
-      left: 0.45rem;
-      width: 24px;
-      height: 24px;
-      border-radius: 999px;
-      border: 1.5px solid #ffffff;
-      background: rgba(15, 23, 42, 0.44);
-      color: #ffffff;
-      font-size: 0.74rem;
-      font-weight: 800;
-      cursor: pointer;
-      opacity: 0;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      transition: opacity 0.12s ease;
-    }
-    .photo-tile:hover .tile-select,
-    .tile-select.checked {
-      opacity: 1;
-    }
-    .tile-select.checked {
-      background: var(--brand);
-      border-color: var(--brand);
-    }
-    .tile-meta-bar {
-      position: absolute;
-      left: 0;
-      right: 0;
-      bottom: 0;
-      padding: 1.1rem 0.45rem 0.38rem;
-      background: linear-gradient(to top, rgba(15, 23, 42, 0.72), transparent);
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 0.3rem;
-      pointer-events: none;
-    }
-    .meta-code {
-      background: rgba(15, 23, 42, 0.78);
-      color: #ffffff;
-      font-size: 0.68rem;
-      font-weight: 700;
-      padding: 0.1rem 0.4rem;
-      border-radius: 5px;
-      max-width: 90px;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-    }
-    .meta-size {
-      color: rgba(255, 255, 255, 0.9);
-      font-size: 0.68rem;
-      font-weight: 600;
+      background: var(--bg-media);
     }
 
     /* Estado vacío limpio sin fondo blanco */
@@ -519,22 +581,9 @@ const PAGE_SIZE = 36;
       padding-top: 0.5rem;
     }
 
-    .photo-media-box {
-      position: relative;
-      width: 100%;
-      height: 100%;
-    }
-    .sf-card-head {
-      display: none;
-    }
-
     @media (max-width: 980px) {
-      .tile-select,
-      .tile-meta-bar {
-        display: none !important;
-      }
       .trash-page {
-        background: #ffffff;
+        background: var(--bg-surface);
         border-radius: 0;
         padding: 0.85rem 0.9rem 2rem;
         min-height: calc(100vh - 54px);
@@ -542,134 +591,9 @@ const PAGE_SIZE = 36;
       .head-left h1 {
         font-size: 1.15rem;
       }
-      .back-link {
-        border: none;
-        background: transparent;
-        color: #1f2937;
-      }
       .photos-grid {
         grid-template-columns: repeat(2, minmax(0, 1fr));
         gap: 0.75rem;
-      }
-      .photo-tile {
-        aspect-ratio: auto;
-        overflow: visible;
-        border: none;
-        border-radius: var(--radius-lg);
-        background: var(--bg-card);
-        padding: 0.52rem 0.55rem 0.58rem;
-        display: flex;
-        flex-direction: column;
-        gap: 0.48rem;
-      }
-      .photo-tile.has-menu-open {
-        z-index: 30;
-      }
-      .photo-tile.is-selected {
-        background: var(--selected-bg);
-        color: var(--selected-text);
-        outline: none;
-      }
-      .sf-card-head {
-        position: relative;
-        display: flex;
-        align-items: center;
-        gap: 0.42rem;
-        min-width: 0;
-        padding: 0.1rem;
-        cursor: pointer;
-      }
-      .sf-file-icon {
-        width: 19px;
-        height: 19px;
-        border-radius: 5px;
-        background: var(--file-badge);
-        color: #ffffff;
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        flex-shrink: 0;
-      }
-      .sf-file-label {
-        flex: 1;
-        min-width: 0;
-        font-size: 0.8rem;
-        font-weight: 500;
-        color: var(--text-primary);
-        white-space: nowrap;
-        overflow: hidden;
-        text-overflow: ellipsis;
-      }
-      .sf-selected-pill {
-        width: 18px;
-        height: 18px;
-        border-radius: var(--radius-pill);
-        background: var(--brand);
-        color: #ffffff;
-        font-size: 0.68rem;
-        font-weight: 800;
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        flex-shrink: 0;
-      }
-      .sf-card-check {
-        width: 24px;
-        height: 24px;
-        border: none;
-        border-radius: 999px;
-        background: transparent;
-        color: #4b5563;
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        flex-shrink: 0;
-        cursor: pointer;
-        padding: 0;
-      }
-      .photo-card-menu {
-        position: absolute;
-        top: calc(100% + 4px);
-        right: 0;
-        min-width: 186px;
-        background: #ffffff;
-        border: 1px solid #e5e7eb;
-        border-radius: 12px;
-        box-shadow: 0 12px 28px rgba(15, 23, 42, 0.18);
-        padding: 0.3rem;
-        z-index: 50;
-        display: flex;
-        flex-direction: column;
-        gap: 0.1rem;
-      }
-      .photo-menu-item {
-        width: 100%;
-        border: none;
-        background: transparent;
-        padding: 0.5rem 0.62rem;
-        border-radius: 8px;
-        display: flex;
-        align-items: center;
-        gap: 0.42rem;
-        text-align: left;
-        font-size: 0.82rem;
-        font-weight: 500;
-        color: #1f2937;
-        cursor: pointer;
-      }
-      .photo-menu-item:active {
-        background: #f3f5f9;
-      }
-      .photo-menu-item.is-danger {
-        color: #dc2626;
-      }
-      .photo-media-box {
-        width: 100%;
-        height: auto;
-        aspect-ratio: 4 / 5;
-        border-radius: 10px;
-        overflow: hidden;
-        background: #e5e9f0;
       }
     }
   `],
