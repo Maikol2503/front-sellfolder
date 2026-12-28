@@ -44,6 +44,7 @@ export class GoogleIdentityService {
   private configCache: GoogleOAuthConfigResponse | null = null;
   private configPromise: Promise<GoogleOAuthConfigResponse> | null = null;
   private scriptPromise: Promise<void> | null = null;
+  private abortPendingPopup: (() => void) | null = null;
 
   readonly ready = signal(false);
   readonly enabled = signal(true);
@@ -140,12 +141,17 @@ export class GoogleIdentityService {
       throw new Error('El servicio de inicio de sesión de Google no está disponible.');
     }
 
+    this.abortPendingPopup?.();
+
     return new Promise<string>((resolve, reject) => {
       let settled = false;
       let focusCheckTimer: ReturnType<typeof setTimeout> | null = null;
       let armFocusListenerTimer: ReturnType<typeof setTimeout> | null = null;
 
       const cleanup = (): void => {
+        if (this.abortPendingPopup === cancelAsClosed) {
+          this.abortPendingPopup = null;
+        }
         if (focusCheckTimer !== null) {
           clearTimeout(focusCheckTimer);
           focusCheckTimer = null;
@@ -171,6 +177,11 @@ export class GoogleIdentityService {
         cleanup();
         this.ngZone.run(() => reject(error));
       };
+
+      const cancelAsClosed = (): void => {
+        settleReject(new Error('CLOSED'));
+      };
+      this.abortPendingPopup = cancelAsClosed;
 
       const scheduleClosedFallback = (): void => {
         if (settled || focusCheckTimer !== null) return;

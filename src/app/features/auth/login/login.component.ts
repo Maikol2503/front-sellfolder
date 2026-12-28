@@ -1055,6 +1055,7 @@ export class LoginComponent implements OnInit, OnDestroy {
 
   readonly googleVerifiedName = signal('');
   private pendingGoogleAccessToken: string | null = null;
+  private googleRequestSeq = 0;
 
   readonly pendingFullName = signal('');
   private pendingSetupToken: string | null = null;
@@ -1308,11 +1309,14 @@ export class LoginComponent implements OnInit, OnDestroy {
 
   async onContinueWithGoogle(): Promise<void> {
     if (this.googleLoading() || this.loading()) return;
+    const reqId = ++this.googleRequestSeq;
     this.errorMsg.set(null);
-    this.googleLoading.set(true);
 
     try {
       const accessToken = await this.googleIdentity.requestAccessToken();
+      if (reqId !== this.googleRequestSeq) return;
+
+      this.googleLoading.set(true);
       this.pendingGoogleAccessToken = accessToken;
 
       this.auth.authenticateWithGoogle({ access_token: accessToken }).subscribe({
@@ -1348,6 +1352,7 @@ export class LoginComponent implements OnInit, OnDestroy {
         },
       });
     } catch (err: unknown) {
+      if (reqId !== this.googleRequestSeq) return;
       this.googleLoading.set(false);
       const msg = err instanceof Error ? err.message : 'No se pudo conectar con Google.';
       if (msg !== 'CLOSED' && !msg.includes('cancelado')) {
