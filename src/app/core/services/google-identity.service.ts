@@ -145,23 +145,11 @@ export class GoogleIdentityService {
 
     return new Promise<string>((resolve, reject) => {
       let settled = false;
-      let focusCheckTimer: ReturnType<typeof setTimeout> | null = null;
-      let armFocusListenerTimer: ReturnType<typeof setTimeout> | null = null;
 
       const cleanup = (): void => {
         if (this.abortPendingPopup === cancelAsClosed) {
           this.abortPendingPopup = null;
         }
-        if (focusCheckTimer !== null) {
-          clearTimeout(focusCheckTimer);
-          focusCheckTimer = null;
-        }
-        if (armFocusListenerTimer !== null) {
-          clearTimeout(armFocusListenerTimer);
-          armFocusListenerTimer = null;
-        }
-        window.removeEventListener('focus', onWindowReturn);
-        document.removeEventListener('visibilitychange', onVisibilityReturn);
       };
 
       const settleResolve = (token: string): void => {
@@ -183,24 +171,6 @@ export class GoogleIdentityService {
       };
       this.abortPendingPopup = cancelAsClosed;
 
-      const scheduleClosedFallback = (): void => {
-        if (settled || focusCheckTimer !== null) return;
-        // Espera breve por si GIS entrega el access_token por postMessage justo al cerrar el popup
-        focusCheckTimer = setTimeout(() => {
-          settleReject(new Error('CLOSED'));
-        }, 1200);
-      };
-
-      const onWindowReturn = (): void => {
-        scheduleClosedFallback();
-      };
-
-      const onVisibilityReturn = (): void => {
-        if (document.visibilityState === 'visible') {
-          scheduleClosedFallback();
-        }
-      };
-
       const client = oauth2.initTokenClient({
         client_id: cfg.client_id!,
         scope: 'openid email profile',
@@ -220,14 +190,6 @@ export class GoogleIdentityService {
           settleReject(new Error('No se pudo abrir la ventana de acceso de Google.'));
         },
       });
-
-      // Arma el detector de regreso de foco tras abrir el popup para cubrir navegadores donde GIS
-      // no dispara error_callback al cerrar la ventana emergente con la X
-      armFocusListenerTimer = setTimeout(() => {
-        if (settled) return;
-        window.addEventListener('focus', onWindowReturn);
-        document.addEventListener('visibilitychange', onVisibilityReturn);
-      }, 400);
 
       try {
         client.requestAccessToken({ prompt: 'select_account' });
