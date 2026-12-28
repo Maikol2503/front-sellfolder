@@ -627,20 +627,16 @@ type AuthStep =
       align-items: center;
       justify-content: center;
       padding: 1.5rem;
-      background:
-        radial-gradient(ellipse 80% 50% at 50% -10%, rgba(13, 148, 136, 0.08), transparent),
-        #f8fafc;
+      background: var(--bg-app);
     }
     .saas-auth-box {
       width: 100%;
       max-width: 412px;
-      background: #ffffff;
-      border: 1px solid #e2e8f0;
-      border-radius: 16px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-xl);
       padding: 2.15rem 2rem;
-      box-shadow:
-        0 1px 2px rgba(15, 23, 42, 0.03),
-        0 12px 32px -8px rgba(15, 23, 42, 0.07);
+      box-shadow: var(--shadow-xs);
     }
     .brand-mark-wrap {
       display: flex;
@@ -650,8 +646,8 @@ type AuthStep =
     .brand-mark {
       width: 42px;
       height: 42px;
-      border-radius: 11px;
-      background: #0f172a;
+      border-radius: 12px;
+      background: var(--brand);
       color: #ffffff;
       font-weight: 800;
       font-size: 0.92rem;
@@ -659,7 +655,6 @@ type AuthStep =
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      box-shadow: 0 2px 8px rgba(15, 23, 42, 0.16);
     }
     .step-head {
       text-align: center;
@@ -681,11 +676,11 @@ type AuthStep =
     .step-pill {
       display: inline-block;
       margin-bottom: 0.5rem;
-      padding: 0.18rem 0.62rem;
-      border-radius: 999px;
-      background: #f0fdfa;
-      border: 1px solid #ccfbf1;
-      color: #0f766e;
+      padding: 0.18rem 0.65rem;
+      border-radius: var(--radius-pill);
+      background: var(--brand-soft);
+      border: none;
+      color: var(--brand-on-soft);
       font-size: 0.72rem;
       font-weight: 700;
       letter-spacing: 0.02em;
@@ -811,7 +806,7 @@ type AuthStep =
     .chip-change {
       border: none;
       background: transparent;
-      color: #0d9488;
+      color: var(--brand);
       font-size: 0.78rem;
       font-weight: 600;
       cursor: pointer;
@@ -828,15 +823,15 @@ type AuthStep =
       gap: 0.75rem;
       padding: 0.75rem 0.85rem;
       margin-bottom: 1.1rem;
-      border-radius: 11px;
-      background: #f0fdfa;
-      border: 1px solid #99f6e4;
+      border-radius: var(--radius-md);
+      background: var(--brand-soft);
+      border: none;
     }
     .inv-avatar {
       width: 36px;
       height: 36px;
       border-radius: 9px;
-      background: #0d9488;
+      background: var(--brand);
       color: #ffffff;
       font-weight: 700;
       font-size: 0.8rem;
@@ -854,7 +849,7 @@ type AuthStep =
       font-size: 0.66rem;
       font-weight: 800;
       letter-spacing: 0.05em;
-      color: #0f766e;
+      color: var(--brand-on-soft);
     }
     .inv-text strong {
       font-size: 0.9rem;
@@ -940,7 +935,7 @@ type AuthStep =
       padding: 0;
     }
     .switch-mode-btn:hover {
-      color: #0d9488;
+      color: var(--brand);
       text-decoration: underline;
     }
 

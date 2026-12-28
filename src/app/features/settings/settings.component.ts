@@ -604,8 +604,9 @@ type SettingsSection = 'photos' | 'general' | 'ai';
     }
     .preset-card.preset-active {
       border-color: var(--brand);
-      background: var(--brand-soft);
-      box-shadow: 0 0 0 2px rgba(13, 148, 136, 0.14);
+      background: var(--selected-bg);
+      color: var(--selected-text);
+      box-shadow: none;
     }
     .preset-card strong {
       font-size: 0.85rem;
@@ -664,7 +665,7 @@ type SettingsSection = 'photos' | 'general' | 'ai';
     }
     .quality-slider {
       width: 100%;
-      accent-color: #0d9488;
+      accent-color: var(--brand);
       cursor: pointer;
     }
     .slider-marks {
@@ -763,8 +764,8 @@ type SettingsSection = 'photos' | 'general' | 'ai';
       gap: 0.12rem;
     }
     .cmp-col.after {
-      background: #ffffff;
-      border-color: #99f6e4;
+      background: var(--bg-surface);
+      border-color: var(--brand-soft);
     }
     .cmp-tag {
       font-size: 0.67rem;
@@ -891,6 +892,59 @@ type SettingsSection = 'photos' | 'general' | 'ai';
       .presets-grid,
       .controls-row {
         grid-template-columns: 1fr;
+      }
+    }
+
+    @media (max-width: 980px) {
+      .settings-page {
+        background: #ffffff;
+        padding: 0.75rem 0.9rem 2.2rem;
+        min-height: calc(100vh - 54px);
+        gap: 0.95rem;
+      }
+      .page-head h1 {
+        font-size: 1.15rem;
+      }
+      .settings-tabs {
+        background: var(--bg-subtle);
+        border-radius: var(--radius-pill);
+      }
+      .main-panel,
+      .tester-panel,
+      .general-panel {
+        border: none;
+        box-shadow: none;
+        background: transparent;
+        padding: 0;
+      }
+      .danger-panel {
+        border: none;
+        box-shadow: none;
+        background: #fef2f2;
+        border-radius: 16px;
+        padding: 0.95rem;
+      }
+      .preset-card,
+      .result-card {
+        border: none;
+        border-radius: var(--radius-lg);
+        background: var(--bg-card);
+      }
+      .preset-card.preset-active {
+        background: var(--selected-bg);
+        color: var(--selected-text);
+        outline: none;
+      }
+      .settings-page .input {
+        border: 1.5px solid transparent;
+        background: var(--bg-card);
+        border-radius: var(--radius-md);
+        padding: 0.6rem 0.78rem;
+      }
+      .settings-page .input:focus {
+        background: var(--bg-surface);
+        border-color: var(--brand);
+        box-shadow: none;
       }
     }
   `],

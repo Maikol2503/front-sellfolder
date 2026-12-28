@@ -236,7 +236,7 @@ import { ToastService } from '../../../core/services/toast.service';
       width: 42px;
       height: 42px;
       border-radius: 11px;
-      background: #0f172a;
+      background: var(--brand);
       color: #ffffff;
       font-weight: 800;
       font-size: 0.92rem;
@@ -244,7 +244,7 @@ import { ToastService } from '../../../core/services/toast.service';
       align-items: center;
       justify-content: center;
       margin-bottom: 0.75rem;
-      box-shadow: 0 2px 8px rgba(15, 23, 42, 0.16);
+      box-shadow: var(--shadow-xs);
     }
     .auth-header h1 {
       margin: 0;
@@ -264,12 +264,12 @@ import { ToastService } from '../../../core/services/toast.service';
       gap: 0.45rem;
       padding: 0.52rem 0.85rem;
       margin-bottom: 1.15rem;
-      border-radius: 10px;
-      background: #f0fdfa;
-      border: 1px solid #99f6e4;
+      border-radius: var(--radius-pill);
+      background: var(--brand-soft);
+      border: 1px solid transparent;
       font-size: 0.85rem;
       font-weight: 600;
-      color: #0f766e;
+      color: var(--brand-on-soft);
     }
     .mail-addr {
       overflow: hidden;

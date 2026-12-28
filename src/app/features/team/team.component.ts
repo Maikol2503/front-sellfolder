@@ -548,7 +548,7 @@ import { ToastService } from '../../core/services/toast.service';
     }
     .check-item input {
       margin-top: 0.15rem;
-      accent-color: #0f172a;
+      accent-color: var(--brand);
       cursor: pointer;
     }
     .full-btn {
@@ -735,6 +735,58 @@ import { ToastService } from '../../core/services/toast.service';
     @media (max-width: 1024px) {
       .team-grid {
         grid-template-columns: 1fr;
+      }
+    }
+
+    @media (max-width: 980px) {
+      .team-page {
+        background: #ffffff;
+        padding: 0.75rem 0.9rem 2.2rem;
+        min-height: calc(100vh - 54px);
+        gap: 1rem;
+      }
+      .head-left h1 {
+        font-size: 1.15rem;
+      }
+      .invite-panel,
+      .members-panel,
+      .invites-history {
+        border: none;
+        box-shadow: none;
+        background: transparent;
+        padding: 0;
+      }
+      .invite-panel .input {
+        border: 1.5px solid transparent;
+        background: var(--bg-card);
+        border-radius: var(--radius-md);
+        padding: 0.6rem 0.78rem;
+      }
+      .invite-panel .input:focus {
+        background: var(--bg-surface);
+        border-color: var(--brand);
+        box-shadow: none;
+      }
+      .checks-box,
+      .member-card,
+      .invite-card {
+        border: none;
+        border-radius: var(--radius-lg);
+        background: var(--bg-card);
+        padding: 0.85rem;
+      }
+      .owner-perms-note {
+        background: #ffffff;
+        border-radius: 10px;
+      }
+      .perm-chip {
+        border: none;
+        border-radius: 999px;
+        background: #ffffff;
+        padding: 0.34rem 0.68rem;
+      }
+      .perm-chip.chip-on {
+        background: #dcfce7;
       }
     }
   `],

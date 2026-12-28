@@ -38,19 +38,19 @@ import { ToastService } from '../../../core/services/toast.service';
       align-items: center;
       justify-content: space-between;
       gap: 0.75rem;
-      padding: 0.8rem 1rem;
-      border-radius: 10px;
-      background: #0f172a;
+      padding: 0.78rem 1rem;
+      border-radius: var(--radius-md);
+      background: var(--text-primary);
       color: #ffffff;
-      box-shadow: 0 10px 25px rgba(15, 23, 42, 0.22);
-      font-size: 0.9rem;
+      box-shadow: var(--shadow-md);
+      font-size: 0.88rem;
       font-weight: 500;
     }
     .toast-success {
-      background: #0f766e;
+      background: var(--brand);
     }
     .toast-error {
-      background: #b91c1c;
+      background: var(--danger);
     }
     .toast-close {
       background: transparent;

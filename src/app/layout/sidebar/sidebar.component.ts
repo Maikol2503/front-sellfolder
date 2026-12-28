@@ -121,12 +121,12 @@ import { ToastService } from '../../core/services/toast.service';
         </div>
 
         @if (auth.hasPermission('can_create')) {
-          <div class="drive-new-wrap">
+          <div class="sf-new-wrap">
             <label
-              class="drive-new-btn"
+              class="sf-new-btn"
               title="Seleccionar fotos de la galería para crear un nuevo producto"
             >
-              <span class="drive-plus">＋</span>
+              <span class="sf-plus">＋</span>
               <span>Nuevo producto</span>
               <input
                 type="file"
@@ -230,15 +230,15 @@ import { ToastService } from '../../core/services/toast.service';
   `,
   styles: [`
     .sidebar {
-      width: 244px;
+      width: 248px;
       min-height: 100vh;
       background: var(--bg-sidebar);
-      border-right: 1px solid var(--border-color);
+      border-right: none;
       color: var(--text-primary);
       display: flex;
       flex-direction: column;
       justify-content: space-between;
-      padding: 0.95rem 0.8rem;
+      padding: 0.95rem 0.85rem;
       position: sticky;
       top: 0;
       height: 100vh;
@@ -266,14 +266,14 @@ import { ToastService } from '../../core/services/toast.service';
     }
     .ws-trigger:hover,
     .ws-trigger.is-open {
-      background: var(--bg-app);
-      border-color: var(--border-subtle);
+      background: var(--bg-hover);
+      border-color: transparent;
     }
     .brand-logo {
       width: 34px;
       height: 34px;
-      border-radius: 9px;
-      background: #0f172a;
+      border-radius: 10px;
+      background: var(--brand);
       color: #ffffff;
       font-weight: 800;
       font-size: 0.8rem;
@@ -430,65 +430,64 @@ import { ToastService } from '../../core/services/toast.service';
       flex: 1;
     }
 
-    .drive-new-wrap {
+    .sf-new-wrap {
       padding: 0 0.25rem 1rem;
     }
-    .drive-new-btn {
+    .sf-new-btn {
       display: inline-flex;
       align-items: center;
       gap: 0.65rem;
-      padding: 0.7rem 1.1rem 0.7rem 0.92rem;
-      border-radius: 14px;
-      border: 1px solid var(--border-color);
-      background: #ffffff;
+      padding: 0.78rem 1.25rem 0.78rem 1rem;
+      border-radius: var(--radius-lg);
+      border: none;
+      background: var(--bg-surface);
       color: var(--text-primary);
       font-size: 0.88rem;
       font-weight: 600;
-      box-shadow: 0 1px 3px rgba(15, 23, 42, 0.06), 0 4px 10px rgba(15, 23, 42, 0.04);
+      box-shadow: var(--shadow-sm);
       cursor: pointer;
-      transition: transform 0.14s ease, box-shadow 0.14s ease, background 0.14s ease;
+      transition: background 0.14s ease, box-shadow 0.14s ease;
     }
-    .drive-new-btn:hover {
-      background: #f8fafc;
-      box-shadow: 0 4px 12px rgba(15, 23, 42, 0.1);
-      transform: translateY(-1px);
+    .sf-new-btn:hover {
+      background: var(--bg-card);
+      box-shadow: var(--shadow-md);
     }
-    .drive-plus {
+    .sf-plus {
       font-size: 1.22rem;
       line-height: 1;
       font-weight: 700;
-      color: var(--brand);
+      color: var(--text-primary);
     }
     .nav-group-label {
-      padding: 0.3rem 0.65rem 0.4rem;
+      padding: 0.3rem 0.75rem 0.4rem;
       font-size: 0.67rem;
       font-weight: 700;
       letter-spacing: 0.06em;
-      color: #94a3b8;
+      color: var(--text-muted);
     }
     .nav-list {
       display: flex;
       flex-direction: column;
-      gap: 0.2rem;
+      gap: 0.18rem;
     }
     .nav-item {
       display: flex;
       align-items: center;
       gap: 0.65rem;
-      padding: 0.56rem 0.68rem;
-      border-radius: 9px;
+      padding: 0.56rem 0.85rem;
+      border-radius: var(--radius-pill);
       color: var(--text-secondary);
       font-weight: 500;
       font-size: 0.87rem;
       transition: background 0.12s ease, color 0.12s ease;
     }
     .nav-item:hover {
-      background: var(--bg-app);
+      background: var(--bg-hover);
       color: var(--text-primary);
     }
     .nav-active {
-      background: #0f172a !important;
-      color: #ffffff !important;
+      background: var(--selected-bg) !important;
+      color: var(--selected-text) !important;
       font-weight: 600;
     }
     .nav-icon {
@@ -578,6 +577,12 @@ import { ToastService } from '../../core/services/toast.service';
         left: 0;
         top: 0;
         bottom: 0;
+        width: 280px;
+        max-width: 84vw;
+        background: var(--bg-surface);
+        border-right: none;
+        border-radius: 0 var(--radius-xl) var(--radius-xl) 0;
+        padding: 1.1rem 0.95rem;
         transform: translateX(-100%);
         transition: transform 0.2s ease;
         box-shadow: var(--shadow-md);
@@ -589,8 +594,50 @@ import { ToastService } from '../../core/services/toast.service';
         display: block;
         position: fixed;
         inset: 0;
-        background: rgba(15, 23, 42, 0.38);
+        background: rgba(31, 31, 31, 0.36);
         z-index: 40;
+      }
+      .ws-trigger {
+        background: var(--bg-card);
+        border: none;
+        border-radius: 14px;
+        padding: 0.58rem 0.68rem;
+      }
+      .sf-new-wrap {
+        padding: 0 0 0.9rem;
+      }
+      .sf-new-btn {
+        width: 100%;
+        border: none;
+        border-radius: var(--radius-lg);
+        background: var(--brand-soft);
+        color: var(--brand);
+        box-shadow: none;
+        padding: 0.76rem 1rem;
+      }
+      .sf-plus {
+        color: var(--brand);
+      }
+      .nav-item {
+        border-radius: var(--radius-pill);
+        padding: 0.66rem 0.9rem;
+      }
+      .nav-active {
+        background: var(--selected-bg) !important;
+        color: var(--selected-text) !important;
+        font-weight: 600;
+      }
+      .sidebar-footer {
+        border-top: none;
+        background: var(--bg-card);
+        border-radius: var(--radius-lg);
+        padding: 0.68rem 0.78rem;
+      }
+      .logout-btn {
+        border: none;
+        background: var(--bg-surface);
+        border-radius: var(--radius-pill);
+        padding: 0.34rem 0.75rem;
       }
     }
   `],

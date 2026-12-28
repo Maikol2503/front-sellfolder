@@ -296,9 +296,9 @@ const AUTO_SEEN_DELAY_MS = 1800;
     }
     .segmented-tabs {
       display: inline-flex;
-      background: #e2e8f0;
+      background: var(--bg-subtle);
       padding: 0.2rem;
-      border-radius: 999px;
+      border-radius: var(--radius-pill);
       gap: 0.1rem;
     }
     .seg-btn {
@@ -312,9 +312,9 @@ const AUTO_SEEN_DELAY_MS = 1800;
       cursor: pointer;
     }
     .seg-active {
-      background: #ffffff;
-      color: var(--text-primary);
-      box-shadow: var(--shadow-xs);
+      background: var(--selected-bg);
+      color: var(--selected-text);
+      box-shadow: none;
     }
     .head-right {
       display: flex;
@@ -371,10 +371,11 @@ const AUTO_SEEN_DELAY_MS = 1800;
       display: flex;
       align-items: center;
       gap: 1rem;
+      border: none;
+      background: var(--bg-card);
     }
     .notif-card.is-unread {
-      border-color: #99f6e4;
-      background: #f8fffe;
+      background: var(--brand-soft);
     }
 
     .notif-thumb-wrap {
@@ -448,9 +449,9 @@ const AUTO_SEEN_DELAY_MS = 1800;
       text-transform: uppercase;
     }
     .status-badge.is-new {
-      background: #ccfbf1;
-      color: #0f766e;
-      border: 1px solid #99f6e4;
+      background: var(--selected-bg);
+      color: var(--selected-text);
+      border: none;
     }
     .status-badge.is-seen {
       background: #f1f5f9;
@@ -508,6 +509,45 @@ const AUTO_SEEN_DELAY_MS = 1800;
       display: flex;
       justify-content: center;
       padding-top: 0.4rem;
+    }
+
+    @media (max-width: 980px) {
+      .notifications-page {
+        background: #ffffff;
+        padding: 0.75rem 0.9rem 2rem;
+        min-height: calc(100vh - 54px);
+        gap: 0.85rem;
+      }
+      .head-left h1 {
+        font-size: 1.15rem;
+      }
+      .segmented-tabs {
+        background: var(--bg-subtle);
+      }
+      .push-prompt-banner {
+        border: none;
+        border-radius: var(--radius-lg);
+        background: var(--brand-soft);
+      }
+      .notif-card {
+        border: none;
+        box-shadow: none;
+        border-radius: var(--radius-lg);
+        background: var(--bg-card);
+        padding: 0.8rem 0.85rem;
+        gap: 0.75rem;
+      }
+      .notif-card.is-unread {
+        background: var(--brand-soft);
+      }
+      .notif-thumb-wrap {
+        border: none;
+        border-radius: var(--radius-md);
+        background: var(--bg-media);
+      }
+      .notif-actions .btn {
+        border-radius: 999px;
+      }
     }
 
     @media (max-width: 720px) {

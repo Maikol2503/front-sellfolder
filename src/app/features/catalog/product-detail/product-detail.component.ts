@@ -125,12 +125,12 @@ interface PendingPhotoUpload {
             @if (garment()!.status === 'sold') {
               <span class="badge badge-danger">VENDIDO</span>
             } @else {
-              <span class="badge badge-success">Disponible</span>
+              <span class="badge badge-success desktop-only-badge">Disponible</span>
             }
           </div>
         </div>
 
-        <div class="topbar-actions">
+        <div class="topbar-actions desktop-topbar-actions">
           @if ((auth.hasPermission('can_take') || auth.hasPermission('can_edit')) && !garment()!.id.startsWith('draft-')) {
             <button
               type="button"
@@ -165,6 +165,76 @@ interface PendingPhotoUpload {
                 </svg>
               }
             </button>
+          }
+        </div>
+
+        <!-- Acciones minimalistas minimalista (solo móvil) -->
+        <div class="m-sf-top-actions" (click)="$event.stopPropagation()">
+          <button
+            type="button"
+            class="m-sf-icon-btn"
+            aria-label="Más opciones"
+            title="Más opciones"
+            (click)="toggleMobileActionsMenu($event)"
+          >
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <circle cx="12" cy="5" r="1.9" />
+              <circle cx="12" cy="12" r="1.9" />
+              <circle cx="12" cy="19" r="1.9" />
+            </svg>
+          </button>
+
+          @if (mobileActionsMenuOpen()) {
+            <div class="m-sf-popover">
+              @if (auth.hasPermission('can_edit') && activeGroup()) {
+                <button
+                  type="button"
+                  class="m-sf-menu-item"
+                  (click)="onMobileRenameActiveFolder($event)"
+                >
+                  <span>✎ Renombrar carpeta</span>
+                </button>
+              }
+              @if (canShowAutoSplit()) {
+                <button
+                  type="button"
+                  class="m-sf-menu-item"
+                  [disabled]="distributing()"
+                  (click)="mobileActionsMenuOpen.set(false); autoDistributeCurrentGroupPhotos()"
+                >
+                  <span>🪄 Repartir fotos en carpetas</span>
+                </button>
+              }
+              @if ((auth.hasPermission('can_take') || auth.hasPermission('can_edit')) && !garment()!.id.startsWith('draft-')) {
+                <button
+                  type="button"
+                  class="m-sf-menu-item"
+                  [disabled]="togglingSold()"
+                  (click)="mobileActionsMenuOpen.set(false); toggleSoldStatus()"
+                >
+                  <span>{{ garment()!.status === 'sold' ? '↺ Marcar disponible' : '💰 Marcar vendido' }}</span>
+                </button>
+              }
+              @if (activeGroup() && groups().length > 1 && auth.hasPermission('can_delete') && !activeGroup()!.id.startsWith('draft-')) {
+                <button
+                  type="button"
+                  class="m-sf-menu-item is-danger"
+                  (click)="mobileActionsMenuOpen.set(false); onCloseGroupTab(activeGroup()!, $event)"
+                >
+                  <span>Cerrar carpeta actual</span>
+                </button>
+              }
+              @if (auth.hasPermission('can_delete') && !garment()!.id.startsWith('draft-')) {
+                <button
+                  type="button"
+                  class="m-sf-menu-item is-danger"
+                  [disabled]="trashingGarment()"
+                  (click)="mobileActionsMenuOpen.set(false); trashWholeGarment()"
+                >
+                  <span>🗑 Eliminar producto</span>
+                </button>
+              }
+            </div>
           }
         </div>
       </header>
@@ -388,6 +458,70 @@ interface PendingPhotoUpload {
         </ng-template>
 
         <div class="chrome-window-body">
+          <!-- CHIPS EN HOJA BLANCA (SOLO MÓVIL): APARTAR / PUBLICADO -->
+          @if (activeGroup(); as mGrp) {
+            <div class="m-sf-subbar">
+              <div class="m-sf-status-chips">
+                <button
+                  type="button"
+                  class="m-status-chip"
+                  [class.is-taken]="mGrp.is_taken"
+                  [disabled]="!canToggleTaken(mGrp) || takingGroupBusy()"
+                  (click)="mGrp.is_taken ? releaseGroup(mGrp, $event) : toggleTakenGroup(mGrp)"
+                >
+                  @if (takingGroupBusy()) {
+                    <span class="sf-spinner sf-spinner-dark sf-spinner-xs"></span>
+                  } @else {
+                    <span class="m-chip-dot" [class.is-on]="mGrp.is_taken"></span>
+                  }
+                  @if (!mGrp.is_taken) {
+                    <span>Apartar</span>
+                  } @else {
+                    <span>Apartada · {{ mGrp.taken_by?.full_name || 'equipo' }}</span>
+                  }
+                </button>
+
+                @if (mGrp.is_taken) {
+                  <button
+                    type="button"
+                    class="m-status-chip"
+                    [class.is-published]="mGrp.is_published"
+                    [disabled]="!canTogglePublished(mGrp) || publishingGroupBusy()"
+                    (click)="togglePublishedGroup(mGrp)"
+                  >
+                    @if (publishingGroupBusy()) {
+                      <span class="sf-spinner sf-spinner-dark sf-spinner-xs"></span>
+                    } @else if (mGrp.is_published) {
+                      <span>✓ Publicado</span>
+                    } @else {
+                      <span>Marcar publicado</span>
+                    }
+                  </button>
+                }
+              </div>
+
+              @if (currentPhotos().length > 0) {
+                <button
+                  type="button"
+                  class="m-status-chip m-download-chip"
+                  [disabled]="downloadingZip()"
+                  title="Descargar fotos de esta carpeta"
+                  (click)="downloadAllCurrentPhotos()"
+                >
+                  @if (downloadingZip()) {
+                    <span class="sf-spinner sf-spinner-dark sf-spinner-xs"></span>
+                  } @else {
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                      <polyline points="7 10 12 15 17 10" />
+                      <line x1="12" y1="15" x2="12" y2="3" />
+                    </svg>
+                  }
+                  <span>{{ downloadingZip() ? 'Descargando...' : 'Descargar' }}</span>
+                </button>
+              }
+            </div>
+          }
           <!-- ================================================= -->
           <!-- PANEL IZQUIERDO: FOTOS DE LA CARPETA ACTIVA           -->
           <!-- ================================================= -->
@@ -553,6 +687,7 @@ interface PendingPhotoUpload {
                     class="photo-tile"
                     [attr.data-photo-id]="photo.id"
                     [class.is-selected]="isSelected(photo.id)"
+                    [class.has-menu-open]="openPhotoMenuId() === photo.id"
                     [class.is-dragging]="isPhotoBeingDragged(photo.id)"
                     [class.is-reorder-target]="hoveredPhotoDropId() === photo.id"
                     [draggable]="auth.hasPermission('can_edit') || auth.hasPermission('can_create')"
@@ -563,7 +698,97 @@ interface PendingPhotoUpload {
                     (drop)="onPhotoTileDrop($event, photo)"
                     (click)="onPhotoTileClick(photo, idx, $event)"
                   >
-                    <app-secure-img [photoId]="photo.id" [alt]="photo.original_filename" />
+                    <div
+                      class="sf-card-head"
+                      title="Clic aquí para seleccionar esta foto"
+                      (click)="toggleSelectPhoto(photo.id, $event)"
+                    >
+                      <span class="sf-file-icon" aria-hidden="true">
+                        <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor">
+                          <path d="M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zm3.5 5.5a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3zM5 17h14l-4.5-6-3.5 4.5-2.5-3L5 17z" />
+                        </svg>
+                      </span>
+                      <span class="sf-file-label">{{ idx === 0 ? 'Portada' : 'Foto ' + (idx + 1) }}</span>
+                      @if (isSelected(photo.id)) {
+                        <span class="sf-selected-pill" aria-hidden="true">✓</span>
+                      }
+                      <button
+                        type="button"
+                        class="sf-card-check"
+                        title="Opciones de la foto"
+                        aria-label="Opciones de la foto"
+                        (click)="togglePhotoCardMenu(photo.id, $event)"
+                      >
+                        <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                          <circle cx="12" cy="5" r="1.8" />
+                          <circle cx="12" cy="12" r="1.8" />
+                          <circle cx="12" cy="19" r="1.8" />
+                        </svg>
+                      </button>
+
+                      @if (openPhotoMenuId() === photo.id) {
+                        <div class="photo-card-menu" (click)="$event.stopPropagation()">
+                          @if (!photoMenuShowMove()) {
+                            <button
+                              type="button"
+                              class="photo-menu-item"
+                              (click)="onPhotoMenuSelect(photo.id, $event)"
+                            >
+                              <span>{{ isSelected(photo.id) ? '✓ Deseleccionar' : '☐ Seleccionar' }}</span>
+                            </button>
+
+                            @if (auth.hasPermission('can_create') && otherGroups().length > 0) {
+                              <button
+                                type="button"
+                                class="photo-menu-item has-sub"
+                                (click)="photoMenuShowMove.set(true)"
+                              >
+                                <span>→ Mover a</span>
+                                <span class="menu-chevron">›</span>
+                              </button>
+                            }
+
+                            @if (auth.hasPermission('can_delete')) {
+                              <button
+                                type="button"
+                                class="photo-menu-item is-danger"
+                                (click)="trashSinglePhoto(photo, $event)"
+                              >
+                                <span>🗑 Eliminar</span>
+                              </button>
+                            }
+                          } @else {
+                            <button
+                              type="button"
+                              class="photo-menu-back"
+                              (click)="photoMenuShowMove.set(false)"
+                            >
+                              ‹ Mover a carpeta...
+                            </button>
+                            @for (grp of otherGroups(); track grp.id) {
+                              <button
+                                type="button"
+                                class="photo-menu-item"
+                                (click)="moveSinglePhotoToFolder(photo.id, grp.id, $event)"
+                              >
+                                <span
+                                  class="tab-dot"
+                                  [class.dot-free]="!grp.is_taken"
+                                  [class.dot-taken]="grp.is_taken && !grp.is_published"
+                                  [class.dot-published]="grp.is_taken && grp.is_published"
+                                ></span>
+                                <span class="photo-menu-folder-name">{{ groupDisplayName(grp) }}</span>
+                                <span class="photo-menu-folder-count">{{ grp.photos.length }}</span>
+                              </button>
+                            }
+                          }
+                        </div>
+                      }
+                    </div>
+
+                    <div class="photo-media-box">
+                      <app-secure-img [photoId]="photo.id" [alt]="photo.original_filename" />
+                    </div>
 
                     @if (idx === 0) {
                       <span class="badge-order is-cover">1 · Portada</span>
@@ -590,16 +815,36 @@ interface PendingPhotoUpload {
                     [class.is-uploading]="uploadingPending()"
                     [title]="uploadingPending() ? 'Subiendo ' + pending.filename + '...' : pending.filename + ' (pendiente de guardar)'"
                   >
-                    <img
-                      [src]="pending.previewUrl"
-                      [alt]="pending.filename"
-                      [class]="uploadingPending() ? 'pending-blur-img' : 'pending-draft-img'"
-                    />
-                    @if (uploadingPending()) {
-                      <div class="upload-overlay">
-                        <span class="upload-spinner"></span>
-                      </div>
-                    } @else {
+                    <div class="sf-card-head">
+                      <span class="sf-file-icon is-draft" aria-hidden="true">
+                        <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor">
+                          <path d="M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zm3.5 5.5a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3zM5 17h14l-4.5-6-3.5 4.5-2.5-3L5 17z" />
+                        </svg>
+                      </span>
+                      <span class="sf-file-label">{{ uploadingPending() ? 'Subiendo...' : 'Sin guardar' }}</span>
+                      @if (!uploadingPending()) {
+                        <button
+                          type="button"
+                          class="sf-card-check is-remove"
+                          title="Quitar foto"
+                          (click)="removePendingUpload(pending.tempId, $event)"
+                        >✕</button>
+                      }
+                    </div>
+
+                    <div class="photo-media-box">
+                      <img
+                        [src]="pending.previewUrl"
+                        [alt]="pending.filename"
+                        [class]="uploadingPending() ? 'pending-blur-img' : 'pending-draft-img'"
+                      />
+                      @if (uploadingPending()) {
+                        <div class="upload-overlay">
+                          <span class="upload-spinner"></span>
+                        </div>
+                      }
+                    </div>
+                    @if (!uploadingPending()) {
                       <span class="badge-order is-draft-badge">Sin guardar</span>
                       <button
                         type="button"
@@ -801,8 +1046,29 @@ interface PendingPhotoUpload {
         </div>
       </div>
 
+      <!-- FAB '+' abajo a la derecha minimalista (solo móvil) -->
+      @if (auth.hasPermission('can_create')) {
+        <label class="m-sf-fab" aria-label="Agregar fotos" title="Agregar fotos">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <line x1="12" y1="5" x2="12" y2="19" />
+            <line x1="5" y1="12" x2="19" y2="12" />
+          </svg>
+          <input
+            type="file"
+            multiple
+            accept="image/jpeg,image/png,image/webp"
+            (change)="onFilePicker($event)"
+            hidden
+          />
+        </label>
+      }
+
       @if (auth.hasPermission('can_edit') || auth.hasPermission('can_create')) {
-        <div class="chrome-footer-save">
+        <div
+          class="chrome-footer-save"
+          [class.has-pending]="hasAnyPendingChanges() || savingFicha()"
+          [class.with-fab]="auth.hasPermission('can_create')"
+        >
           @if (hasAnyPendingChanges() && !savingFicha()) {
             <span class="footer-pending-hint">● Hay fotos o detalles sin guardar</span>
           }
@@ -915,7 +1181,6 @@ interface PendingPhotoUpload {
       width: 100%;
     }
 
-    /* CABECERA DE NAVEGACIÓN DEL PRODUCTO */
     .garment-topbar {
       max-width: 1280px;
       width: 100%;
@@ -1053,9 +1318,6 @@ interface PendingPhotoUpload {
       flex-shrink: 0;
     }
 
-    /* ========================================================= */
-    /* VENTANA ESTILO GOOGLE CHROME                              */
-    /* ========================================================= */
     .chrome-shell {
       max-width: 1280px;
       width: 100%;
@@ -1067,9 +1329,8 @@ interface PendingPhotoUpload {
       overflow: hidden;
     }
 
-    /* TIRA DE PESTAÑAS ARRIBA ESTILO CHROME */
     .chrome-tabstrip {
-      background: #dfe4ec;
+      background: var(--bg-subtle);
       padding: 0.5rem 0.65rem 0;
       display: flex;
       align-items: center;
@@ -1127,9 +1388,9 @@ interface PendingPhotoUpload {
       z-index: 2;
     }
     .chrome-tab.is-drop-target {
-      background: #ccfbf1 !important;
-      color: #0f766e !important;
-      outline: 2px dashed #0d9488;
+      background: var(--selected-bg) !important;
+      color: var(--selected-text) !important;
+      outline: 2px dashed var(--brand);
       outline-offset: -2px;
     }
     .tab-dot {
@@ -1181,7 +1442,6 @@ interface PendingPhotoUpload {
       cursor: pointer;
       padding: 0;
       opacity: 0.6;
-      transition: opacity 0.12s ease, background 0.12s ease, color 0.12s ease;
     }
     .chrome-tab.is-active .tab-edit-btn,
     .chrome-tab:hover .tab-edit-btn {
@@ -1196,10 +1456,10 @@ interface PendingPhotoUpload {
       width: 115px;
       height: 24px;
       padding: 0 0.4rem;
-      border: 1px solid #0f766e;
+      border: 1px solid var(--brand);
       border-radius: 6px;
-      background: #ffffff;
-      color: #0f172a;
+      background: var(--bg-surface);
+      color: var(--text-primary);
       font-size: 0.8rem;
       font-weight: 600;
       outline: none;
@@ -1254,16 +1514,16 @@ interface PendingPhotoUpload {
       color: #0f172a;
     }
     .chrome-new-tab.is-drop-target {
-      background: #ccfbf1;
-      color: #0f766e;
+      background: var(--selected-bg);
+      color: var(--selected-text);
       transform: scale(1.08);
     }
 
     .chrome-strip-action {
       margin-bottom: 5px;
       border: none;
-      background: rgba(255, 255, 255, 0.75);
-      color: #0f766e;
+      background: var(--bg-surface);
+      color: var(--brand);
       font-size: 0.76rem;
       font-weight: 700;
       padding: 0.3rem 0.65rem;
@@ -1276,7 +1536,6 @@ interface PendingPhotoUpload {
       background: #ffffff;
     }
 
-    /* CABECERA INTERNA DE LA COLUMNA DE FOTOS */
     .chrome-toolbar {
       display: flex;
       align-items: center;
@@ -1323,7 +1582,7 @@ interface PendingPhotoUpload {
       width: 15px;
       height: 15px;
       margin: 0;
-      accent-color: #0d9488;
+      accent-color: var(--brand);
       cursor: pointer;
     }
     .taken-stamp {
@@ -1348,7 +1607,6 @@ interface PendingPhotoUpload {
       color: var(--text-secondary);
     }
 
-    /* CUERPO INTERNO DE LA PESTAÑA: FOTOS (IZQ) + DETALLES (DER) */
     .chrome-window-body {
       display: grid;
       grid-template-columns: minmax(0, 1fr) 360px;
@@ -1366,11 +1624,11 @@ interface PendingPhotoUpload {
       justify-content: space-between;
       flex-wrap: wrap;
       gap: 0.6rem;
-      padding: 0.6rem 0.9rem;
+      padding: 0.55rem 0.9rem;
       margin-bottom: 0.9rem;
-      border-radius: 10px;
-      background: #0f172a;
-      color: #ffffff;
+      border-radius: var(--radius-pill);
+      background: var(--bg-card);
+      color: var(--text-primary);
       font-size: 0.81rem;
     }
     .selection-info {
@@ -1382,7 +1640,7 @@ interface PendingPhotoUpload {
     .sel-link {
       border: none;
       background: transparent;
-      color: #5eead4;
+      color: var(--brand);
       font-size: 0.76rem;
       font-weight: 600;
       text-decoration: underline;
@@ -1457,24 +1715,27 @@ interface PendingPhotoUpload {
       display: inline-flex;
       align-items: center;
       gap: 0.35rem;
-      border: none;
-      background: rgba(255, 255, 255, 0.16);
-      color: #ffffff;
-      padding: 0.28rem 0.68rem;
-      border-radius: 999px;
+      border: 1px solid var(--border-color);
+      background: var(--bg-surface);
+      color: var(--text-primary);
+      padding: 0.28rem 0.72rem;
+      border-radius: var(--radius-pill);
       font-size: 0.76rem;
       font-weight: 600;
       cursor: pointer;
     }
     .sel-chip:hover:not(:disabled) {
-      background: var(--brand);
+      background: var(--selected-bg);
+      border-color: transparent;
+      color: var(--selected-text);
     }
     .sel-chip.sel-danger {
-      background: rgba(220, 38, 38, 0.32);
-      color: #fecaca;
+      background: var(--danger-soft);
+      border-color: var(--danger-border);
+      color: var(--danger);
     }
     .sel-chip.sel-danger:hover:not(:disabled) {
-      background: #dc2626;
+      background: var(--danger);
       color: #ffffff;
     }
     .sel-chip:disabled {
@@ -1484,13 +1745,14 @@ interface PendingPhotoUpload {
     .sel-clear {
       border: none;
       background: transparent;
-      color: #94a3b8;
+      color: var(--text-secondary);
       font-size: 0.76rem;
+      font-weight: 600;
       cursor: pointer;
       padding: 0.2rem 0.35rem;
     }
     .sel-clear:hover {
-      color: #ffffff;
+      color: var(--text-primary);
     }
 
     .window-dropzone {
@@ -1609,7 +1871,7 @@ interface PendingPhotoUpload {
       pointer-events: none;
     }
     .badge-order.is-cover {
-      background: rgba(13, 148, 136, 0.94);
+      background: var(--brand);
     }
     .tile-select {
       position: absolute;
@@ -1638,14 +1900,26 @@ interface PendingPhotoUpload {
       border-color: var(--brand);
     }
 
-    /* PANEL DERECHO DE DETALLES LISTOS PARA COPIAR */
+    .photo-media-box {
+      position: relative;
+      width: 100%;
+      height: 100%;
+    }
+    .sf-card-head,
+    .m-sf-top-actions,
+    .m-sf-subbar,
+    .m-sf-status-chips,
+    .m-sf-fab {
+      display: none;
+    }
+
     .window-details-pane {
       border-left: 1px solid var(--border-subtle);
       background: #fafafa;
       padding: 1.05rem 1.15rem;
       display: flex;
       flex-direction: column;
-      gap: 0.75rem;
+      gap: 0.72rem;
     }
 
     .details-header {
@@ -1660,12 +1934,6 @@ interface PendingPhotoUpload {
       align-items: center;
       gap: 0.5rem;
       min-width: 0;
-    }
-    .details-eyebrow {
-      font-size: 0.7rem;
-      font-weight: 700;
-      letter-spacing: 0.06em;
-      color: var(--text-muted);
     }
     .ai-subtle-btn {
       display: inline-flex;
@@ -1690,20 +1958,6 @@ interface PendingPhotoUpload {
     .ai-subtle-btn:disabled {
       opacity: 0.45;
       cursor: not-allowed;
-    }
-    .edit-btn {
-      border: none;
-      background: transparent;
-      color: var(--text-secondary);
-      font-size: 0.79rem;
-      font-weight: 600;
-      padding: 0.22rem 0.5rem;
-      border-radius: 6px;
-      cursor: pointer;
-    }
-    .edit-btn:hover {
-      background: var(--bg-subtle);
-      color: var(--text-primary);
     }
 
     .saving-status {
@@ -1738,7 +1992,7 @@ interface PendingPhotoUpload {
       background: transparent;
       color: #64748b;
       cursor: pointer;
-      transition: background 0.12s ease, color 0.12s ease, border-color 0.12s ease;
+      transition: background 0.12s ease, color 0.12s ease;
     }
     .icon-copy-btn:hover {
       background: #f1f5f9;
@@ -1759,10 +2013,10 @@ interface PendingPhotoUpload {
     .edit-form {
       display: flex;
       flex-direction: column;
-      gap: 0.68rem;
+      gap: 0.58rem;
     }
     .edit-form .form-field label {
-      font-size: 0.74rem;
+      font-size: 0.72rem;
       font-weight: 600;
       color: #64748b;
     }
@@ -1770,11 +2024,12 @@ interface PendingPhotoUpload {
       border: 1px solid #e2e8f0;
       background: #ffffff;
       border-radius: 8px;
-      font-size: 0.84rem;
-      padding: 0.48rem 0.65rem;
+      font-size: 0.85rem;
+      padding: 0.5rem 0.68rem;
       box-shadow: none;
     }
     .minimal-input:focus {
+      background: #ffffff;
       border-color: #94a3b8;
       box-shadow: 0 0 0 2px rgba(148, 163, 184, 0.14);
     }
@@ -1782,19 +2037,11 @@ interface PendingPhotoUpload {
       line-height: 1.42;
       resize: vertical;
     }
-    .edit-actions {
-      display: flex;
-      justify-content: flex-end;
-      gap: 0.45rem;
-      padding-top: 0.25rem;
-    }
     .save-details-btn.is-unchanged,
     .save-details-btn:disabled {
       opacity: 0.42;
-      filter: grayscale(0.25);
       cursor: not-allowed;
       box-shadow: none;
-      transform: none;
     }
     .chrome-footer-save {
       max-width: 1280px;
@@ -1868,33 +2115,468 @@ interface PendingPhotoUpload {
     }
 
     @media (max-width: 980px) {
-      .toolbar-take-desktop {
-        display: none;
+      .desktop-only-badge,
+      .desktop-topbar-actions,
+      .chrome-strip-action,
+      .chrome-toolbar,
+      .mobile-take-bar,
+      .badge-order,
+      .tile-select,
+      .tile-remove-pending {
+        display: none !important;
       }
-      .mobile-take-bar {
+
+      /* Barra superior limpia minimalista sobre #f0f4f9 */
+      .garment-topbar {
+        position: sticky;
+        top: 0;
+        z-index: 35;
+        height: 56px;
+        margin: 0;
+        padding: 0 0.5rem 0 0.4rem;
+        background: var(--bg-card);
+        flex-wrap: nowrap;
+        gap: 0.35rem;
+      }
+      .topbar-left {
+        flex: 1;
+        min-width: 0;
+        flex-wrap: nowrap;
+        gap: 0.35rem;
+      }
+      .back-link {
+        width: 38px;
+        height: 38px;
+        border: none;
+        border-radius: 999px;
+        background: transparent;
+        color: #1f2937;
+        flex-shrink: 0;
+      }
+      .garment-heading {
+        min-width: 0;
+        flex-wrap: nowrap;
+        gap: 0.4rem;
+      }
+      .code-heading,
+      .garment-heading h1 {
+        font-size: 1.15rem;
+        font-weight: 500;
+        color: #1f2937;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      .m-sf-top-actions {
+        position: relative;
+        display: inline-flex;
+        align-items: center;
+        gap: 0.15rem;
+        flex-shrink: 0;
+      }
+      .m-sf-icon-btn {
+        width: 40px;
+        height: 40px;
+        border: none;
+        border-radius: 999px;
+        background: transparent;
+        color: #374151;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+      }
+      .m-sf-icon-btn:active {
+        background: rgba(15, 23, 42, 0.07);
+      }
+      .m-sf-icon-btn:disabled {
+        opacity: 0.38;
+      }
+      .m-sf-popover {
+        position: absolute;
+        top: calc(100% + 4px);
+        right: 0.25rem;
+        min-width: 215px;
+        background: #ffffff;
+        border-radius: 14px;
+        box-shadow: 0 12px 32px rgba(15, 23, 42, 0.16);
+        border: 1px solid #e5e7eb;
+        padding: 0.35rem;
+        z-index: 60;
+        display: flex;
+        flex-direction: column;
+        gap: 0.1rem;
+      }
+      .m-sf-menu-item {
+        width: 100%;
+        border: none;
+        background: transparent;
+        padding: 0.6rem 0.75rem;
+        border-radius: 10px;
+        text-align: left;
+        font-size: 0.86rem;
+        font-weight: 500;
+        color: #1f2937;
+        cursor: pointer;
+      }
+      .m-sf-menu-item:active {
+        background: #f3f5f9;
+      }
+      .m-sf-menu-item.is-danger {
+        color: #dc2626;
+      }
+
+      /* Tira de viñetas arriba estilo Google Chrome sobre el fondo #f0f4f9 */
+      .chrome-shell {
+        border: none;
+        border-radius: 0;
+        background: transparent;
+        box-shadow: none;
+        overflow: visible;
+      }
+      .chrome-tabstrip {
+        background: var(--bg-card);
+        padding: 0.15rem 0.7rem 0;
+      }
+      .chrome-tab {
+        height: 36px;
+        padding: 0 0.78rem;
+        border-radius: 12px 12px 0 0;
+        font-size: 0.82rem;
+      }
+      .chrome-tab.is-active {
+        box-shadow: none;
+      }
+
+      /* Sub-barra superior dentro de la hoja blanca: Chips Apartar / Publicado + Descargar */
+      .m-sf-subbar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.45rem;
+        margin-bottom: 0.8rem;
+      }
+      .m-download-chip {
+        flex-shrink: 0;
+        color: #1f2937;
+      }
+
+      /* Chips suaves de Apartar / Publicado sin bordes ni cajas */
+      .m-sf-status-chips {
         display: flex;
         flex-wrap: wrap;
         align-items: center;
-        gap: 0.5rem;
-        background: #ffffff;
-        margin: -1.05rem -1.15rem 0.2rem;
-        padding: 0.75rem 1.15rem;
-        border-bottom: 1px solid var(--border-subtle);
+        gap: 0.38rem;
+        flex: 1;
+        min-width: 0;
       }
-      .topbar-actions {
-        width: 100%;
-        justify-content: space-between;
+      .m-status-chip {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.38rem;
+        height: 30px;
+        padding: 0 0.72rem;
+        border: none;
+        border-radius: var(--radius-pill);
+        background: var(--bg-card);
+        color: var(--text-secondary);
+        font-size: 0.78rem;
+        font-weight: 500;
+        cursor: pointer;
       }
+      .m-status-chip.is-taken {
+        background: var(--warning-soft);
+        color: var(--warning);
+      }
+      .m-status-chip.is-published {
+        background: var(--selected-bg);
+        color: var(--selected-text);
+      }
+      .m-status-chip:disabled {
+        opacity: 0.65;
+      }
+      .m-chip-dot {
+        width: 13px;
+        height: 13px;
+        border-radius: 999px;
+        border: 1.6px solid #94a3b8;
+        background: transparent;
+        flex-shrink: 0;
+      }
+      .m-chip-dot.is-on {
+        border-color: #d97706;
+        background: #d97706;
+      }
+
       .chrome-window-body {
         grid-template-columns: 1fr;
-      }
-      .window-details-pane {
-        order: -1;
-        border-left: none;
-        border-bottom: 1px solid var(--border-subtle);
+        min-height: calc(100vh - 94px);
+        background: #ffffff;
+        border-radius: 20px 20px 0 0;
+        padding: 0.85rem 0.95rem 5.8rem;
+        align-content: start;
       }
       .window-photos-pane {
+        padding: 0;
+      }
+
+      /* Tarjetas de fotos en 2 columnas minimalistas */
+      .photos-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 0.75rem;
+      }
+      .photo-tile {
+        aspect-ratio: auto;
+        overflow: visible;
+        border: none;
+        border-radius: var(--radius-lg);
+        background: var(--bg-card);
+        padding: 0.52rem 0.55rem 0.58rem;
+        display: flex;
+        flex-direction: column;
+        gap: 0.48rem;
+      }
+      .photo-tile.has-menu-open {
+        z-index: 30;
+      }
+      .photo-tile.is-selected {
+        background: var(--selected-bg);
+        color: var(--selected-text);
+        outline: none;
+      }
+      .sf-card-head {
+        position: relative;
+        display: flex;
+        align-items: center;
+        gap: 0.42rem;
+        min-width: 0;
+        padding: 0.1rem 0.1rem;
+        cursor: pointer;
+      }
+      .sf-selected-pill {
+        width: 18px;
+        height: 18px;
+        border-radius: var(--radius-pill);
+        background: var(--brand);
+        color: #ffffff;
+        font-size: 0.68rem;
+        font-weight: 800;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+      }
+      .photo-card-menu {
+        position: absolute;
+        top: calc(100% + 4px);
+        right: 0;
+        min-width: 182px;
+        background: #ffffff;
+        border: 1px solid #e5e7eb;
+        border-radius: 12px;
+        box-shadow: 0 12px 28px rgba(15, 23, 42, 0.18);
+        padding: 0.3rem;
+        z-index: 50;
+        display: flex;
+        flex-direction: column;
+        gap: 0.1rem;
+      }
+      .photo-menu-item,
+      .photo-menu-back {
+        width: 100%;
+        border: none;
+        background: transparent;
+        padding: 0.5rem 0.62rem;
+        border-radius: 8px;
+        display: flex;
+        align-items: center;
+        gap: 0.42rem;
+        text-align: left;
+        font-size: 0.82rem;
+        font-weight: 500;
+        color: #1f2937;
+        cursor: pointer;
+      }
+      .photo-menu-item:active,
+      .photo-menu-back:active {
+        background: #f3f5f9;
+      }
+      .photo-menu-item.has-sub {
+        justify-content: space-between;
+      }
+      .photo-menu-item.is-danger {
+        color: #dc2626;
+      }
+      .photo-menu-back {
+        font-weight: 700;
+        font-size: 0.78rem;
+        color: #4b5563;
+        border-bottom: 1px solid #f1f5f9;
+        border-radius: 8px 8px 0 0;
+        margin-bottom: 0.1rem;
+      }
+      .menu-chevron {
+        color: #9ca3af;
+        font-size: 1rem;
+        line-height: 1;
+      }
+      .photo-menu-folder-name {
+        flex: 1;
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .photo-menu-folder-count {
+        font-size: 0.72rem;
+        color: #6b7280;
+        background: #f3f4f6;
+        padding: 0.05rem 0.36rem;
+        border-radius: 999px;
+      }
+      .sf-file-icon {
+        width: 19px;
+        height: 19px;
+        border-radius: 5px;
+        background: var(--file-badge);
+        color: #ffffff;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+      }
+      .sf-file-icon.is-draft {
+        background: #f59e0b;
+      }
+      .sf-file-label {
+        flex: 1;
+        min-width: 0;
+        font-size: 0.8rem;
+        font-weight: 500;
+        color: #1f2937;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .sf-card-check {
+        width: 24px;
+        height: 24px;
+        border: none;
+        border-radius: 999px;
+        background: transparent;
+        color: #4b5563;
+        font-size: 0.75rem;
+        font-weight: 700;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+        cursor: pointer;
+        padding: 0;
+      }
+      .sf-card-check.checked {
+        background: #495579;
+        color: #ffffff;
+      }
+      .sf-card-check.is-remove {
+        color: #dc2626;
+      }
+      .photo-media-box {
+        width: 100%;
+        height: auto;
+        aspect-ratio: 4 / 5;
+        border-radius: 10px;
+        overflow: hidden;
+        background: var(--bg-media);
+      }
+
+      .window-dropzone {
+        min-height: 230px;
+        border: none;
+        border-radius: 18px;
+        background: var(--bg-card);
+      }
+
+      /* Vista de detalles siempre abajo del todo, limpia sin bordes ni cajas */
+      .window-photos-pane {
         order: 1;
+        padding: 0;
+      }
+      .window-details-pane {
+        order: 2;
+        border: none;
+        background: transparent;
+        padding: 1.15rem 0 0;
+        margin-top: 0.35rem;
+        gap: 0.75rem;
+      }
+      .minimal-input {
+        border: 1.5px solid transparent;
+        background: var(--bg-card);
+        border-radius: var(--radius-md);
+        font-size: 0.88rem;
+        padding: 0.62rem 0.78rem;
+      }
+      .minimal-input:focus {
+        background: var(--bg-surface);
+        border-color: var(--brand);
+        box-shadow: none;
+      }
+
+      /* FAB '+' minimalista abajo a la derecha */
+      .m-sf-fab {
+        position: fixed;
+        right: 1.1rem;
+        bottom: 1.25rem;
+        z-index: 40;
+        width: 58px;
+        height: 58px;
+        border-radius: 18px;
+        background: var(--brand-soft);
+        color: var(--brand);
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        box-shadow: var(--shadow-md);
+        cursor: pointer;
+      }
+      .m-sf-fab:active {
+        transform: scale(0.96);
+      }
+
+      /* Barra de guardar flotante en móvil: solo aparece cuando hay cambios sin guardar */
+      .chrome-footer-save {
+        display: none;
+      }
+      .chrome-footer-save.has-pending {
+        position: fixed;
+        left: 0.9rem;
+        right: 0.9rem;
+        bottom: 1.25rem;
+        z-index: 41;
+        margin: 0;
+        padding: 0.5rem 0.6rem;
+        border-radius: 16px;
+        background: rgba(15, 23, 42, 0.94);
+        backdrop-filter: blur(8px);
+        box-shadow: 0 10px 26px rgba(15, 23, 42, 0.24);
+        display: flex;
+        align-items: center;
+        justify-content: flex-end;
+        gap: 0.45rem;
+      }
+      .chrome-footer-save.has-pending.with-fab {
+        right: 5.35rem;
+      }
+      .chrome-footer-save.has-pending .footer-pending-hint {
+        display: none;
+      }
+      .chrome-footer-save.has-pending .btn {
+        flex: 1;
+        border-radius: 11px;
+        padding: 0.52rem 0.65rem;
+        font-size: 0.8rem;
       }
     }
   `],
@@ -1995,6 +2677,9 @@ export class ProductDetailComponent implements OnInit, OnDestroy {
   readonly selectedPhotoIds = signal<string[]>([]);
   readonly bulkActionBusy = signal(false);
   readonly moveMenuOpen = signal(false);
+  readonly mobileActionsMenuOpen = signal(false);
+  readonly openPhotoMenuId = signal<string | null>(null);
+  readonly photoMenuShowMove = signal(false);
   readonly otherGroups = computed(() => {
     const activeId = this.activeGroup()?.id;
     return this.groups().filter((g) => g.id !== activeId);
@@ -2042,6 +2727,58 @@ export class ProductDetailComponent implements OnInit, OnDestroy {
   private materializingPromise: Promise<ProductDetail | null> | null = null;
   private routeSub: Subscription | null = null;
   private currentRouteId: string | null = null;
+
+  @HostListener('document:click')
+  onDocumentClickCloseMenus(): void {
+    if (this.mobileActionsMenuOpen()) {
+      this.mobileActionsMenuOpen.set(false);
+    }
+    if (this.moveMenuOpen()) {
+      this.moveMenuOpen.set(false);
+    }
+    if (this.openPhotoMenuId()) {
+      this.openPhotoMenuId.set(null);
+      this.photoMenuShowMove.set(false);
+    }
+  }
+
+  togglePhotoCardMenu(photoId: string, event: Event): void {
+    event.stopPropagation();
+    this.mobileActionsMenuOpen.set(false);
+    this.moveMenuOpen.set(false);
+    if (this.openPhotoMenuId() === photoId) {
+      this.openPhotoMenuId.set(null);
+      this.photoMenuShowMove.set(false);
+    } else {
+      this.photoMenuShowMove.set(false);
+      this.openPhotoMenuId.set(photoId);
+    }
+  }
+
+  onPhotoMenuSelect(photoId: string, event: MouseEvent): void {
+    this.openPhotoMenuId.set(null);
+    this.photoMenuShowMove.set(false);
+    this.toggleSelectPhoto(photoId, event);
+  }
+
+  moveSinglePhotoToFolder(photoId: string, targetGroupId: string, event: Event): void {
+    event.stopPropagation();
+    this.openPhotoMenuId.set(null);
+    this.photoMenuShowMove.set(false);
+    this.executeMovePhotos([photoId], targetGroupId);
+  }
+
+  toggleMobileActionsMenu(event: Event): void {
+    event.stopPropagation();
+    this.mobileActionsMenuOpen.update((open) => !open);
+  }
+
+  onMobileRenameActiveFolder(event: Event): void {
+    this.mobileActionsMenuOpen.set(false);
+    const grp = this.activeGroup();
+    if (!grp) return;
+    this.startEditingGroupName(grp, event);
+  }
 
   @HostListener('window:beforeunload', ['$event'])
   onWindowBeforeUnload(event: BeforeUnloadEvent): void {
@@ -2761,6 +3498,7 @@ export class ProductDetailComponent implements OnInit, OnDestroy {
     if (!this.auth.hasPermission('can_create')) return;
     if (event.dataTransfer?.types.includes('Files')) {
       event.preventDefault();
+      event.dataTransfer.dropEffect = 'copy';
     }
   }
 
@@ -3054,7 +3792,13 @@ export class ProductDetailComponent implements OnInit, OnDestroy {
   onPhotoDragStart(event: DragEvent, photo: Photo): void {
     const currentSel = this.selectedPhotoIds();
     this.draggedPhotoIds = currentSel.includes(photo.id) ? [...currentSel] : [photo.id];
-    this.draggingPhotoId.set(photo.id);
+    // Diferimos el cambio visual (.is-dragging con scale/opacity) al siguiente frame
+    // para que Chrome/Safari no aborte el dragstart nativo al mutar el elemento arrastrado.
+    requestAnimationFrame(() => {
+      if (this.draggedPhotoIds.length > 0) {
+        this.draggingPhotoId.set(photo.id);
+      }
+    });
     if (event.dataTransfer) {
       event.dataTransfer.effectAllowed = 'copyMove';
       event.dataTransfer.setData(
@@ -3221,6 +3965,9 @@ export class ProductDetailComponent implements OnInit, OnDestroy {
     if (event.dataTransfer?.types.includes('Files') || this.draggedPhotoIds.length > 0) {
       event.preventDefault();
       event.stopPropagation();
+      if (event.dataTransfer) {
+        event.dataTransfer.dropEffect = event.dataTransfer.types.includes('Files') ? 'copy' : 'move';
+      }
       this.hoveredDropTarget.set(targetKey);
     }
   }
@@ -3363,6 +4110,23 @@ export class ProductDetailComponent implements OnInit, OnDestroy {
       return;
     }
 
+    await this.executeTrashPhotoIds(ids, true);
+  }
+
+  async trashSinglePhoto(photo: Photo, event: Event): Promise<void> {
+    event.stopPropagation();
+    this.openPhotoMenuId.set(null);
+    this.photoMenuShowMove.set(false);
+    if (!this.auth.hasPermission('can_delete') || this.bulkActionBusy()) return;
+
+    if (!confirm('¿Enviar esta foto a la papelera?')) {
+      return;
+    }
+
+    await this.executeTrashPhotoIds([photo.id], false);
+  }
+
+  private async executeTrashPhotoIds(ids: string[], clearAllSelection: boolean): Promise<void> {
     this.bulkActionBusy.set(true);
     try {
       await Promise.all(ids.map((id) => firstValueFrom(this.photos.trashPhoto(id))));
@@ -3384,10 +4148,18 @@ export class ProductDetailComponent implements OnInit, OnDestroy {
       } else {
         this.loosePhotos.update((list) => list.filter((p) => !idSet.has(p.id)));
       }
-      this.clearSelection();
-      this.toast.success(`${ids.length} foto(s) enviadas a la papelera.`);
+      if (clearAllSelection) {
+        this.clearSelection();
+      } else {
+        this.selectedPhotoIds.update((list) => list.filter((id) => !idSet.has(id)));
+      }
+      this.toast.success(
+        ids.length === 1
+          ? 'Foto enviada a la papelera.'
+          : `${ids.length} foto(s) enviadas a la papelera.`
+      );
     } catch {
-      this.toast.error('No se pudieron eliminar todas las fotos seleccionadas.');
+      this.toast.error('No se pudieron eliminar las fotos seleccionadas.');
     } finally {
       this.bulkActionBusy.set(false);
     }

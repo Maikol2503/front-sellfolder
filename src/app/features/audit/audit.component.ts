@@ -441,6 +441,47 @@ const PAGE_SIZE = 50;
       padding-top: 0.4rem;
     }
 
+    @media (max-width: 980px) {
+      .audit-page {
+        background: #ffffff;
+        padding: 0.75rem 0.9rem 2.2rem;
+        min-height: calc(100vh - 54px);
+        gap: 0.9rem;
+      }
+      .head-left h1 {
+        font-size: 1.15rem;
+      }
+      .filter-select {
+        border: none;
+        background: var(--bg-card);
+        border-radius: var(--radius-md);
+        padding: 0.54rem 0.78rem;
+      }
+      .logs-card {
+        border: none;
+        box-shadow: none;
+        background: transparent;
+        gap: 0.55rem;
+        overflow: visible;
+      }
+      .log-row {
+        border-bottom: none;
+        border-radius: var(--radius-lg);
+        background: var(--bg-card);
+        padding: 0.8rem 0.85rem;
+      }
+      .log-icon {
+        background: var(--bg-surface);
+        border-radius: 10px;
+      }
+      .empty-box {
+        border: none;
+        box-shadow: none;
+        background: var(--bg-card);
+        border-radius: var(--radius-lg);
+      }
+    }
+
     @media (max-width: 720px) {
       .log-row {
         align-items: flex-start;

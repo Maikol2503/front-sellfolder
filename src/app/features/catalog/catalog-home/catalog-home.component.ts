@@ -10,7 +10,7 @@ import { LayoutStateService } from '../../../core/services/layout-state.service'
 import { TeamService } from '../../../core/services/team.service';
 import { SecureImgComponent } from '../../../shared/components/secure-img/secure-img.component';
 
-type StatusFilter = 'available' | 'free' | 'mine' | 'published' | 'sold' | 'all';
+type StatusFilter = 'free' | 'mine' | 'published' | 'sold' | 'all';
 const PAGE_SIZE = 24;
 
 @Component({
@@ -50,54 +50,16 @@ const PAGE_SIZE = 24;
 
         <div class="filters-cluster">
           <div class="segmented-tabs">
-            <button
-              type="button"
-              class="seg-btn"
-              [class.seg-active]="statusFilter() === 'available' && !takenByMemberId()"
-              (click)="selectFilter('available')"
-            >
-              Disponibles
-            </button>
-            <button
-              type="button"
-              class="seg-btn"
-              [class.seg-active]="statusFilter() === 'free' && !takenByMemberId()"
-              (click)="selectFilter('free')"
-            >
-              Por apartar
-            </button>
-            <button
-              type="button"
-              class="seg-btn"
-              [class.seg-active]="statusFilter() === 'mine' && !takenByMemberId()"
-              (click)="selectFilter('mine')"
-            >
-              Mis apartados
-            </button>
-            <button
-              type="button"
-              class="seg-btn"
-              [class.seg-active]="statusFilter() === 'published' && !takenByMemberId()"
-              (click)="selectFilter('published')"
-            >
-              Mis publicados
-            </button>
-            <button
-              type="button"
-              class="seg-btn"
-              [class.seg-active]="statusFilter() === 'sold' && !takenByMemberId()"
-              (click)="selectFilter('sold')"
-            >
-              Vendidos
-            </button>
-            <button
-              type="button"
-              class="seg-btn"
-              [class.seg-active]="statusFilter() === 'all' && !takenByMemberId()"
-              (click)="selectFilter('all')"
-            >
-              Todos
-            </button>
+            @for (opt of statusOptions; track opt.value) {
+              <button
+                type="button"
+                class="seg-btn"
+                [class.seg-active]="statusFilter() === opt.value && !takenByMemberId()"
+                (click)="selectFilter(opt.value)"
+              >
+                {{ opt.label }}
+              </button>
+            }
           </div>
 
           @if (auth.hasPermission('can_manage_team') && teamMembers().length > 1) {
@@ -190,6 +152,90 @@ const PAGE_SIZE = 24;
             </div>
           }
         </div>
+
+        <!-- Etiqueta de filtro activo + botón de filtro compacto (solo en móvil / responsive) -->
+        <div class="mobile-active-filter-label">
+          {{ activeFilterLabel() }}
+        </div>
+        <div class="mobile-filter-host" (click)="$event.stopPropagation()">
+          <button
+            type="button"
+            class="mobile-filter-btn"
+            [class.has-active]="hasCustomFilter()"
+            [class.is-open]="mobileFilterOpen()"
+            (click)="toggleMobileFilterMenu()"
+            aria-label="Filtros"
+            title="Filtros"
+          >
+            <svg
+              width="18"
+              height="18"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <line x1="4" y1="6" x2="20" y2="6" />
+              <line x1="7" y1="12" x2="17" y2="12" />
+              <line x1="10" y1="18" x2="14" y2="18" />
+            </svg>
+            @if (hasCustomFilter()) {
+              <span class="mobile-filter-dot" aria-hidden="true"></span>
+            }
+          </button>
+
+          @if (mobileFilterOpen()) {
+            <div class="mobile-filter-popover">
+              <div class="member-popover-head">FILTRAR POR</div>
+              @for (opt of statusOptions; track opt.value) {
+                <button
+                  type="button"
+                  class="member-option"
+                  [class.is-selected]="statusFilter() === opt.value && !takenByMemberId()"
+                  (click)="selectFilter(opt.value)"
+                >
+                  <span class="member-option-name">{{ opt.label }}</span>
+                  @if (statusFilter() === opt.value && !takenByMemberId()) {
+                    <span class="member-option-check">✓</span>
+                  }
+                </button>
+              }
+
+              @if (auth.hasPermission('can_manage_team') && teamMembers().length > 1) {
+                <div class="mobile-filter-divider"></div>
+                <div class="member-popover-head">APARTADOS POR</div>
+                <button
+                  type="button"
+                  class="member-option"
+                  [class.is-selected]="!takenByMemberId()"
+                  (click)="onSelectMemberFilter('')"
+                >
+                  <span class="member-option-name">Cualquier persona</span>
+                  @if (!takenByMemberId()) {
+                    <span class="member-option-check">✓</span>
+                  }
+                </button>
+                @for (m of teamMembers(); track m.id) {
+                  <button
+                    type="button"
+                    class="member-option"
+                    [class.is-selected]="takenByMemberId() === m.user.id"
+                    (click)="onSelectMemberFilter(m.user.id)"
+                  >
+                    <span class="member-option-avatar">{{ memberInitials(m.user.full_name) }}</span>
+                    <span class="member-option-name">{{ m.user.full_name }}</span>
+                    @if (takenByMemberId() === m.user.id) {
+                      <span class="member-option-check">✓</span>
+                    }
+                  </button>
+                }
+              }
+            </div>
+          }
+        </div>
       </div>
 
       @if (catalog.creatingQuickProduct()) {
@@ -236,20 +282,18 @@ const PAGE_SIZE = 24;
             />
           </svg>
 
-          @if (layout.skuSearchQuery() || statusFilter() !== 'available' || takenByMemberId()) {
+          @if (layout.skuSearchQuery() || statusFilter() !== 'free' || takenByMemberId()) {
             <h2>
               {{
                 layout.skuSearchQuery()
                   ? 'Sin resultados para "' + layout.skuSearchQuery() + '"'
                   : takenByMemberId()
                     ? 'Esta persona no tiene productos apartados'
-                    : statusFilter() === 'free'
-                      ? 'No hay productos con carpetas libres por apartar'
-                      : statusFilter() === 'mine'
-                        ? 'No tienes apartados pendientes por publicar'
-                        : statusFilter() === 'published'
-                          ? 'Aún no has marcado ningún producto como publicado'
-                          : statusFilter() === 'sold'
+                    : statusFilter() === 'mine'
+                      ? 'No tienes apartados pendientes por publicar'
+                      : statusFilter() === 'published'
+                        ? 'Aún no has marcado ningún producto como publicado'
+                        : statusFilter() === 'sold'
                           ? 'No hay productos vendidos'
                           : 'Aún no hay productos'
               }}
@@ -260,10 +304,10 @@ const PAGE_SIZE = 24;
               class="btn btn-secondary btn-sm"
               (click)="resetFilters()"
             >
-              Ver disponibles
+              Ver disponibles para apartar
             </button>
           } @else {
-            <h2>Aún no hay productos disponibles</h2>
+            <h2>Aún no hay productos disponibles para apartar</h2>
             <p>Arrastra fotos aquí o selecciona un lote de la galería.</p>
             <div class="empty-actions">
               @if (auth.hasPermission('can_create')) {
@@ -379,10 +423,10 @@ const PAGE_SIZE = 24;
         }
       }
 
-      <!-- Botón flotante '+' abajo a la derecha estilo Google Drive (solo en móvil / responsive) -->
+      <!-- Botón flotante '+' abajo a la derecha minimalista (solo en móvil / responsive) -->
       @if (auth.hasPermission('can_create')) {
         <label
-          class="mobile-drive-fab"
+          class="mobile-sf-fab"
           aria-label="Nuevo producto"
           title="Nuevo producto"
         >
@@ -430,9 +474,9 @@ const PAGE_SIZE = 24;
     .segmented-tabs {
       display: inline-flex;
       flex-wrap: wrap;
-      background: #e2e8f0;
+      background: var(--bg-subtle);
       padding: 0.22rem;
-      border-radius: 999px;
+      border-radius: var(--radius-pill);
       gap: 0.12rem;
     }
     .member-filter-host {
@@ -460,9 +504,9 @@ const PAGE_SIZE = 24;
       color: var(--text-primary);
     }
     .member-filter-pill.is-active {
-      background: #0f172a;
-      border-color: #0f172a;
-      color: #ffffff;
+      background: var(--selected-bg);
+      border-color: transparent;
+      color: var(--selected-text);
     }
     .member-pill-icon {
       flex-shrink: 0;
@@ -575,9 +619,9 @@ const PAGE_SIZE = 24;
       cursor: pointer;
     }
     .seg-active {
-      background: #ffffff;
-      color: var(--text-primary);
-      box-shadow: var(--shadow-xs);
+      background: var(--selected-bg);
+      color: var(--selected-text);
+      box-shadow: none;
     }
     .sku-search-box {
       position: relative;
@@ -596,18 +640,17 @@ const PAGE_SIZE = 24;
     .sku-search-input {
       width: 100%;
       padding: 0.62rem 2.2rem 0.62rem 2.45rem;
-      border-radius: 999px;
-      border: 1px solid var(--border-color);
-      background: #ffffff;
+      border-radius: var(--radius-pill);
+      border: 1px solid transparent;
+      background: var(--bg-subtle);
       color: var(--text-primary);
       font-size: 0.9rem;
-      box-shadow: var(--shadow-xs);
       outline: none;
-      transition: border-color 0.15s ease, box-shadow 0.15s ease;
+      transition: background 0.15s ease, box-shadow 0.15s ease;
     }
     .sku-search-input:focus {
-      border-color: #0f172a;
-      box-shadow: 0 0 0 3px rgba(15, 23, 42, 0.07);
+      background: var(--bg-surface);
+      box-shadow: var(--shadow-sm);
     }
     .sku-search-clear {
       position: absolute;
@@ -623,30 +666,34 @@ const PAGE_SIZE = 24;
       padding: 0.85rem 1.1rem;
       margin-bottom: 1.2rem;
       font-weight: 600;
-      color: var(--brand);
-      border-color: #99f6e4;
+      color: var(--brand-on-soft);
+      border-color: transparent;
       background: var(--brand-soft);
     }
     .cards-grid {
       display: grid;
       grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
-      gap: 1.15rem;
+      gap: 1rem;
     }
     .skeleton-tile {
       height: 310px;
-      background: linear-gradient(90deg, #f1f5f9 25%, #ffffff 50%, #f1f5f9 75%);
+      border-radius: var(--radius-lg);
+      background: linear-gradient(90deg, var(--bg-card) 25%, var(--bg-surface) 50%, var(--bg-card) 75%);
       background-size: 200% 100%;
     }
     .product-tile {
       overflow: hidden;
       display: flex;
       flex-direction: column;
-      transition: transform 0.14s ease, box-shadow 0.14s ease, border-color 0.14s ease;
+      border: none;
+      box-shadow: none;
+      background: var(--bg-card);
+      border-radius: var(--radius-lg);
+      padding: 0.55rem 0.55rem 0.65rem;
+      transition: background 0.14s ease;
     }
     .product-tile:hover {
-      transform: translateY(-2px);
-      box-shadow: var(--shadow-md);
-      border-color: #cbd5e1;
+      background: var(--bg-card-hover);
     }
     .tile-is-sold {
       opacity: 0.78;
@@ -654,7 +701,8 @@ const PAGE_SIZE = 24;
     .tile-media {
       position: relative;
       aspect-ratio: 4 / 5;
-      background: #f1f5f9;
+      border-radius: 10px;
+      background: var(--bg-media);
       overflow: hidden;
     }
     .media-placeholder {
@@ -725,7 +773,7 @@ const PAGE_SIZE = 24;
       border-radius: 6px;
     }
     .tile-info {
-      padding: 0.8rem 0.9rem 0.9rem;
+      padding: 0.55rem 0.2rem 0;
       display: flex;
       flex-direction: column;
       gap: 0.45rem;
@@ -837,8 +885,10 @@ const PAGE_SIZE = 24;
       text-align: center;
     }
 
-    /* Botón flotante estilo Google Drive: oculto en escritorio, fijo abajo a la derecha en móvil */
-    .mobile-drive-fab {
+    /* Botón de filtro compacto y botón '+' flotante: ocultos en escritorio, visibles en móvil */
+    .mobile-active-filter-label,
+    .mobile-filter-host,
+    .mobile-sf-fab {
       display: none;
     }
 
@@ -851,45 +901,120 @@ const PAGE_SIZE = 24;
     }
 
     @media (max-width: 960px) {
+      .catalog-page {
+        background: #ffffff;
+        border-radius: 0;
+        padding: 0.75rem 0.9rem 5.5rem;
+        min-height: calc(100vh - 54px);
+      }
+      .top-search-row {
+        flex-wrap: nowrap;
+        justify-content: space-between;
+        gap: 0.5rem;
+        margin-bottom: 0.85rem;
+      }
       .sku-search-box {
-        max-width: 100%;
+        display: none;
       }
       .filters-cluster {
-        width: 100%;
+        display: none;
       }
-      .segmented-tabs {
-        max-width: 100%;
-        border-radius: 16px;
-        padding: 0.3rem;
-        gap: 0.22rem;
+      .mobile-active-filter-label {
+        display: inline-flex;
+        align-items: center;
+        font-size: 0.86rem;
+        font-weight: 700;
+        color: var(--text-primary);
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
       }
-      .seg-btn {
-        padding: 0.38rem 0.75rem;
-        font-size: 0.79rem;
+      .mobile-filter-host {
+        position: relative;
+        display: inline-flex;
+        flex-shrink: 0;
       }
-      .mobile-drive-fab {
-        position: fixed;
-        right: 1.25rem;
-        bottom: 1.35rem;
-        z-index: 35;
-        width: 56px;
-        height: 56px;
-        border-radius: 16px;
-        border: none;
-        background: #0f172a;
-        color: #ffffff;
-        font-size: 1.65rem;
-        font-weight: 600;
+      .mobile-filter-btn {
+        position: relative;
+        width: 40px;
+        height: 40px;
+        border-radius: 999px;
+        border: 1px solid var(--border-color);
+        background: #ffffff;
+        color: var(--text-secondary);
         display: inline-flex;
         align-items: center;
         justify-content: center;
-        box-shadow: 0 6px 20px rgba(15, 23, 42, 0.28);
+        box-shadow: var(--shadow-xs);
+        cursor: pointer;
+        transition: border-color 0.14s ease, color 0.14s ease, background 0.14s ease;
+      }
+      .mobile-filter-btn.is-open {
+        border-color: #94a3b8;
+        color: var(--text-primary);
+      }
+      .mobile-filter-btn.has-active {
+        background: var(--selected-bg);
+        border-color: transparent;
+        color: var(--selected-text);
+      }
+      .mobile-filter-dot {
+        position: absolute;
+        top: 6px;
+        right: 6px;
+        width: 7px;
+        height: 7px;
+        border-radius: 999px;
+        background: var(--brand);
+        border: 1.5px solid var(--bg-surface);
+      }
+      .mobile-filter-popover {
+        position: absolute;
+        top: calc(100% + 6px);
+        right: 0;
+        width: 240px;
+        max-width: calc(100vw - 2rem);
+        max-height: 70vh;
+        overflow-y: auto;
+        background: #ffffff;
+        border: 1px solid var(--border-color);
+        border-radius: 12px;
+        box-shadow: 0 12px 28px -6px rgba(15, 23, 42, 0.16);
+        padding: 0.45rem;
+        z-index: 45;
+        display: flex;
+        flex-direction: column;
+        gap: 0.12rem;
+      }
+      .mobile-filter-divider {
+        height: 1px;
+        background: var(--border-color);
+        margin: 0.35rem 0.25rem;
+      }
+      .mobile-sf-fab {
+        position: fixed;
+        right: 1.1rem;
+        bottom: 1.25rem;
+        z-index: 35;
+        width: 58px;
+        height: 58px;
+        border-radius: 18px;
+        border: none;
+        background: var(--brand-soft);
+        color: var(--brand);
+        font-size: 1.65rem;
+        font-weight: 500;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        box-shadow: var(--shadow-md);
         cursor: pointer;
       }
-      .mobile-drive-fab:active {
+      .mobile-sf-fab:active {
         transform: scale(0.96);
       }
-      .mobile-drive-fab.is-busy {
+      .mobile-sf-fab.is-busy {
         opacity: 0.7;
       }
     }
@@ -897,17 +1022,31 @@ const PAGE_SIZE = 24;
     @media (max-width: 640px) {
       .cards-grid {
         grid-template-columns: repeat(2, minmax(0, 1fr));
-        gap: 0.65rem;
+        gap: 0.75rem;
       }
       .skeleton-tile {
         height: 230px;
+        border-radius: 16px;
+      }
+      .product-tile {
+        background: var(--bg-card);
+        border-radius: var(--radius-lg);
+        padding: 0.52rem 0.55rem 0.6rem;
+      }
+      .tile-media {
+        border-radius: 10px;
+        background: var(--bg-media);
       }
       .tile-info {
-        padding: 0.55rem 0.6rem;
+        padding: 0.48rem 0.1rem 0;
       }
       .tile-row-2 {
         gap: 0.3rem;
         font-size: 0.71rem;
+      }
+      .code-chip,
+      .size-chip {
+        background: #ffffff;
       }
       .code-chip,
       .sold-badge {
@@ -931,9 +1070,32 @@ export class CatalogHomeComponent {
   readonly layout = inject(LayoutStateService);
   private readonly teamService = inject(TeamService);
 
-  readonly statusFilter = signal<StatusFilter>('available');
+  readonly statusOptions: { value: StatusFilter; label: string }[] = [
+    { value: 'free', label: 'Disponibles para apartar' },
+    { value: 'mine', label: 'Mis apartados' },
+    { value: 'published', label: 'Mis publicados' },
+    { value: 'sold', label: 'Vendidos' },
+    { value: 'all', label: 'Todos' },
+  ];
+
+  readonly statusFilter = signal<StatusFilter>('free');
   readonly takenByMemberId = signal('');
   readonly memberMenuOpen = signal(false);
+  readonly mobileFilterOpen = signal(false);
+  readonly hasCustomFilter = computed(
+    () => this.statusFilter() !== 'free' || !!this.takenByMemberId()
+  );
+  readonly activeFilterLabel = computed(() => {
+    const memberName = this.selectedMemberName();
+    if (memberName) {
+      return `Apartados por: ${memberName}`;
+    }
+    const current = this.statusFilter();
+    return (
+      this.statusOptions.find((o) => o.value === current)?.label ||
+      'Disponibles para apartar'
+    );
+  });
   readonly teamMembers = signal<TeamMember[]>([]);
   readonly selectedMemberName = computed(() => {
     const id = this.takenByMemberId();
@@ -983,26 +1145,36 @@ export class CatalogHomeComponent {
     if (this.memberMenuOpen()) {
       this.memberMenuOpen.set(false);
     }
+    if (this.mobileFilterOpen()) {
+      this.mobileFilterOpen.set(false);
+    }
   }
 
   toggleMemberMenu(): void {
     this.memberMenuOpen.update((open) => !open);
   }
 
+  toggleMobileFilterMenu(): void {
+    this.mobileFilterOpen.update((open) => !open);
+  }
+
   selectFilter(filter: StatusFilter): void {
     this.memberMenuOpen.set(false);
+    this.mobileFilterOpen.set(false);
     this.takenByMemberId.set('');
     this.statusFilter.set(filter);
   }
 
   onSelectMemberFilter(userId: string): void {
     this.memberMenuOpen.set(false);
+    this.mobileFilterOpen.set(false);
     this.takenByMemberId.set(userId);
   }
 
   clearMemberFilter(event: Event): void {
     event.stopPropagation();
     this.memberMenuOpen.set(false);
+    this.mobileFilterOpen.set(false);
     this.takenByMemberId.set('');
   }
 
@@ -1018,7 +1190,7 @@ export class CatalogHomeComponent {
   resetFilters(): void {
     this.layout.setSkuSearch('');
     this.takenByMemberId.set('');
-    this.statusFilter.set('available');
+    this.statusFilter.set('free');
   }
 
   onSkuSearchInput(event: Event): void {
@@ -1084,8 +1256,6 @@ export class CatalogHomeComponent {
     if (memberUserId) {
       query.status = 'available';
       query.taken_by_user_id = memberUserId;
-    } else if (filter === 'available') {
-      query.status = 'available';
     } else if (filter === 'free') {
       query.status = 'available';
       query.has_available_folders = true;
