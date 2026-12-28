@@ -1,4 +1,4 @@
-import { Injectable, inject, signal } from '@angular/core';
+import { Injectable, NgZone, inject, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 
 import { GoogleOAuthConfigResponse } from '../models/auth.model';
@@ -39,6 +39,7 @@ const GIS_SCRIPT_URL = 'https://accounts.google.com/gsi/client';
 @Injectable({ providedIn: 'root' })
 export class GoogleIdentityService {
   private readonly auth = inject(AuthService);
+  private readonly ngZone = inject(NgZone);
 
   private configCache: GoogleOAuthConfigResponse | null = null;
   private configPromise: Promise<GoogleOAuthConfigResponse> | null = null;
@@ -140,27 +141,88 @@ export class GoogleIdentityService {
     }
 
     return new Promise<string>((resolve, reject) => {
+      let settled = false;
+      let focusCheckTimer: ReturnType<typeof setTimeout> | null = null;
+      let armFocusListenerTimer: ReturnType<typeof setTimeout> | null = null;
+
+      const cleanup = (): void => {
+        if (focusCheckTimer !== null) {
+          clearTimeout(focusCheckTimer);
+          focusCheckTimer = null;
+        }
+        if (armFocusListenerTimer !== null) {
+          clearTimeout(armFocusListenerTimer);
+          armFocusListenerTimer = null;
+        }
+        window.removeEventListener('focus', onWindowReturn);
+        document.removeEventListener('visibilitychange', onVisibilityReturn);
+      };
+
+      const settleResolve = (token: string): void => {
+        if (settled) return;
+        settled = true;
+        cleanup();
+        this.ngZone.run(() => resolve(token));
+      };
+
+      const settleReject = (error: Error): void => {
+        if (settled) return;
+        settled = true;
+        cleanup();
+        this.ngZone.run(() => reject(error));
+      };
+
+      const scheduleClosedFallback = (): void => {
+        if (settled || focusCheckTimer !== null) return;
+        // Espera breve por si GIS entrega el access_token por postMessage justo al cerrar el popup
+        focusCheckTimer = setTimeout(() => {
+          settleReject(new Error('CLOSED'));
+        }, 1200);
+      };
+
+      const onWindowReturn = (): void => {
+        scheduleClosedFallback();
+      };
+
+      const onVisibilityReturn = (): void => {
+        if (document.visibilityState === 'visible') {
+          scheduleClosedFallback();
+        }
+      };
+
       const client = oauth2.initTokenClient({
         client_id: cfg.client_id!,
         scope: 'openid email profile',
         prompt: 'select_account',
         callback: (resp: GisTokenResponse) => {
           if (resp.error || !resp.access_token) {
-            reject(new Error('Inicio de sesión con Google cancelado.'));
+            settleReject(new Error('Inicio de sesión con Google cancelado.'));
             return;
           }
-          resolve(resp.access_token);
+          settleResolve(resp.access_token);
         },
         error_callback: (err) => {
           if (err?.type === 'popup_closed') {
-            reject(new Error('CLOSED'));
+            settleReject(new Error('CLOSED'));
             return;
           }
-          reject(new Error('No se pudo abrir la ventana de acceso de Google.'));
+          settleReject(new Error('No se pudo abrir la ventana de acceso de Google.'));
         },
       });
 
-      client.requestAccessToken({ prompt: 'select_account' });
+      // Arma el detector de regreso de foco tras abrir el popup para cubrir navegadores donde GIS
+      // no dispara error_callback al cerrar la ventana emergente con la X
+      armFocusListenerTimer = setTimeout(() => {
+        if (settled) return;
+        window.addEventListener('focus', onWindowReturn);
+        document.addEventListener('visibilitychange', onVisibilityReturn);
+      }, 400);
+
+      try {
+        client.requestAccessToken({ prompt: 'select_account' });
+      } catch {
+        settleReject(new Error('No se pudo abrir la ventana de acceso de Google.'));
+      }
     });
   }
 }
