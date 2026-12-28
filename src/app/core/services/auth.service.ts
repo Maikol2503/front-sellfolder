@@ -15,7 +15,13 @@ import {
   MembershipSummary,
   PermissionKey,
   Permissions,
+  RegisterCompleteWorkspaceRequest,
   RegisterOwnerRequest,
+  RegisterResumeStatusResponse,
+  RegisterStartRequest,
+  RegisterStartResponse,
+  RegisterVerifyCodeRequest,
+  RegisterVerifyCodeResponse,
   Tenant,
   User,
 } from '../models/auth.model';
@@ -85,6 +91,36 @@ export class AuthService {
     return this.http.post<AuthResponse>(`${this.api}/register`, payload).pipe(
       tap((res) => this.applyAuthResponse(res))
     );
+  }
+
+  startRegistration(payload: RegisterStartRequest): Observable<RegisterStartResponse> {
+    return this.http.post<RegisterStartResponse>(`${this.api}/register/start`, payload);
+  }
+
+  verifyRegistrationCode(
+    payload: RegisterVerifyCodeRequest
+  ): Observable<RegisterVerifyCodeResponse> {
+    return this.http.post<RegisterVerifyCodeResponse>(
+      `${this.api}/register/verify-code`,
+      payload
+    );
+  }
+
+  checkRegistrationResumeStatus(
+    setupToken: string
+  ): Observable<RegisterResumeStatusResponse> {
+    return this.http.post<RegisterResumeStatusResponse>(
+      `${this.api}/register/resume-status`,
+      { setup_token: setupToken }
+    );
+  }
+
+  completeRegistrationWorkspace(
+    payload: RegisterCompleteWorkspaceRequest
+  ): Observable<AuthResponse> {
+    return this.http
+      .post<AuthResponse>(`${this.api}/register/complete-workspace`, payload)
+      .pipe(tap((res) => this.applyAuthResponse(res)));
   }
 
   login(payload: LoginRequest): Observable<AuthResponse> {

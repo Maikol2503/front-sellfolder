@@ -1,17 +1,25 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { Component, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router } from '@angular/router';
 
-import { MembershipSummary } from '../../../core/models/auth.model';
+import {
+  MembershipSummary,
+  PendingWorkspaceSetupState,
+  RegisterStartRequest,
+} from '../../../core/models/auth.model';
 import { AuthService } from '../../../core/services/auth.service';
 import { GoogleIdentityService } from '../../../core/services/google-identity.service';
 import { TeamService } from '../../../core/services/team.service';
 import { ToastService } from '../../../core/services/toast.service';
 
+const PENDING_WORKSPACE_SETUP_KEY = 'sf_pending_workspace_setup';
+
 type AuthStep =
   | 'login'
   | 'register'
+  | 'register-verify'
+  | 'register-workspace'
   | 'invited'
   | 'google-workspace'
   | 'pick-workspace';
@@ -143,12 +151,13 @@ type AuthStep =
         }
 
         <!-- ======================================================= -->
-        <!-- VISTA REGISTRO: CREAR CUENTA Y ESPACIO EN UNA SOLA VISTA -->
+        <!-- PASO 1 REGISTRO: NOMBRE, APELLIDO, CORREO Y CONTRASEÑA  -->
         <!-- ======================================================= -->
         @if (step() === 'register') {
           <div class="step-head">
+            <span class="step-pill">Paso 1 de 3</span>
             <h1>Crear cuenta</h1>
-            <p>Configura tu cuenta y tu espacio de trabajo</p>
+            <p>Te enviaremos un código de verificación a tu correo</p>
           </div>
 
           @if (errorMsg()) {
@@ -191,27 +200,30 @@ type AuthStep =
           </div>
 
           <form [formGroup]="registerForm" (ngSubmit)="onSubmitRegister()" class="step-form">
-            <div class="form-field">
-              <label for="sf_reg_name">Tu nombre</label>
-              <input
-                id="sf_reg_name"
-                type="text"
-                class="input input-lg"
-                formControlName="full_name"
-                placeholder="Ej. Maikol"
-                autocomplete="name"
-              />
-            </div>
+            <div class="name-grid">
+              <div class="form-field">
+                <label for="sf_reg_first_name">Nombre</label>
+                <input
+                  id="sf_reg_first_name"
+                  type="text"
+                  class="input input-lg"
+                  formControlName="first_name"
+                  placeholder="Ej. Maikol"
+                  autocomplete="given-name"
+                />
+              </div>
 
-            <div class="form-field">
-              <label for="sf_reg_store">Nombre de tu espacio</label>
-              <input
-                id="sf_reg_store"
-                type="text"
-                class="input input-lg"
-                formControlName="store_name"
-                placeholder="Ej. Fotos y Pedidos Maikol"
-              />
+              <div class="form-field">
+                <label for="sf_reg_last_name">Apellido</label>
+                <input
+                  id="sf_reg_last_name"
+                  type="text"
+                  class="input input-lg"
+                  formControlName="last_name"
+                  placeholder="Ej. Pérez"
+                  autocomplete="family-name"
+                />
+              </div>
             </div>
 
             <div class="form-field">
@@ -279,7 +291,7 @@ type AuthStep =
               @if (loading()) {
                 <span class="sf-spinner sf-spinner-xs"></span>
               }
-              <span>{{ loading() ? 'Creando espacio...' : 'Crear cuenta y espacio' }}</span>
+              <span>{{ loading() ? 'Enviando código...' : 'Continuar y enviar código' }}</span>
             </button>
           </form>
 
@@ -289,6 +301,141 @@ type AuthStep =
               Iniciar sesión
             </button>
           </div>
+        }
+
+        <!-- ======================================================= -->
+        <!-- PASO 2 REGISTRO: VERIFICAR CÓDIGO CON TEMPORIZADOR      -->
+        <!-- ======================================================= -->
+        @if (step() === 'register-verify') {
+          <div class="step-head">
+            <span class="step-pill">Paso 2 de 3</span>
+            <h1>Verifica tu correo</h1>
+            <p>Introduce el código de 6 dígitos que enviamos a tu bandeja</p>
+          </div>
+
+          <div class="email-chip">
+            <span class="chip-mail">{{ activeEmail() }}</span>
+            <button type="button" class="chip-change" (click)="backToRegisterEdit()">
+              Cambiar
+            </button>
+          </div>
+
+          <div
+            class="code-timer-banner"
+            [class.warn]="codeRemainingSeconds() > 0 && codeRemainingSeconds() <= 60"
+            [class.expired]="codeRemainingSeconds() === 0"
+          >
+            @if (codeRemainingSeconds() > 0) {
+              <span>⏱ El código expira en <strong>{{ formattedCountdown() }}</strong></span>
+            } @else {
+              <span>El código ha expirado. Pulsa en reenviar para obtener uno nuevo.</span>
+            }
+          </div>
+
+          @if (errorMsg()) {
+            <div class="auth-error">{{ errorMsg() }}</div>
+          }
+
+          <form [formGroup]="verifyCodeForm" (ngSubmit)="onSubmitVerifyCode()" class="step-form">
+            <div class="form-field">
+              <label for="sf_verify_code">Código de verificación</label>
+              <input
+                id="sf_verify_code"
+                type="text"
+                inputmode="numeric"
+                maxlength="6"
+                class="input input-lg code-otp-input"
+                formControlName="code"
+                placeholder="000000"
+                autocomplete="one-time-code"
+                (input)="onCodeInput($event)"
+              />
+            </div>
+
+            <button
+              type="submit"
+              class="btn btn-primary submit-lg"
+              [disabled]="
+                verifyCodeForm.invalid ||
+                loading() ||
+                resendingCode() ||
+                codeRemainingSeconds() === 0
+              "
+            >
+              @if (loading()) {
+                <span class="sf-spinner sf-spinner-xs"></span>
+              }
+              <span>{{ loading() ? 'Verificando...' : 'Verificar código' }}</span>
+            </button>
+          </form>
+
+          <div class="switch-mode-row">
+            <span>¿No recibiste el correo?</span>
+            <button
+              type="button"
+              class="switch-mode-btn"
+              [disabled]="resendingCode() || loading()"
+              (click)="onResendVerificationCode()"
+            >
+              {{ resendingCode() ? 'Reenviando...' : 'Reenviar código' }}
+            </button>
+          </div>
+        }
+
+        <!-- ======================================================= -->
+        <!-- PASO 3 REGISTRO / REANUDAR: NOMBRE DE ESPACIO DE TRABAJO -->
+        <!-- ======================================================= -->
+        @if (step() === 'register-workspace') {
+          <div class="step-head">
+            <span class="step-pill">Paso 3 de 3</span>
+            <h1>Ponle nombre a tu espacio</h1>
+            <p>
+              Hola {{ pendingFullName() || 'bienvenido' }}, elige el nombre de tu espacio de trabajo
+            </p>
+          </div>
+
+          <div class="email-chip">
+            <span class="chip-mail">✓ {{ activeEmail() }}</span>
+            <button
+              type="button"
+              class="chip-change"
+              (click)="cancelPendingWorkspaceSetup()"
+            >
+              Usar otra cuenta
+            </button>
+          </div>
+
+          @if (errorMsg()) {
+            <div class="auth-error">{{ errorMsg() }}</div>
+          }
+
+          <form
+            [formGroup]="workspaceSetupForm"
+            (ngSubmit)="onSubmitCompleteWorkspace()"
+            class="step-form"
+          >
+            <div class="form-field">
+              <label for="sf_reg_ws_name">Nombre de tu espacio de trabajo</label>
+              <input
+                id="sf_reg_ws_name"
+                type="text"
+                class="input input-lg"
+                formControlName="store_name"
+                placeholder="Ej. Espacio de Maikol"
+              />
+            </div>
+
+            <button
+              type="submit"
+              class="btn btn-primary submit-lg"
+              [disabled]="workspaceSetupForm.invalid || loading()"
+            >
+              @if (loading()) {
+                <span class="sf-spinner sf-spinner-xs"></span>
+              }
+              <span>{{ loading() ? 'Creando espacio...' : 'Crear espacio y entrar' }}</span>
+            </button>
+          </form>
         }
 
         <!-- ======================================================= -->
@@ -530,6 +677,67 @@ type AuthStep =
       font-size: 0.88rem;
       color: #64748b;
       line-height: 1.4;
+    }
+    .step-pill {
+      display: inline-block;
+      margin-bottom: 0.5rem;
+      padding: 0.18rem 0.62rem;
+      border-radius: 999px;
+      background: #f0fdfa;
+      border: 1px solid #ccfbf1;
+      color: #0f766e;
+      font-size: 0.72rem;
+      font-weight: 700;
+      letter-spacing: 0.02em;
+    }
+    .name-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 0.68rem;
+    }
+    @media (max-width: 440px) {
+      .name-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+    .code-timer-banner {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 0.52rem 0.75rem;
+      margin-bottom: 1rem;
+      border-radius: 9px;
+      background: #f8fafc;
+      border: 1px solid #e2e8f0;
+      color: #475569;
+      font-size: 0.81rem;
+      text-align: center;
+    }
+    .code-timer-banner strong {
+      color: #0f172a;
+      font-variant-numeric: tabular-nums;
+    }
+    .code-timer-banner.warn {
+      background: #fffbeb;
+      border-color: #fde68a;
+      color: #b45309;
+    }
+    .code-timer-banner.warn strong {
+      color: #92400e;
+    }
+    .code-timer-banner.expired {
+      background: #fef2f2;
+      border-color: #fecaca;
+      color: #dc2626;
+      font-weight: 500;
+    }
+    .code-otp-input {
+      text-align: center;
+      font-size: 1.4rem;
+      font-weight: 700;
+      letter-spacing: 0.36em;
+      font-variant-numeric: tabular-nums;
+      padding-left: 1.15rem;
     }
 
     .google-btn {
@@ -827,7 +1035,7 @@ type AuthStep =
     }
   `],
 })
-export class LoginComponent implements OnInit {
+export class LoginComponent implements OnInit, OnDestroy {
   private readonly fb = inject(FormBuilder);
   private readonly auth = inject(AuthService);
   private readonly googleIdentity = inject(GoogleIdentityService);
@@ -840,6 +1048,7 @@ export class LoginComponent implements OnInit {
   readonly invitedStoreNames = signal<string[]>([]);
   readonly workspaces = signal<MembershipSummary[]>([]);
   readonly loading = signal(false);
+  readonly resendingCode = signal(false);
   readonly googleLoading = signal(false);
   readonly showPassword = signal(false);
   readonly errorMsg = signal<string | null>(null);
@@ -847,14 +1056,27 @@ export class LoginComponent implements OnInit {
   readonly googleVerifiedName = signal('');
   private pendingGoogleAccessToken: string | null = null;
 
+  readonly pendingFullName = signal('');
+  private pendingSetupToken: string | null = null;
+  private lastRegisterPayload: RegisterStartRequest | null = null;
+
+  readonly codeRemainingSeconds = signal(0);
+  readonly formattedCountdown = computed(() => {
+    const total = Math.max(0, this.codeRemainingSeconds());
+    const mins = Math.floor(total / 60);
+    const secs = total % 60;
+    return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+  });
+  private countdownTimerId: ReturnType<typeof setInterval> | null = null;
+
   readonly loginForm = this.fb.nonNullable.group({
     email: ['', [Validators.required, Validators.email]],
     password: ['', [Validators.required]],
   });
 
   readonly registerForm = this.fb.nonNullable.group({
-    full_name: ['', [Validators.required, Validators.minLength(2)]],
-    store_name: ['', [Validators.required, Validators.minLength(2)]],
+    first_name: ['', [Validators.required, Validators.minLength(2)]],
+    last_name: ['', [Validators.required, Validators.minLength(2)]],
     email: ['', [Validators.required, Validators.email]],
     password: [
       '',
@@ -864,6 +1086,14 @@ export class LoginComponent implements OnInit {
         Validators.pattern(/^(?=.*[A-Z])(?=.*\d).{8,128}$/),
       ],
     ],
+  });
+
+  readonly verifyCodeForm = this.fb.nonNullable.group({
+    code: ['', [Validators.required, Validators.pattern(/^\d{6}$/)]],
+  });
+
+  readonly workspaceSetupForm = this.fb.nonNullable.group({
+    store_name: ['', [Validators.required, Validators.minLength(2)]],
   });
 
   readonly invitedForm = this.fb.nonNullable.group({
@@ -892,6 +1122,154 @@ export class LoginComponent implements OnInit {
 
   ngOnInit(): void {
     void this.googleIdentity.warmup();
+    this.tryRestorePendingWorkspaceSetup();
+  }
+
+  ngOnDestroy(): void {
+    this.clearCountdownTimer();
+  }
+
+  private startCountdown(seconds: number): void {
+    this.clearCountdownTimer();
+    this.codeRemainingSeconds.set(Math.max(0, Math.floor(seconds)));
+    if (seconds <= 0) return;
+
+    this.countdownTimerId = setInterval(() => {
+      const next = this.codeRemainingSeconds() - 1;
+      if (next <= 0) {
+        this.codeRemainingSeconds.set(0);
+        this.clearCountdownTimer();
+      } else {
+        this.codeRemainingSeconds.set(next);
+      }
+    }, 1000);
+  }
+
+  private clearCountdownTimer(): void {
+    if (this.countdownTimerId !== null) {
+      clearInterval(this.countdownTimerId);
+      this.countdownTimerId = null;
+    }
+  }
+
+  private savePendingWorkspaceState(state: PendingWorkspaceSetupState): void {
+    try {
+      localStorage.setItem(PENDING_WORKSPACE_SETUP_KEY, JSON.stringify(state));
+    } catch {
+      // Ignora restricciones de almacenamiento privado
+    }
+  }
+
+  private clearPendingWorkspaceState(): void {
+    this.pendingSetupToken = null;
+    try {
+      localStorage.removeItem(PENDING_WORKSPACE_SETUP_KEY);
+    } catch {
+      // Ignora restricciones de almacenamiento privado
+    }
+  }
+
+  private activateWorkspaceSetupStep(state: PendingWorkspaceSetupState): void {
+    this.clearCountdownTimer();
+    this.savePendingWorkspaceState(state);
+    this.pendingSetupToken = state.setup_token;
+    this.activeEmail.set(state.email);
+    this.pendingFullName.set(state.full_name);
+    this.workspaceSetupForm.reset({
+      store_name: state.suggested_store_name || '',
+    });
+    this.errorMsg.set(null);
+    this.step.set('register-workspace');
+    setTimeout(() => document.getElementById('sf_reg_ws_name')?.focus(), 0);
+  }
+
+  private tryRestorePendingWorkspaceSetup(): void {
+    if (this.auth.isAuthenticated()) {
+      return;
+    }
+    let raw: string | null = null;
+    try {
+      raw = localStorage.getItem(PENDING_WORKSPACE_SETUP_KEY);
+    } catch {
+      return;
+    }
+    if (!raw) return;
+
+    let parsed: PendingWorkspaceSetupState | null = null;
+    try {
+      parsed = JSON.parse(raw) as PendingWorkspaceSetupState;
+    } catch {
+      this.clearPendingWorkspaceState();
+      return;
+    }
+    if (!parsed?.setup_token || !parsed.email) {
+      this.clearPendingWorkspaceState();
+      return;
+    }
+
+    // Abre inmediatamente donde se quedó y valida el token contra el backend en segundo plano
+    this.pendingSetupToken = parsed.setup_token;
+    this.activeEmail.set(parsed.email);
+    this.pendingFullName.set(parsed.full_name || '');
+    this.workspaceSetupForm.reset({
+      store_name: parsed.suggested_store_name || '',
+    });
+    this.step.set('register-workspace');
+
+    this.auth.checkRegistrationResumeStatus(parsed.setup_token).subscribe({
+      next: (status) => {
+        if (!status.valid) {
+          this.clearPendingWorkspaceState();
+          if (this.step() === 'register-workspace') {
+            this.step.set('login');
+          }
+          return;
+        }
+        if (status.email) {
+          this.activeEmail.set(status.email);
+        }
+        if (status.full_name) {
+          this.pendingFullName.set(status.full_name);
+        }
+        if (
+          status.suggested_store_name &&
+          !this.workspaceSetupForm.controls.store_name.dirty &&
+          !this.workspaceSetupForm.controls.store_name.value
+        ) {
+          this.workspaceSetupForm.patchValue({
+            store_name: status.suggested_store_name,
+          });
+        }
+      },
+      error: () => {
+        // Si hay un corte puntual de red, conservamos la vista local para no perder su estado
+      },
+    });
+  }
+
+  cancelPendingWorkspaceSetup(): void {
+    this.clearPendingWorkspaceState();
+    this.errorMsg.set(null);
+    const currentEmail = this.activeEmail();
+    if (currentEmail) {
+      this.loginForm.patchValue({ email: currentEmail });
+    }
+    this.step.set('login');
+  }
+
+  backToRegisterEdit(): void {
+    this.clearCountdownTimer();
+    this.errorMsg.set(null);
+    this.step.set('register');
+  }
+
+  onCodeInput(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    const digitsOnly = (input.value || '').replace(/\D+/g, '').slice(0, 6);
+    if (input.value !== digitsOnly) {
+      input.value = digitsOnly;
+    }
+    this.verifyCodeForm.controls.code.setValue(digitsOnly, { emitEvent: true });
   }
 
   goToRegister(): void {
@@ -904,6 +1282,7 @@ export class LoginComponent implements OnInit {
   }
 
   goToLogin(): void {
+    this.clearCountdownTimer();
     this.errorMsg.set(null);
     this.pendingGoogleAccessToken = null;
     const regEmail = this.registerForm.getRawValue().email.trim();
@@ -915,10 +1294,14 @@ export class LoginComponent implements OnInit {
 
   switchToCreateOwnWorkspace(): void {
     this.errorMsg.set(null);
-    const currentName = this.invitedForm.getRawValue().full_name;
+    const currentName = (this.invitedForm.getRawValue().full_name || '').trim();
+    const parts = currentName ? currentName.split(/\s+/) : [];
+    const firstName = parts[0] || '';
+    const lastName = parts.slice(1).join(' ');
     this.registerForm.patchValue({
       email: this.activeEmail(),
-      full_name: currentName || '',
+      first_name: firstName,
+      last_name: lastName,
     });
     this.step.set('register');
   }
@@ -1036,6 +1419,24 @@ export class LoginComponent implements OnInit {
           void this.router.navigate(['/']);
         },
         error: (err: unknown) => {
+          // Si ya había verificado su correo pero cerró antes de poner nombre a su espacio, retoma ahí
+          if (
+            err instanceof HttpErrorResponse &&
+            err.status === 428 &&
+            err.error?.detail?.code === 'NEEDS_WORKSPACE_SETUP' &&
+            err.error?.detail?.setup_token
+          ) {
+            this.loading.set(false);
+            const detail = err.error.detail;
+            this.activateWorkspaceSetupStep({
+              setup_token: detail.setup_token,
+              email: detail.email || email,
+              full_name: detail.full_name || '',
+              suggested_store_name: detail.suggested_store_name || null,
+            });
+            return;
+          }
+
           // Si es un invitado que aún no había asignado su contraseña, detecta su invitación
           if (err instanceof HttpErrorResponse && err.status === 401) {
             this.auth.lookupEmail(email).subscribe({
@@ -1051,11 +1452,19 @@ export class LoginComponent implements OnInit {
                   this.step.set('invited');
                   return;
                 }
-                this.errorMsg.set(err.error?.detail || 'Correo o contraseña incorrectos.');
+                this.errorMsg.set(
+                  typeof err.error?.detail === 'string'
+                    ? err.error.detail
+                    : 'Correo o contraseña incorrectos.'
+                );
               },
               error: () => {
                 this.loading.set(false);
-                this.errorMsg.set(err.error?.detail || 'Correo o contraseña incorrectos.');
+                this.errorMsg.set(
+                  typeof err.error?.detail === 'string'
+                    ? err.error.detail
+                    : 'Correo o contraseña incorrectos.'
+                );
               },
             });
             return;
@@ -1064,7 +1473,9 @@ export class LoginComponent implements OnInit {
           this.loading.set(false);
           this.errorMsg.set(
             err instanceof HttpErrorResponse
-              ? err.error?.detail || 'Correo o contraseña incorrectos.'
+              ? typeof err.error?.detail === 'string'
+                ? err.error.detail
+                : 'Correo o contraseña incorrectos.'
               : 'Error de conexión.'
           );
         },
@@ -1077,22 +1488,161 @@ export class LoginComponent implements OnInit {
     this.loading.set(true);
     this.errorMsg.set(null);
     const raw = this.registerForm.getRawValue();
+    const payload: RegisterStartRequest = {
+      first_name: raw.first_name.trim(),
+      last_name: raw.last_name.trim(),
+      email: raw.email.trim().toLowerCase(),
+      password: raw.password,
+    };
+    this.lastRegisterPayload = payload;
+
+    this.auth.startRegistration(payload).subscribe({
+      next: (res) => {
+        this.loading.set(false);
+        if (res.status === 'needs_workspace' && res.setup_token) {
+          this.activateWorkspaceSetupStep({
+            setup_token: res.setup_token,
+            email: res.email,
+            full_name: res.full_name,
+            suggested_store_name: res.suggested_store_name || null,
+          });
+          return;
+        }
+
+        this.activeEmail.set(res.email);
+        this.pendingFullName.set(res.full_name);
+        this.verifyCodeForm.reset({ code: '' });
+        this.startCountdown(res.expires_in_seconds || 600);
+        this.step.set('register-verify');
+        this.toast.success('Código enviado a tu correo.');
+        setTimeout(() => document.getElementById('sf_verify_code')?.focus(), 0);
+      },
+      error: (err: unknown) => {
+        this.loading.set(false);
+        this.errorMsg.set(
+          err instanceof HttpErrorResponse
+            ? err.error?.detail || 'No se pudo enviar el código de verificación.'
+            : 'Error de conexión.'
+        );
+      },
+    });
+  }
+
+  onResendVerificationCode(): void {
+    if (this.resendingCode() || this.loading() || !this.lastRegisterPayload) {
+      if (!this.lastRegisterPayload) {
+        this.backToRegisterEdit();
+      }
+      return;
+    }
+
+    this.resendingCode.set(true);
+    this.errorMsg.set(null);
+
+    this.auth.startRegistration(this.lastRegisterPayload).subscribe({
+      next: (res) => {
+        this.resendingCode.set(false);
+        if (res.status === 'needs_workspace' && res.setup_token) {
+          this.activateWorkspaceSetupStep({
+            setup_token: res.setup_token,
+            email: res.email,
+            full_name: res.full_name,
+            suggested_store_name: res.suggested_store_name || null,
+          });
+          return;
+        }
+        this.verifyCodeForm.reset({ code: '' });
+        this.startCountdown(res.expires_in_seconds || 600);
+        this.toast.success('Te hemos enviado un nuevo código.');
+        setTimeout(() => document.getElementById('sf_verify_code')?.focus(), 0);
+      },
+      error: (err: unknown) => {
+        this.resendingCode.set(false);
+        this.errorMsg.set(
+          err instanceof HttpErrorResponse
+            ? err.error?.detail || 'No se pudo reenviar el código.'
+            : 'Error de conexión.'
+        );
+      },
+    });
+  }
+
+  onSubmitVerifyCode(): void {
+    if (
+      this.verifyCodeForm.invalid ||
+      this.loading() ||
+      this.codeRemainingSeconds() === 0
+    ) {
+      return;
+    }
+
+    this.loading.set(true);
+    this.errorMsg.set(null);
+    const code = this.verifyCodeForm.getRawValue().code.trim();
 
     this.auth
-      .registerOwner({
-        email: raw.email.trim().toLowerCase(),
-        full_name: raw.full_name.trim(),
-        store_name: raw.store_name.trim(),
-        password: raw.password,
+      .verifyRegistrationCode({
+        email: this.activeEmail(),
+        code,
       })
       .subscribe({
         next: (res) => {
           this.loading.set(false);
+          this.lastRegisterPayload = null;
+          this.toast.success('Correo verificado.');
+          this.activateWorkspaceSetupStep({
+            setup_token: res.setup_token,
+            email: res.email,
+            full_name: res.full_name,
+            suggested_store_name: res.suggested_store_name || null,
+          });
+        },
+        error: (err: unknown) => {
+          this.loading.set(false);
+          if (err instanceof HttpErrorResponse && err.status === 410) {
+            this.codeRemainingSeconds.set(0);
+            this.clearCountdownTimer();
+          }
+          this.errorMsg.set(
+            err instanceof HttpErrorResponse
+              ? err.error?.detail || 'Código inválido.'
+              : 'Error de conexión.'
+          );
+        },
+      });
+  }
+
+  onSubmitCompleteWorkspace(): void {
+    if (
+      this.workspaceSetupForm.invalid ||
+      this.loading() ||
+      !this.pendingSetupToken
+    ) {
+      return;
+    }
+
+    this.loading.set(true);
+    this.errorMsg.set(null);
+    const storeName = this.workspaceSetupForm.getRawValue().store_name.trim();
+
+    this.auth
+      .completeRegistrationWorkspace({
+        setup_token: this.pendingSetupToken,
+        store_name: storeName,
+      })
+      .subscribe({
+        next: (res) => {
+          this.loading.set(false);
+          this.clearPendingWorkspaceState();
           this.toast.success(`Espacio "${res.active_tenant.name}" listo.`);
           void this.router.navigate(['/']);
         },
         error: (err: unknown) => {
           this.loading.set(false);
+          if (err instanceof HttpErrorResponse && err.status === 401) {
+            this.clearPendingWorkspaceState();
+            this.step.set('login');
+          }
           this.errorMsg.set(
             err instanceof HttpErrorResponse
               ? err.error?.detail || 'No se pudo crear el espacio.'
