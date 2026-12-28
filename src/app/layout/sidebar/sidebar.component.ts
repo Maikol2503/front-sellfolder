@@ -213,20 +213,60 @@ import { ToastService } from '../../core/services/toast.service';
         </nav>
       </div>
 
-      <div class="sidebar-footer">
-        <div class="user-row">
-          <div class="user-avatar">{{ initials() }}</div>
-          <div class="user-info">
-            <div class="user-name">{{ auth.user()?.full_name }}</div>
-            <div class="user-role">{{ auth.user()?.email }}</div>
-          </div>
-        </div>
+      <div class="sidebar-bottom">
+        @if (!isStandalone()) {
+          <button
+            type="button"
+            class="mobile-install-btn"
+            (click)="onInstallAppClick()"
+          >
+            <span>📲 Instalar app</span>
+          </button>
+        }
 
-        <button type="button" class="logout-btn" (click)="auth.logout()" title="Cerrar sesión">
-          Salir
-        </button>
+        <div class="sidebar-footer">
+          <div class="user-row">
+            <div class="user-avatar">{{ initials() }}</div>
+            <div class="user-info">
+              <div class="user-name">{{ auth.user()?.full_name }}</div>
+              <div class="user-role">{{ auth.user()?.email }}</div>
+            </div>
+          </div>
+
+          <button type="button" class="logout-btn" (click)="auth.logout()" title="Cerrar sesión">
+            Salir
+          </button>
+        </div>
       </div>
     </aside>
+
+    @if (iosInstallGuideOpen()) {
+      <div class="ios-install-backdrop" (click)="iosInstallGuideOpen.set(false)">
+        <div class="ios-install-modal" (click)="$event.stopPropagation()">
+          <h3>Instalar SellFolder</h3>
+          @if (isIosDevice()) {
+            <p>Para instalar la app en tu iPhone o iPad:</p>
+            <ol>
+              <li>Pulsa el icono <strong>Compartir (⬆️)</strong> en la barra inferior de Safari.</li>
+              <li>Selecciona <strong>«Añadir a pantalla de inicio»</strong>.</li>
+            </ol>
+          } @else {
+            <p>Para instalar la app en tu dispositivo:</p>
+            <ol>
+              <li>Abre el menú <strong>⋮</strong> de tu navegador.</li>
+              <li>Pulsa <strong>«Instalar aplicación»</strong> o <strong>«Añadir a pantalla de inicio»</strong>.</li>
+            </ol>
+          }
+          <button
+            type="button"
+            class="btn btn-primary"
+            (click)="iosInstallGuideOpen.set(false)"
+          >
+            Entendido
+          </button>
+        </div>
+      </div>
+    }
   `,
   styles: [`
     .sidebar {
@@ -571,6 +611,51 @@ import { ToastService } from '../../core/services/toast.service';
       display: none;
     }
 
+    .mobile-install-btn {
+      display: none;
+    }
+    .ios-install-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 95;
+      background: rgba(31, 31, 31, 0.4);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 1rem;
+    }
+    .ios-install-modal {
+      width: 100%;
+      max-width: 360px;
+      background: var(--bg-surface);
+      border-radius: var(--radius-xl);
+      padding: 1.35rem;
+      box-shadow: var(--shadow-md);
+      display: flex;
+      flex-direction: column;
+      gap: 0.75rem;
+    }
+    .ios-install-modal h3 {
+      margin: 0;
+      font-size: 1.05rem;
+      color: var(--text-primary);
+    }
+    .ios-install-modal p {
+      margin: 0;
+      font-size: 0.86rem;
+      color: var(--text-secondary);
+    }
+    .ios-install-modal ol {
+      margin: 0;
+      padding-left: 1.2rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.4rem;
+      font-size: 0.85rem;
+      color: var(--text-primary);
+      line-height: 1.45;
+    }
+
     @media (max-width: 960px) {
       .sidebar {
         position: fixed;
@@ -627,6 +712,26 @@ import { ToastService } from '../../core/services/toast.service';
         color: var(--selected-text) !important;
         font-weight: 600;
       }
+      .sidebar-bottom {
+        display: flex;
+        flex-direction: column;
+        gap: 0.6rem;
+      }
+      .mobile-install-btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 0.45rem;
+        width: 100%;
+        padding: 0.66rem 0.9rem;
+        border: none;
+        border-radius: var(--radius-pill);
+        background: var(--brand-soft);
+        color: var(--brand-on-soft);
+        font-size: 0.86rem;
+        font-weight: 600;
+        cursor: pointer;
+      }
       .sidebar-footer {
         border-top: none;
         background: var(--bg-card);
@@ -653,9 +758,54 @@ export class SidebarComponent implements OnInit, OnDestroy {
   readonly wsMenuOpen = signal(false);
   readonly creatingStoreOpen = signal(false);
   readonly creatingStoreBusy = signal(false);
+  readonly isStandalone = signal(this.checkStandalone());
+  readonly iosInstallGuideOpen = signal(false);
   newStoreName = '';
 
+  private deferredInstallPrompt: { prompt: () => Promise<void>; userChoice: Promise<{ outcome: string }> } | null = null;
   private pollTimer: ReturnType<typeof setInterval> | null = null;
+
+  @HostListener('window:beforeinstallprompt', ['$event'])
+  onBeforeInstallPrompt(event: Event): void {
+    event.preventDefault();
+    this.deferredInstallPrompt = event as unknown as {
+      prompt: () => Promise<void>;
+      userChoice: Promise<{ outcome: string }>;
+    };
+  }
+
+  @HostListener('window:appinstalled')
+  onAppInstalled(): void {
+    this.deferredInstallPrompt = null;
+    this.isStandalone.set(true);
+    this.iosInstallGuideOpen.set(false);
+    this.toast.success('SellFolder instalada en tu dispositivo.');
+  }
+
+  isIosDevice(): boolean {
+    if (typeof navigator === 'undefined') return false;
+    return /iphone|ipad|ipod/i.test(navigator.userAgent);
+  }
+
+  private checkStandalone(): boolean {
+    if (typeof window === 'undefined') return false;
+    const nav = navigator as Navigator & { standalone?: boolean };
+    return window.matchMedia('(display-mode: standalone)').matches || Boolean(nav.standalone);
+  }
+
+  async onInstallAppClick(): Promise<void> {
+    if (this.deferredInstallPrompt) {
+      await this.deferredInstallPrompt.prompt();
+      const choice = await this.deferredInstallPrompt.userChoice;
+      if (choice.outcome === 'accepted') {
+        this.deferredInstallPrompt = null;
+        this.layout.closeMobileSidebar();
+      }
+      return;
+    }
+    this.layout.closeMobileSidebar();
+    this.iosInstallGuideOpen.set(true);
+  }
 
   @HostListener('document:click')
   onDocumentClick(): void {
