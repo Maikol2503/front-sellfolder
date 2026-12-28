@@ -611,8 +611,30 @@ import { ToastService } from '../../core/services/toast.service';
       display: none;
     }
 
+    .sidebar-bottom {
+      display: flex;
+      flex-direction: column;
+      gap: 0.6rem;
+    }
     .mobile-install-btn {
-      display: none;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.45rem;
+      width: 100%;
+      padding: 0.58rem 0.9rem;
+      border: none;
+      border-radius: var(--radius-pill);
+      background: var(--brand-soft);
+      color: var(--brand-on-soft);
+      font-size: 0.84rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.14s ease;
+    }
+    .mobile-install-btn:hover {
+      background: var(--selected-bg);
+      color: var(--selected-text);
     }
     .ios-install-backdrop {
       position: fixed;
@@ -711,26 +733,6 @@ import { ToastService } from '../../core/services/toast.service';
         background: var(--selected-bg) !important;
         color: var(--selected-text) !important;
         font-weight: 600;
-      }
-      .sidebar-bottom {
-        display: flex;
-        flex-direction: column;
-        gap: 0.6rem;
-      }
-      .mobile-install-btn {
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        gap: 0.45rem;
-        width: 100%;
-        padding: 0.66rem 0.9rem;
-        border: none;
-        border-radius: var(--radius-pill);
-        background: var(--brand-soft);
-        color: var(--brand-on-soft);
-        font-size: 0.86rem;
-        font-weight: 600;
-        cursor: pointer;
       }
       .sidebar-footer {
         border-top: none;
