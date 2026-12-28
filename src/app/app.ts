@@ -1,6 +1,7 @@
-import { Component } from '@angular/core';
+import { Component, inject } from '@angular/core';
 import { RouterOutlet } from '@angular/router';
 
+import { PwaInstallService } from './core/services/pwa-install.service';
 import { ToastContainerComponent } from './shared/components/toast-container/toast-container.component';
 
 @Component({
@@ -12,4 +13,7 @@ import { ToastContainerComponent } from './shared/components/toast-container/toa
     <app-toast-container />
   `,
 })
-export class App {}
+export class App {
+  // Inicializa la escucha de beforeinstallprompt desde el arranque (antes del login)
+  private readonly _pwaInstall = inject(PwaInstallService);
+}

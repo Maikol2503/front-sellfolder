@@ -6,6 +6,7 @@ import { AuthService } from '../../core/services/auth.service';
 import { CatalogService } from '../../core/services/catalog.service';
 import { LayoutStateService } from '../../core/services/layout-state.service';
 import { NotificationService } from '../../core/services/notification.service';
+import { PwaInstallService } from '../../core/services/pwa-install.service';
 import { ToastService } from '../../core/services/toast.service';
 
 @Component({
@@ -214,7 +215,7 @@ import { ToastService } from '../../core/services/toast.service';
       </div>
 
       <div class="sidebar-bottom">
-        @if (!isStandalone()) {
+        @if (!pwaInstall.isStandalone()) {
           <button
             type="button"
             class="mobile-install-btn"
@@ -244,7 +245,7 @@ import { ToastService } from '../../core/services/toast.service';
       <div class="ios-install-backdrop" (click)="iosInstallGuideOpen.set(false)">
         <div class="ios-install-modal" (click)="$event.stopPropagation()">
           <h3>Instalar SellFolder</h3>
-          @if (isIosDevice()) {
+          @if (pwaInstall.isIosDevice()) {
             <p>Para instalar la app en tu iPhone o iPad:</p>
             <ol>
               <li>Pulsa el icono <strong>Compartir (⬆️)</strong> en la barra inferior de Safari.</li>
@@ -754,53 +755,22 @@ export class SidebarComponent implements OnInit, OnDestroy {
   readonly catalog = inject(CatalogService);
   readonly layout = inject(LayoutStateService);
   readonly notifications = inject(NotificationService);
+  readonly pwaInstall = inject(PwaInstallService);
   private readonly router = inject(Router);
   private readonly toast = inject(ToastService);
 
   readonly wsMenuOpen = signal(false);
   readonly creatingStoreOpen = signal(false);
   readonly creatingStoreBusy = signal(false);
-  readonly isStandalone = signal(this.checkStandalone());
   readonly iosInstallGuideOpen = signal(false);
   newStoreName = '';
 
-  private deferredInstallPrompt: { prompt: () => Promise<void>; userChoice: Promise<{ outcome: string }> } | null = null;
   private pollTimer: ReturnType<typeof setInterval> | null = null;
 
-  @HostListener('window:beforeinstallprompt', ['$event'])
-  onBeforeInstallPrompt(event: Event): void {
-    event.preventDefault();
-    this.deferredInstallPrompt = event as unknown as {
-      prompt: () => Promise<void>;
-      userChoice: Promise<{ outcome: string }>;
-    };
-  }
-
-  @HostListener('window:appinstalled')
-  onAppInstalled(): void {
-    this.deferredInstallPrompt = null;
-    this.isStandalone.set(true);
-    this.iosInstallGuideOpen.set(false);
-    this.toast.success('SellFolder instalada en tu dispositivo.');
-  }
-
-  isIosDevice(): boolean {
-    if (typeof navigator === 'undefined') return false;
-    return /iphone|ipad|ipod/i.test(navigator.userAgent);
-  }
-
-  private checkStandalone(): boolean {
-    if (typeof window === 'undefined') return false;
-    const nav = navigator as Navigator & { standalone?: boolean };
-    return window.matchMedia('(display-mode: standalone)').matches || Boolean(nav.standalone);
-  }
-
   async onInstallAppClick(): Promise<void> {
-    if (this.deferredInstallPrompt) {
-      await this.deferredInstallPrompt.prompt();
-      const choice = await this.deferredInstallPrompt.userChoice;
-      if (choice.outcome === 'accepted') {
-        this.deferredInstallPrompt = null;
+    const outcome = await this.pwaInstall.promptInstall();
+    if (outcome !== 'unavailable') {
+      if (outcome === 'accepted') {
         this.layout.closeMobileSidebar();
       }
       return;
