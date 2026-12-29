@@ -84,6 +84,7 @@ export class AuthService {
   private refreshPromise: Promise<AuthResponse> | null = null;
   private proactiveRefreshTimer: ReturnType<typeof setTimeout> | null = null;
   private sessionEpoch = 0;
+  private lastSnapshotRaw: string | null = null;
 
   constructor() {
     this.hydrateFromSnapshot();
@@ -283,10 +284,12 @@ export class AuthService {
   loadMe(): Observable<MeResponse> {
     return this.http.get<MeResponse>(`${this.api}/me`).pipe(
       tap((me) => {
-        this.user.set(me.user);
-        this.activeTenant.set(me.active_tenant);
-        this.permissions.set(me.permissions);
-        this.availableStores.set(me.available_stores);
+        this.applySnapshotSignals({
+          user: me.user,
+          active_tenant: me.active_tenant,
+          permissions: me.permissions,
+          available_stores: me.available_stores,
+        });
         this.persistSnapshot({
           user: me.user,
           active_tenant: me.active_tenant,
@@ -397,23 +400,18 @@ export class AuthService {
 
     this.accessToken.set(res.tokens.access_token);
     this.refreshToken.set(res.tokens.refresh_token);
-    this.user.set(res.user);
-    this.activeTenant.set(res.active_tenant);
-    this.permissions.set(res.permissions);
 
     const stores = res.available_stores?.length
       ? res.available_stores
       : this.availableStores();
-    if (res.available_stores?.length) {
-      this.availableStores.set(res.available_stores);
-    }
-
-    this.persistSnapshot({
+    const snapshot: SessionSnapshot = {
       user: res.user,
       active_tenant: res.active_tenant,
       permissions: res.permissions,
       available_stores: stores,
-    });
+    };
+    this.applySnapshotSignals(snapshot);
+    this.persistSnapshot(snapshot);
 
     this.scheduleProactiveRefresh();
 
@@ -441,6 +439,7 @@ export class AuthService {
   clearLocalSession(): void {
     this.sessionEpoch += 1;
     this.refreshPromise = null;
+    this.lastSnapshotRaw = null;
     this.clearProactiveRefreshTimer();
     this.photoService.clearBlobCache();
     this.removeStorage(ACCESS_TOKEN_KEY);
@@ -577,10 +576,14 @@ export class AuthService {
   private hydrateFromSnapshot(): void {
     if (!this.accessToken() && !this.refreshToken()) {
       this.removeStorage(SESSION_SNAPSHOT_KEY);
+      this.lastSnapshotRaw = null;
       return;
     }
-    const snapshot = this.readSnapshot();
+    const raw = this.readStorage(SESSION_SNAPSHOT_KEY);
+    if (!raw) return;
+    const snapshot = this.parseSnapshot(raw);
     if (!snapshot) return;
+    this.lastSnapshotRaw = raw;
     this.user.set(snapshot.user);
     this.activeTenant.set(snapshot.active_tenant);
     this.permissions.set(snapshot.permissions);
@@ -599,6 +602,7 @@ export class AuthService {
     }
 
     if (!storedAccess && !storedRefresh) {
+      this.lastSnapshotRaw = null;
       if (this.user()) {
         this.user.set(null);
         this.activeTenant.set(null);
@@ -608,27 +612,63 @@ export class AuthService {
       return;
     }
 
-    const snapshot = this.readSnapshot();
+    const rawSnapshot = this.readStorage(SESSION_SNAPSHOT_KEY);
+    if (!rawSnapshot) return;
+    if (
+      rawSnapshot === this.lastSnapshotRaw &&
+      this.user() &&
+      this.activeTenant() &&
+      this.permissions()
+    ) {
+      return;
+    }
+
+    const snapshot = this.parseSnapshot(rawSnapshot);
     if (snapshot) {
-      if (this.user()?.id !== snapshot.user.id || !this.user()) {
-        this.user.set(snapshot.user);
-      }
-      if (this.activeTenant()?.id !== snapshot.active_tenant.id || !this.activeTenant()) {
-        this.activeTenant.set(snapshot.active_tenant);
-      }
-      this.permissions.set(snapshot.permissions);
-      if (snapshot.available_stores?.length) {
-        this.availableStores.set(snapshot.available_stores);
-      }
+      this.lastSnapshotRaw = rawSnapshot;
+      this.applySnapshotSignals(snapshot);
     }
   }
 
-  private persistSnapshot(snapshot: SessionSnapshot): void {
-    this.writeStorage(SESSION_SNAPSHOT_KEY, JSON.stringify(snapshot));
+  private applySnapshotSignals(snapshot: SessionSnapshot): void {
+    if (JSON.stringify(this.user()) !== JSON.stringify(snapshot.user)) {
+      this.user.set(snapshot.user);
+    }
+    if (JSON.stringify(this.activeTenant()) !== JSON.stringify(snapshot.active_tenant)) {
+      this.activeTenant.set(snapshot.active_tenant);
+    }
+    if (!this.arePermissionsEqual(this.permissions(), snapshot.permissions)) {
+      this.permissions.set(snapshot.permissions);
+    }
+    if (
+      snapshot.available_stores?.length &&
+      JSON.stringify(this.availableStores()) !== JSON.stringify(snapshot.available_stores)
+    ) {
+      this.availableStores.set(snapshot.available_stores);
+    }
   }
 
-  private readSnapshot(): SessionSnapshot | null {
-    const raw = this.readStorage(SESSION_SNAPSHOT_KEY);
+  private arePermissionsEqual(a: Permissions | null, b: Permissions | null): boolean {
+    if (a === b) return true;
+    if (!a || !b) return false;
+    return (
+      a.is_owner === b.is_owner &&
+      a.can_view === b.can_view &&
+      a.can_take === b.can_take &&
+      a.can_delete === b.can_delete &&
+      a.can_create === b.can_create &&
+      a.can_edit === b.can_edit &&
+      a.can_manage_team === b.can_manage_team
+    );
+  }
+
+  private persistSnapshot(snapshot: SessionSnapshot): void {
+    const raw = JSON.stringify(snapshot);
+    this.lastSnapshotRaw = raw;
+    this.writeStorage(SESSION_SNAPSHOT_KEY, raw);
+  }
+
+  private parseSnapshot(raw: string | null): SessionSnapshot | null {
     if (!raw) return null;
     try {
       const parsed = JSON.parse(raw) as Partial<SessionSnapshot>;

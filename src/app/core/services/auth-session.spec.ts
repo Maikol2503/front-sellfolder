@@ -180,4 +180,20 @@ describe('AuthService & authInterceptor persistent session resilience', () => {
     expect(localStorage.getItem('sf_refresh_token')).toBeNull();
     expect(navSpy).toHaveBeenCalledWith(['/login']);
   });
+
+  it('does not re-emit permissions or activeTenant signals when syncFromStorage runs with unchanged snapshot', () => {
+    const validJwt = buildJwtWithExpOffsetSeconds(3600);
+    auth.applyAuthResponse(buildMockAuthResponse(validJwt));
+
+    const initialPermissionsRef = auth.permissions();
+    const initialTenantRef = auth.activeTenant();
+    const initialStoresRef = auth.availableStores();
+
+    auth.syncFromStorage();
+    auth.syncFromStorage();
+
+    expect(auth.permissions()).toBe(initialPermissionsRef);
+    expect(auth.activeTenant()).toBe(initialTenantRef);
+    expect(auth.availableStores()).toBe(initialStoresRef);
+  });
 });
