@@ -33,6 +33,12 @@ export class FulfillmentQueueStore {
   readonly searchQuery = signal('');
   readonly busyId = signal<string | null>(null);
   readonly seedingCarriers = signal(false);
+  readonly viewer = signal<{
+    url: string;
+    kind: 'image' | 'pdf' | 'web';
+    title: string;
+    isObjectUrl: boolean;
+  } | null>(null);
 
   readonly canPack = computed(
     () => this.auth.hasPermission('fulfillment:pack') || this.auth.hasPermission('sales:manage')
@@ -300,9 +306,88 @@ export class FulfillmentQueueStore {
     document.body.appendChild(iframe);
   }
 
+  private isStandalonePwa(): boolean {
+    if (typeof window === 'undefined') {
+      return false;
+    }
+    return (
+      window.matchMedia?.('(display-mode: standalone)').matches === true ||
+      (navigator as Navigator & { standalone?: boolean }).standalone === true
+    );
+  }
+
+  closeViewer(): void {
+    const v = this.viewer();
+    if (v?.isObjectUrl) {
+      URL.revokeObjectURL(v.url);
+    }
+    this.viewer.set(null);
+  }
+
+  async printViewer(): Promise<void> {
+    const v = this.viewer();
+    if (!v) {
+      return;
+    }
+    if (v.kind === 'image') {
+      this.printImageDirect(v.url, v.title);
+      return;
+    }
+    try {
+      let target = v.url;
+      let temp = false;
+      if (!v.isObjectUrl) {
+        const resp = await fetch(v.url);
+        const blob = await resp.blob();
+        target = URL.createObjectURL(blob);
+        temp = true;
+      }
+      const iframe = document.createElement('iframe');
+      iframe.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0';
+      iframe.src = target;
+      iframe.onload = () => {
+        try {
+          iframe.contentWindow?.focus();
+          iframe.contentWindow?.print();
+        } finally {
+          setTimeout(() => {
+            iframe.remove();
+            if (temp) {
+              URL.revokeObjectURL(target);
+            }
+          }, 60_000);
+        }
+      };
+      document.body.appendChild(iframe);
+    } catch {
+      window.open(v.url, '_blank', 'noopener,noreferrer');
+    }
+  }
+
+  private showInAppViewer(
+    url: string,
+    kind: 'image' | 'pdf' | 'web',
+    title: string,
+    isObjectUrl: boolean
+  ): void {
+    this.closeViewer();
+    this.viewer.set({ url, kind, title, isObjectUrl });
+  }
+
   async printPrivateAttachment(item: ShipmentQueueItem, att: SaleAttachment): Promise<void> {
     try {
       const resolved = await this.salesService.resolveAttachmentViewUrl(item.sale_id, att.id, false);
+      if (this.isStandalonePwa()) {
+        this.showInAppViewer(
+          resolved.url,
+          resolved.mimeType.startsWith('image/') ? 'image' : 'pdf',
+          `Etiqueta ${item.sale_code}`,
+          resolved.isObjectUrl
+        );
+        const updated = await firstValueFrom(this.fulfillmentService.markLabelPrinted(item.id));
+        this.replaceItem(updated);
+        return;
+      }
       if (resolved.mimeType.startsWith('image/')) {
         this.printImageDirect(resolved.url, `Etiqueta ${item.sale_code}`);
       } else if (resolved.mimeType === 'application/pdf') {
@@ -327,6 +412,21 @@ export class FulfillmentQueueStore {
   async printExternalLabelUrl(item: ShipmentQueueItem): Promise<void> {
     const url = item.shipping_label_url?.trim();
     if (!url) {
+      return;
+    }
+    if (this.isStandalonePwa()) {
+      this.showInAppViewer(
+        url,
+        /\.(png|jpe?g|webp)(\?.*)?$/i.test(url) ? 'image' : 'web',
+        `Etiqueta ${item.sale_code}`,
+        false
+      );
+      try {
+        const updated = await firstValueFrom(this.fulfillmentService.markLabelPrinted(item.id));
+        this.replaceItem(updated);
+      } catch {
+        // sin bloqueo
+      }
       return;
     }
     if (/\.(png|jpe?g|webp)(\?.*)?$/i.test(url)) {
