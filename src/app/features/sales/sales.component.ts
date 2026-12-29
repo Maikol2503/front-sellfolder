@@ -283,7 +283,7 @@ export class SalesComponent implements OnInit, OnDestroy {
       case 'awaiting_label':
         return 'Sin etiqueta';
       case 'pending_pack':
-        return 'Pendiente';
+        return 'Por empaquetar';
       case 'packed':
         return 'Empaquetado';
       case 'shipped':

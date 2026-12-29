@@ -43,7 +43,7 @@ export class FulfillmentComponent implements OnInit, OnDestroy {
   private readonly pullThreshold = 64;
 
   readonly statusOptions: StatusOption[] = [
-    { value: 'pending_pack', label: 'Pendientes', countKey: 'pending_pack' },
+    { value: 'pending_pack', label: 'Por empaquetar', countKey: 'pending_pack' },
     { value: 'packed', label: 'Empaquetados', countKey: 'packed' },
     { value: 'shipped', label: 'Enviados', countKey: 'shipped' },
     { value: 'issue', label: 'Incidencia', countKey: 'issue' },
