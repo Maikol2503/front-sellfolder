@@ -66,6 +66,7 @@ export class NotificationService {
       const result = await Notification.requestPermission();
       this.browserPermission.set(result);
       if (result === 'granted') {
+        void this.subscribeToWebPush();
         this.toast.success('Avisos activados en este dispositivo.');
       } else if (result === 'denied') {
         this.toast.error('Permiso bloqueado en el navegador. Actívalo en la configuración del sitio.');
@@ -84,6 +85,8 @@ export class NotificationService {
     if (state !== 'granted') {
       const next = await this.requestBrowserPermission();
       if (next !== 'granted') return;
+    } else {
+      void this.subscribeToWebPush();
     }
     await this.showNativeNotification(
       'SellFolder · Avisos activos',
@@ -229,5 +232,55 @@ export class NotificationService {
 
   resetLocalCount(): void {
     this.unreadCount.set(0);
+  }
+
+  async subscribeToWebPush(): Promise<void> {
+    if (typeof window === 'undefined' || !('PushManager' in window)) return;
+    if (this.readBrowserPermission() !== 'granted') return;
+
+    try {
+      const reg = await this.ensureServiceWorker();
+      if (!reg?.pushManager) return;
+
+      const { public_key } = await firstValueFrom(
+        this.http.get<{ public_key: string | null }>(`${this.api}/push/vapid-public-key`)
+      );
+      if (!public_key) return;
+
+      let subscription = await reg.pushManager.getSubscription();
+      if (!subscription) {
+        subscription = await reg.pushManager.subscribe({
+          userVisibleOnly: true,
+          applicationServerKey: this.urlBase64ToUint8Array(public_key),
+        });
+      }
+
+      const json = subscription.toJSON();
+      if (!json.endpoint || !json.keys?.['p256dh'] || !json.keys?.['auth']) return;
+
+      await firstValueFrom(
+        this.http.post(`${this.api}/push/subscribe`, {
+          endpoint: json.endpoint,
+          keys: {
+            p256dh: json.keys['p256dh'],
+            auth: json.keys['auth'],
+          },
+        })
+      );
+    } catch {
+      // Silencioso: no bloquear la UI si el navegador no soporta PushManager
+    }
+  }
+
+  private urlBase64ToUint8Array(base64String: string): Uint8Array<ArrayBuffer> {
+    const padding = '='.repeat((4 - (base64String.length % 4)) % 4);
+    const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/');
+    const rawData = window.atob(base64);
+    const buffer = new ArrayBuffer(rawData.length);
+    const outputArray = new Uint8Array(buffer);
+    for (let i = 0; i < rawData.length; ++i) {
+      outputArray[i] = rawData.charCodeAt(i);
+    }
+    return outputArray;
   }
 }
