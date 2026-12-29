@@ -374,36 +374,155 @@ export class FulfillmentQueueStore {
     this.viewer.set({ url, kind, title, isObjectUrl });
   }
 
+  private printImagesDirect(urls: string[], title: string): Promise<void> {
+    return new Promise<void>((resolve, reject) => {
+      const iframe = document.createElement('iframe');
+      iframe.setAttribute('aria-hidden', 'true');
+      iframe.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0';
+      document.body.appendChild(iframe);
+      const doc = iframe.contentDocument || iframe.contentWindow?.document;
+      if (!doc || !iframe.contentWindow) {
+        iframe.remove();
+        reject(new Error('no-iframe'));
+        return;
+      }
+      const safeTitle = title.replace(/[<>&"]/g, '');
+      const imgs = urls
+        .map((u) => `<img class="sf-page" src="${u}" alt="Etiqueta" />`)
+        .join('');
+      doc.open();
+      doc.write(`<!doctype html><html><head><meta charset="utf-8" /><title>${safeTitle}</title>
+<style>@page{margin:0}html,body{margin:0;padding:0;background:#fff}
+.sf-page{display:block;max-width:100%;height:auto;margin:0 auto;page-break-after:always}
+.sf-page:last-child{page-break-after:auto}</style></head><body>${imgs}</body></html>`);
+      doc.close();
+
+      const all = Array.from(doc.querySelectorAll('img')) as HTMLImageElement[];
+      let pending = all.filter((i) => !i.complete).length;
+      const fire = () => {
+        try {
+          iframe.contentWindow?.focus();
+          iframe.contentWindow?.print();
+          resolve();
+        } catch (err) {
+          reject(err);
+        } finally {
+          setTimeout(() => iframe.remove(), 120_000);
+        }
+      };
+      if (pending === 0) {
+        setTimeout(fire, 150);
+        return;
+      }
+      for (const img of all) {
+        if (img.complete) {
+          continue;
+        }
+        const done = () => {
+          pending -= 1;
+          if (pending <= 0) {
+            fire();
+          }
+        };
+        img.onload = done;
+        img.onerror = () => {
+          iframe.remove();
+          reject(new Error('img-error'));
+        };
+      }
+    });
+  }
+
+  /** Renderiza cada página del PDF a imagen (pdf.js) para imprimir directo sin abrir visor PDF. */
+  private async pdfBlobToImages(blob: Blob): Promise<string[]> {
+    const pdfjs = await import('pdfjs-dist');
+    // @ts-ignore worker empaquetado para ejecutar sin CDN
+    const worker = await import('pdfjs-dist/build/pdf.worker.min.mjs');
+    (globalThis as unknown as { pdfjsWorker?: unknown }).pdfjsWorker = worker;
+    const data = new Uint8Array(await blob.arrayBuffer());
+    const pdf = await pdfjs.getDocument({ data }).promise;
+    const pages: string[] = [];
+    const maxPages = Math.min(pdf.numPages, 6);
+    for (let n = 1; n <= maxPages; n++) {
+      const page = await pdf.getPage(n);
+      const viewport = page.getViewport({ scale: 2.2 });
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.floor(viewport.width);
+      canvas.height = Math.floor(viewport.height);
+      const ctx = canvas.getContext('2d');
+      if (!ctx) {
+        continue;
+      }
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      await page.render({ canvasContext: ctx, viewport }).promise;
+      pages.push(canvas.toDataURL('image/png'));
+    }
+    return pages;
+  }
+
+  /**
+   * Imprime directo: abre el diálogo de impresión del sistema/navegador (AirPrint, servicio de
+   * impresión de Android, gestor de Chrome) sin mostrar visor PDF.
+   */
+  private async printDirect(url: string, mimeType: string, title: string): Promise<void> {
+    const isImage = mimeType.startsWith('image/') || /\.(png|jpe?g|webp)(\?.*)?$/i.test(url);
+    if (isImage) {
+      await this.printImagesDirect([url], title);
+      return;
+    }
+    const resp = await fetch(url);
+    if (!resp.ok) {
+      throw new Error('fetch-failed');
+    }
+    const blob = await resp.blob();
+    if (blob.type.startsWith('image/')) {
+      const objUrl = URL.createObjectURL(blob);
+      try {
+        await this.printImagesDirect([objUrl], title);
+      } finally {
+        setTimeout(() => URL.revokeObjectURL(objUrl), 120_000);
+      }
+      return;
+    }
+    const pages = await this.pdfBlobToImages(blob);
+    if (pages.length === 0) {
+      throw new Error('empty-pdf');
+    }
+    await this.printImagesDirect(pages, title);
+  }
+
+  private async printWithFallback(
+    url: string,
+    mimeType: string,
+    title: string,
+    isObjectUrl: boolean
+  ): Promise<void> {
+    try {
+      await this.printDirect(url, mimeType, title);
+    } catch {
+      // Si el origen no permite lectura (CORS) mostramos el visor interno con botón imprimir
+      this.showInAppViewer(
+        url,
+        mimeType.startsWith('image/') ? 'image' : 'pdf',
+        title,
+        isObjectUrl
+      );
+      this.toast.info('Pulsa Imprimir en el visor para enviar la etiqueta.');
+    }
+  }
+
   async printPrivateAttachment(item: ShipmentQueueItem, att: SaleAttachment): Promise<void> {
     try {
       const resolved = await this.salesService.resolveAttachmentViewUrl(item.sale_id, att.id, false);
-      if (this.isStandalonePwa()) {
-        this.showInAppViewer(
-          resolved.url,
-          resolved.mimeType.startsWith('image/') ? 'image' : 'pdf',
-          `Etiqueta ${item.sale_code}`,
-          resolved.isObjectUrl
-        );
-        const updated = await firstValueFrom(this.fulfillmentService.markLabelPrinted(item.id));
-        this.replaceItem(updated);
-        return;
-      }
-      if (resolved.mimeType.startsWith('image/')) {
-        this.printImageDirect(resolved.url, `Etiqueta ${item.sale_code}`);
-      } else if (resolved.mimeType === 'application/pdf') {
-        this.printPdfDirect(resolved.url);
-      } else {
-        const win = window.open(resolved.url, '_blank', 'noopener,noreferrer');
-        if (win) {
-          win.focus();
-        }
-      }
-      if (resolved.isObjectUrl) {
-        setTimeout(() => URL.revokeObjectURL(resolved.url), 120_000);
-      }
+      await this.printWithFallback(
+        resolved.url,
+        resolved.mimeType,
+        `Etiqueta ${item.sale_code}`,
+        resolved.isObjectUrl
+      );
       const updated = await firstValueFrom(this.fulfillmentService.markLabelPrinted(item.id));
       this.replaceItem(updated);
-      this.toast.success('Etiqueta enviada a impresión y registrada.');
     } catch {
       this.toast.error('No se pudo imprimir la etiqueta privada.');
     }
@@ -414,33 +533,10 @@ export class FulfillmentQueueStore {
     if (!url) {
       return;
     }
-    if (this.isStandalonePwa()) {
-      this.showInAppViewer(
-        url,
-        /\.(png|jpe?g|webp)(\?.*)?$/i.test(url) ? 'image' : 'web',
-        `Etiqueta ${item.sale_code}`,
-        false
-      );
-      try {
-        const updated = await firstValueFrom(this.fulfillmentService.markLabelPrinted(item.id));
-        this.replaceItem(updated);
-      } catch {
-        // sin bloqueo
-      }
-      return;
-    }
-    if (/\.(png|jpe?g|webp)(\?.*)?$/i.test(url)) {
-      this.printImageDirect(url, `Etiqueta ${item.sale_code}`);
-    } else {
-      const win = window.open(url, '_blank', 'noopener,noreferrer');
-      if (win) {
-        win.focus();
-      }
-    }
+    await this.printWithFallback(url, '', `Etiqueta ${item.sale_code}`, false);
     try {
       const updated = await firstValueFrom(this.fulfillmentService.markLabelPrinted(item.id));
       this.replaceItem(updated);
-      this.toast.success('Impresión de etiqueta registrada.');
     } catch {
       this.toast.error('No se pudo registrar la impresión.');
     }
