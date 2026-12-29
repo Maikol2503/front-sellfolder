@@ -1,7 +1,19 @@
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
-import { Observable, catchError, finalize, firstValueFrom, of, shareReplay, tap, throwError } from 'rxjs';
+import {
+  Observable,
+  TimeoutError,
+  catchError,
+  defer,
+  firstValueFrom,
+  from,
+  map,
+  of,
+  tap,
+  throwError,
+  timeout,
+} from 'rxjs';
 
 import { environment } from '../../../environments/environment';
 import {
@@ -27,19 +39,36 @@ import {
 } from '../models/auth.model';
 
 import { PhotoService } from './photo.service';
+import { ToastService } from './toast.service';
 
 const ACCESS_TOKEN_KEY = 'sf_access_token';
 const REFRESH_TOKEN_KEY = 'sf_refresh_token';
+const SESSION_SNAPSHOT_KEY = 'sf_session_snapshot';
+
+const REFRESH_TIMEOUT_MS = 15_000;
+const ME_TIMEOUT_MS = 12_000;
+const PROACTIVE_REFRESH_BUFFER_SECONDS = 180;
+const WAKEUP_REFRESH_BUFFER_SECONDS = 300;
+const TRANSIENT_RETRY_DELAY_MS = 60_000;
+const MAX_TIMER_DELAY_MS = 2_147_000_000;
+
+interface SessionSnapshot {
+  user: User;
+  active_tenant: Tenant;
+  permissions: Permissions;
+  available_stores: MembershipSummary[];
+}
 
 @Injectable({ providedIn: 'root' })
 export class AuthService {
   private readonly http = inject(HttpClient);
   private readonly router = inject(Router);
   private readonly photoService = inject(PhotoService);
+  private readonly toast = inject(ToastService);
   private readonly api = `${environment.apiUrl}/auth`;
 
-  readonly accessToken = signal<string | null>(localStorage.getItem(ACCESS_TOKEN_KEY));
-  readonly refreshToken = signal<string | null>(localStorage.getItem(REFRESH_TOKEN_KEY));
+  readonly accessToken = signal<string | null>(this.readStorage(ACCESS_TOKEN_KEY));
+  readonly refreshToken = signal<string | null>(this.readStorage(REFRESH_TOKEN_KEY));
 
   readonly user = signal<User | null>(null);
   readonly activeTenant = signal<Tenant | null>(null);
@@ -47,10 +76,22 @@ export class AuthService {
   readonly availableStores = signal<MembershipSummary[]>([]);
   readonly initialized = signal(false);
 
-  readonly isAuthenticated = computed(() => !!this.accessToken() && !!this.user());
+  readonly isAuthenticated = computed(
+    () => (!!this.accessToken() || !!this.refreshToken()) && !!this.user()
+  );
   readonly isOwner = computed(() => !!this.permissions()?.is_owner);
 
-  private refreshInFlight$: Observable<AuthResponse> | null = null;
+  private refreshPromise: Promise<AuthResponse> | null = null;
+  private proactiveRefreshTimer: ReturnType<typeof setTimeout> | null = null;
+  private sessionEpoch = 0;
+
+  constructor() {
+    this.hydrateFromSnapshot();
+    this.registerBrowserLifecycleListeners();
+    if (this.accessToken() || this.refreshToken()) {
+      this.scheduleProactiveRefresh();
+    }
+  }
 
   hasPermission(permission: PermissionKey): boolean {
     const perms = this.permissions();
@@ -60,25 +101,121 @@ export class AuthService {
     return perms.is_owner || Boolean(perms[permission]);
   }
 
+  isDefinitiveAuthError(err: unknown): boolean {
+    return err instanceof HttpErrorResponse && (err.status === 401 || err.status === 403);
+  }
+
+  parseJwtExpMs(token: string | null): number | null {
+    if (!token) return null;
+    const parts = token.split('.');
+    if (parts.length !== 3) return null;
+    try {
+      const base64Url = parts[1];
+      const padding = '='.repeat((4 - (base64Url.length % 4)) % 4);
+      const base64 = (base64Url + padding).replace(/-/g, '+').replace(/_/g, '/');
+      const json = typeof atob === 'function' ? atob(base64) : '';
+      if (!json) return null;
+      const payload = JSON.parse(json) as { exp?: unknown };
+      return typeof payload.exp === 'number' ? payload.exp * 1000 : null;
+    } catch {
+      return null;
+    }
+  }
+
+  isAccessTokenExpired(token: string | null = this.accessToken(), skewSeconds = 10): boolean {
+    if (!token) return true;
+    const expMs = this.parseJwtExpMs(token);
+    if (expMs === null) return false;
+    return Date.now() >= expMs - skewSeconds * 1000;
+  }
+
+  isAccessTokenExpiringSoon(
+    bufferSeconds = PROACTIVE_REFRESH_BUFFER_SECONDS,
+    token: string | null = this.accessToken()
+  ): boolean {
+    if (!token) return true;
+    const expMs = this.parseJwtExpMs(token);
+    if (expMs === null) return false;
+    return Date.now() >= expMs - bufferSeconds * 1000;
+  }
+
   async bootstrapSession(): Promise<void> {
+    this.syncFromStorage();
     const hasAccess = !!this.accessToken();
     const hasRefresh = !!this.refreshToken();
 
     if (!hasAccess && !hasRefresh) {
+      this.clearLocalSession();
       this.initialized.set(true);
       return;
     }
 
-    try {
-      if (!hasAccess && hasRefresh) {
-        await firstValueFrom(this.refreshSession());
+    // Si ya tenemos el snapshot local del usuario, arrancamos en 0 ms sin bloquear la pantalla
+    // y sincronizamos/renovamos en segundo plano sin cerrar la sesión por fallos temporales de red.
+    if (this.user() && this.activeTenant() && this.permissions()) {
+      this.initialized.set(true);
+      this.scheduleProactiveRefresh();
+      if (hasRefresh && (!hasAccess || this.isAccessTokenExpiringSoon(PROACTIVE_REFRESH_BUFFER_SECONDS))) {
+        this.triggerSilentRefresh();
+      } else if (hasAccess) {
+        this.loadMe()
+          .pipe(
+            timeout(ME_TIMEOUT_MS),
+            catchError(() => of(null))
+          )
+          .subscribe();
       }
-      await firstValueFrom(this.loadMe());
-    } catch {
-      this.clearLocalSession();
+      return;
+    }
+
+    // Primer arranque sin snapshot previo en localStorage (ej. sesión heredada antes de la actualización)
+    try {
+      if (hasRefresh && (!hasAccess || this.isAccessTokenExpiringSoon(60))) {
+        await firstValueFrom(this.refreshSession());
+      } else {
+        await firstValueFrom(this.loadMe().pipe(timeout(ME_TIMEOUT_MS)));
+      }
+    } catch (err: unknown) {
+      if (this.isDefinitiveAuthError(err) || !this.refreshToken()) {
+        this.clearLocalSession();
+      }
     } finally {
       this.initialized.set(true);
     }
+  }
+
+  /**
+   * Garantiza un Access JWT vigente antes de lanzar peticiones protegidas (evita fallos a mitad
+   * de subidas de fotos, generación con IA o guardado de formularios por tokens caducados).
+   */
+  ensureValidAccessToken(bufferSeconds = 90): Observable<string | null> {
+    this.syncFromStorage();
+    const currentAccess = this.accessToken();
+    const hasRefresh = !!this.refreshToken();
+
+    if (currentAccess && !this.isAccessTokenExpiringSoon(bufferSeconds, currentAccess)) {
+      return of(currentAccess);
+    }
+
+    if (!hasRefresh) {
+      return of(currentAccess);
+    }
+
+    return this.refreshSession().pipe(
+      map((res) => res.tokens.access_token),
+      catchError((refreshErr: unknown) => {
+        if (this.isDefinitiveAuthError(refreshErr)) {
+          this.handleSessionInvalidated();
+          return throwError(() => refreshErr);
+        }
+        // Si falló la red temporalmente pero al JWT actual aún le quedan segundos reales de vida, úsalo
+        const fallbackAccess = this.accessToken();
+        if (fallbackAccess && !this.isAccessTokenExpired(fallbackAccess, 0)) {
+          return of(fallbackAccess);
+        }
+        return throwError(() => this.normalizeNetworkError(refreshErr));
+      })
+    );
   }
 
   lookupEmail(email: string): Observable<EmailLookupResponse> {
@@ -150,6 +287,12 @@ export class AuthService {
         this.activeTenant.set(me.active_tenant);
         this.permissions.set(me.permissions);
         this.availableStores.set(me.available_stores);
+        this.persistSnapshot({
+          user: me.user,
+          active_tenant: me.active_tenant,
+          permissions: me.permissions,
+          available_stores: me.available_stores,
+        });
       })
     );
   }
@@ -177,44 +320,80 @@ export class AuthService {
   }
 
   /**
-   * Deduplica llamadas simultáneas (single-flight) para que si expira el JWT
-   * con varias fotos cargando a la vez, solo se rote el Refresh Token UNA vez.
+   * Deduplica llamadas simultáneas (single-flight basado en Promise con timeout) para que
+   * cancelar un componente intermedio (ej. miniaturas al cambiar de ruta) nunca aborte el refresco
+   * ni deje la aplicación bloqueada si una conexión móvil queda colgada.
    */
   refreshSession(): Observable<AuthResponse> {
+    return defer(() => from(this.executeSingleFlightRefresh()));
+  }
+
+  private executeSingleFlightRefresh(): Promise<AuthResponse> {
+    if (this.refreshPromise) {
+      return this.refreshPromise;
+    }
+
+    this.syncFromStorage();
     const currentRefresh = this.refreshToken();
     if (!currentRefresh) {
-      return throwError(() => new Error('No refresh token'));
+      return Promise.reject(new Error('No refresh token'));
     }
 
-    if (!this.refreshInFlight$) {
-      this.refreshInFlight$ = this.http
-        .post<AuthResponse>(`${this.api}/refresh`, { refresh_token: currentRefresh })
-        .pipe(
-          tap((res) => this.applyAuthResponse(res)),
-          finalize(() => {
-            this.refreshInFlight$ = null;
-          }),
-          shareReplay(1)
+    const epochAtStart = this.sessionEpoch;
+    let task: Promise<AuthResponse> | null = null;
+    const run = async (): Promise<AuthResponse> => {
+      try {
+        const res = await firstValueFrom(
+          this.http
+            .post<AuthResponse>(`${this.api}/refresh`, { refresh_token: currentRefresh })
+            .pipe(timeout(REFRESH_TIMEOUT_MS))
         );
-    }
+        if (epochAtStart !== this.sessionEpoch) {
+          throw new Error('Session closed');
+        }
+        this.applyAuthResponse(res);
+        return res;
+      } catch (err: unknown) {
+        if (epochAtStart === this.sessionEpoch && this.isDefinitiveAuthError(err)) {
+          // Comprueba si otra pestaña cambió de sesión/espacio mientras esta petición volaba
+          const latestRefresh = this.readStorage(REFRESH_TOKEN_KEY);
+          if (latestRefresh && latestRefresh !== currentRefresh) {
+            this.syncFromStorage();
+          }
+        } else if (epochAtStart === this.sessionEpoch && this.refreshToken()) {
+          // Reintento silencioso diferido ante corte temporal de red/servidor
+          this.scheduleProactiveRefresh(TRANSIENT_RETRY_DELAY_MS);
+        }
+        throw this.normalizeNetworkError(err);
+      } finally {
+        if (this.refreshPromise === task) {
+          this.refreshPromise = null;
+        }
+      }
+    };
 
-    return this.refreshInFlight$;
+    task = run();
+    this.refreshPromise = task;
+    return task;
   }
 
   logout(): void {
     const currentRefresh = this.refreshToken();
+    this.clearSessionAndRedirect();
     if (currentRefresh) {
       this.http
         .post(`${this.api}/logout`, { refresh_token: currentRefresh })
-        .pipe(catchError(() => of(null)))
+        .pipe(
+          timeout(10_000),
+          catchError(() => of(null))
+        )
         .subscribe();
     }
-    this.clearSessionAndRedirect();
   }
 
   applyAuthResponse(res: AuthResponse): void {
-    localStorage.setItem(ACCESS_TOKEN_KEY, res.tokens.access_token);
-    localStorage.setItem(REFRESH_TOKEN_KEY, res.tokens.refresh_token);
+    this.writeStorage(ACCESS_TOKEN_KEY, res.tokens.access_token);
+    this.writeStorage(REFRESH_TOKEN_KEY, res.tokens.refresh_token);
 
     this.accessToken.set(res.tokens.access_token);
     this.refreshToken.set(res.tokens.refresh_token);
@@ -222,17 +401,51 @@ export class AuthService {
     this.activeTenant.set(res.active_tenant);
     this.permissions.set(res.permissions);
 
+    const stores = res.available_stores?.length
+      ? res.available_stores
+      : this.availableStores();
     if (res.available_stores?.length) {
       this.availableStores.set(res.available_stores);
-    } else {
-      this.loadMe().pipe(catchError(() => of(null))).subscribe();
+    }
+
+    this.persistSnapshot({
+      user: res.user,
+      active_tenant: res.active_tenant,
+      permissions: res.permissions,
+      available_stores: stores,
+    });
+
+    this.scheduleProactiveRefresh();
+
+    if (!res.available_stores?.length) {
+      this.loadMe()
+        .pipe(
+          timeout(ME_TIMEOUT_MS),
+          catchError(() => of(null))
+        )
+        .subscribe();
     }
   }
 
+  handleSessionInvalidated(): void {
+    this.syncFromStorage();
+    const hadSession = !!this.accessToken() || !!this.refreshToken() || !!this.user();
+    if (!hadSession) {
+      return;
+    }
+    this.clearLocalSession();
+    this.toast.info('Tu sesión fue cerrada. Inicia sesión para continuar.');
+    void this.router.navigate(['/login']);
+  }
+
   clearLocalSession(): void {
+    this.sessionEpoch += 1;
+    this.refreshPromise = null;
+    this.clearProactiveRefreshTimer();
     this.photoService.clearBlobCache();
-    localStorage.removeItem(ACCESS_TOKEN_KEY);
-    localStorage.removeItem(REFRESH_TOKEN_KEY);
+    this.removeStorage(ACCESS_TOKEN_KEY);
+    this.removeStorage(REFRESH_TOKEN_KEY);
+    this.removeStorage(SESSION_SNAPSHOT_KEY);
     this.accessToken.set(null);
     this.refreshToken.set(null);
     this.user.set(null);
@@ -244,5 +457,234 @@ export class AuthService {
   clearSessionAndRedirect(): void {
     this.clearLocalSession();
     void this.router.navigate(['/login']);
+  }
+
+  private triggerSilentRefresh(): void {
+    if (!this.refreshToken()) return;
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      return;
+    }
+    const hadUser = !!this.user();
+    this.refreshSession().subscribe({
+      next: () => {
+        if (!hadUser && this.router.url.startsWith('/login')) {
+          void this.router.navigate(['/']);
+        }
+      },
+      error: (err: unknown) => {
+        if (this.isDefinitiveAuthError(err)) {
+          this.handleSessionInvalidated();
+        }
+      },
+    });
+  }
+
+  private scheduleProactiveRefresh(overrideDelayMs?: number): void {
+    this.clearProactiveRefreshTimer();
+    if (typeof window === 'undefined' || !this.refreshToken()) {
+      return;
+    }
+
+    let delayMs = overrideDelayMs;
+    if (delayMs === undefined) {
+      const expMs = this.parseJwtExpMs(this.accessToken());
+      if (expMs === null) {
+        return;
+      }
+      const targetMs = expMs - PROACTIVE_REFRESH_BUFFER_SECONDS * 1000;
+      const rawDelay = targetMs - Date.now();
+      delayMs = rawDelay <= 0 ? 2_000 : Math.min(rawDelay, MAX_TIMER_DELAY_MS);
+    }
+
+    this.proactiveRefreshTimer = setTimeout(() => {
+      this.proactiveRefreshTimer = null;
+      if (!this.refreshToken()) return;
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+        this.scheduleProactiveRefresh(TRANSIENT_RETRY_DELAY_MS);
+        return;
+      }
+      if (this.isAccessTokenExpiringSoon(PROACTIVE_REFRESH_BUFFER_SECONDS + 15)) {
+        this.triggerSilentRefresh();
+      } else {
+        this.scheduleProactiveRefresh();
+      }
+    }, delayMs);
+  }
+
+  private clearProactiveRefreshTimer(): void {
+    if (this.proactiveRefreshTimer !== null) {
+      clearTimeout(this.proactiveRefreshTimer);
+      this.proactiveRefreshTimer = null;
+    }
+  }
+
+  private registerBrowserLifecycleListeners(): void {
+    if (typeof window === 'undefined') return;
+
+    window.addEventListener('storage', (event: StorageEvent) => {
+      if (
+        event.key !== null &&
+        event.key !== ACCESS_TOKEN_KEY &&
+        event.key !== REFRESH_TOKEN_KEY &&
+        event.key !== SESSION_SNAPSHOT_KEY
+      ) {
+        return;
+      }
+      const wasAuthenticated = this.isAuthenticated();
+      this.syncFromStorage();
+      if (wasAuthenticated && !this.accessToken() && !this.refreshToken()) {
+        this.clearProactiveRefreshTimer();
+        this.photoService.clearBlobCache();
+        void this.router.navigate(['/login']);
+      } else if (this.refreshToken()) {
+        this.scheduleProactiveRefresh();
+      }
+    });
+
+    window.addEventListener('focus', () => {
+      this.onAppBecameActive();
+    });
+
+    window.addEventListener('online', () => {
+      this.syncFromStorage();
+      if (
+        this.refreshToken() &&
+        (!this.user() || this.isAccessTokenExpiringSoon(WAKEUP_REFRESH_BUFFER_SECONDS))
+      ) {
+        this.triggerSilentRefresh();
+      }
+    });
+
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') {
+          this.onAppBecameActive();
+        }
+      });
+    }
+  }
+
+  private onAppBecameActive(): void {
+    this.syncFromStorage();
+    if (!this.refreshToken()) return;
+    if (this.isAccessTokenExpiringSoon(WAKEUP_REFRESH_BUFFER_SECONDS)) {
+      this.triggerSilentRefresh();
+    } else {
+      this.scheduleProactiveRefresh();
+    }
+  }
+
+  private hydrateFromSnapshot(): void {
+    if (!this.accessToken() && !this.refreshToken()) {
+      this.removeStorage(SESSION_SNAPSHOT_KEY);
+      return;
+    }
+    const snapshot = this.readSnapshot();
+    if (!snapshot) return;
+    this.user.set(snapshot.user);
+    this.activeTenant.set(snapshot.active_tenant);
+    this.permissions.set(snapshot.permissions);
+    this.availableStores.set(snapshot.available_stores || []);
+  }
+
+  syncFromStorage(): void {
+    const storedAccess = this.readStorage(ACCESS_TOKEN_KEY);
+    const storedRefresh = this.readStorage(REFRESH_TOKEN_KEY);
+
+    if (storedAccess !== this.accessToken()) {
+      this.accessToken.set(storedAccess);
+    }
+    if (storedRefresh !== this.refreshToken()) {
+      this.refreshToken.set(storedRefresh);
+    }
+
+    if (!storedAccess && !storedRefresh) {
+      if (this.user()) {
+        this.user.set(null);
+        this.activeTenant.set(null);
+        this.permissions.set(null);
+        this.availableStores.set([]);
+      }
+      return;
+    }
+
+    const snapshot = this.readSnapshot();
+    if (snapshot) {
+      if (this.user()?.id !== snapshot.user.id || !this.user()) {
+        this.user.set(snapshot.user);
+      }
+      if (this.activeTenant()?.id !== snapshot.active_tenant.id || !this.activeTenant()) {
+        this.activeTenant.set(snapshot.active_tenant);
+      }
+      this.permissions.set(snapshot.permissions);
+      if (snapshot.available_stores?.length) {
+        this.availableStores.set(snapshot.available_stores);
+      }
+    }
+  }
+
+  private persistSnapshot(snapshot: SessionSnapshot): void {
+    this.writeStorage(SESSION_SNAPSHOT_KEY, JSON.stringify(snapshot));
+  }
+
+  private readSnapshot(): SessionSnapshot | null {
+    const raw = this.readStorage(SESSION_SNAPSHOT_KEY);
+    if (!raw) return null;
+    try {
+      const parsed = JSON.parse(raw) as Partial<SessionSnapshot>;
+      if (parsed && parsed.user?.id && parsed.active_tenant?.id && parsed.permissions) {
+        return {
+          user: parsed.user,
+          active_tenant: parsed.active_tenant,
+          permissions: parsed.permissions,
+          available_stores: Array.isArray(parsed.available_stores) ? parsed.available_stores : [],
+        };
+      }
+      return null;
+    } catch {
+      return null;
+    }
+  }
+
+  private normalizeNetworkError(err: unknown): unknown {
+    if (err instanceof TimeoutError) {
+      return new HttpErrorResponse({
+        status: 408,
+        statusText: 'Request Timeout',
+        url: `${this.api}/refresh`,
+        error: {
+          detail: 'La conexión está tardando demasiado. Comprueba tu señal e inténtalo de nuevo.',
+        },
+      });
+    }
+    return err;
+  }
+
+  private readStorage(key: string): string | null {
+    try {
+      return typeof localStorage !== 'undefined' ? localStorage.getItem(key) : null;
+    } catch {
+      return null;
+    }
+  }
+
+  private writeStorage(key: string, value: string): void {
+    try {
+      if (typeof localStorage !== 'undefined') {
+        localStorage.setItem(key, value);
+      }
+    } catch {
+      // Ignorar si el almacenamiento está restringido
+    }
+  }
+
+  private removeStorage(key: string): void {
+    try {
+      if (typeof localStorage !== 'undefined') {
+        localStorage.removeItem(key);
+      }
+    } catch {
+      // Ignorar
+    }
   }
 }

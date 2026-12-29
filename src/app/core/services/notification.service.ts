@@ -23,8 +23,10 @@ export class NotificationService {
 
   readonly unreadCount = signal(0);
   readonly browserPermission = signal<BrowserNotificationState>(this.readBrowserPermission());
+  readonly webPushActive = signal(false);
 
   private swRegistrationPromise: Promise<ServiceWorkerRegistration | null> | null = null;
+  private pushSubscribePromise: Promise<boolean> | null = null;
   private fetchingNewAlerts = false;
   private webPushSynced = false;
 
@@ -34,8 +36,17 @@ export class NotificationService {
     }
   }
 
-  private supportsBrowserNotifications(): boolean {
+  supportsBrowserNotifications(): boolean {
     return typeof window !== 'undefined' && 'Notification' in window;
+  }
+
+  supportsWebPush(): boolean {
+    return (
+      typeof window !== 'undefined' &&
+      typeof navigator !== 'undefined' &&
+      'serviceWorker' in navigator &&
+      'PushManager' in window
+    );
   }
 
   private readBrowserPermission(): BrowserNotificationState {
@@ -51,10 +62,25 @@ export class NotificationService {
     }
     if (!this.swRegistrationPromise) {
       this.swRegistrationPromise = navigator.serviceWorker
-        .register('/sw.js')
+        .register('/sw.js', { scope: '/' })
         .catch(() => null);
     }
     return this.swRegistrationPromise;
+  }
+
+  private async getReadyServiceWorker(): Promise<ServiceWorkerRegistration | null> {
+    if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) {
+      return null;
+    }
+    await this.ensureServiceWorker();
+    try {
+      return await Promise.race<ServiceWorkerRegistration | null>([
+        navigator.serviceWorker.ready,
+        new Promise<null>((resolve) => setTimeout(() => resolve(null), 8000)),
+      ]);
+    } catch {
+      return null;
+    }
   }
 
   async requestBrowserPermission(): Promise<BrowserNotificationState> {
@@ -67,8 +93,12 @@ export class NotificationService {
       const result = await Notification.requestPermission();
       this.browserPermission.set(result);
       if (result === 'granted') {
-        void this.subscribeToWebPush();
-        this.toast.success('Avisos activados en este dispositivo.');
+        const subscribed = await this.subscribeToWebPush(true);
+        if (subscribed) {
+          this.toast.success('Avisos activados en este dispositivo (incluso con la app cerrada).');
+        } else {
+          this.toast.success('Avisos activados en este dispositivo.');
+        }
       } else if (result === 'denied') {
         this.toast.error('Permiso bloqueado en el navegador. Actívalo en la configuración del sitio.');
       }
@@ -86,9 +116,23 @@ export class NotificationService {
     if (state !== 'granted') {
       const next = await this.requestBrowserPermission();
       if (next !== 'granted') return;
-    } else {
-      void this.subscribeToWebPush();
     }
+
+    const subscribed = await this.subscribeToWebPush(true);
+    if (subscribed) {
+      try {
+        const res = await firstValueFrom(
+          this.http.post<{ sent_count: number }>(`${this.api}/push/test`, {})
+        );
+        if (res.sent_count > 0) {
+          this.toast.success('Notificación push enviada. Si sales de la web te llegará igual.');
+          return;
+        }
+      } catch {
+        // Fallback al aviso local si falla la prueba del servidor
+      }
+    }
+
     await this.showNativeNotification(
       'SellFolder · Avisos activos',
       'Cuando alguien venda un producto que tienes apartado, te saltará aquí.',
@@ -114,8 +158,9 @@ export class NotificationService {
     this.http.get<UnreadCountResponse>(`${this.api}/unread-count`).subscribe({
       next: (res) => {
         this.unreadCount.set(res.unread_count);
-        if (!this.webPushSynced && this.readBrowserPermission() === 'granted') {
-          this.webPushSynced = true;
+        const perm = this.readBrowserPermission();
+        this.browserPermission.set(perm);
+        if (!this.webPushSynced && perm === 'granted') {
           void this.subscribeToWebPush();
         }
         if (res.unread_count > 0) {
@@ -174,14 +219,14 @@ export class NotificationService {
 
     const options: NotificationOptions = {
       body,
-      icon: icon || '/favicon.ico',
-      badge: '/favicon.ico',
+      icon: icon || '/icon-192.png',
+      badge: '/icon-192.png',
       tag,
       data: { url: '/notifications' },
     };
 
     try {
-      const reg = await this.ensureServiceWorker();
+      const reg = await this.getReadyServiceWorker();
       if (reg && 'showNotification' in reg) {
         await reg.showNotification(title, options);
         return;
@@ -238,44 +283,80 @@ export class NotificationService {
   resetLocalCount(): void {
     this.unreadCount.set(0);
     this.webPushSynced = false;
+    this.webPushActive.set(false);
   }
 
-  async subscribeToWebPush(): Promise<void> {
-    if (typeof window === 'undefined' || !('PushManager' in window)) return;
-    if (this.readBrowserPermission() !== 'granted') return;
+  async subscribeToWebPush(force = false): Promise<boolean> {
+    if (!this.supportsWebPush()) return false;
+    if (this.readBrowserPermission() !== 'granted') return false;
+    if (!force && this.webPushSynced) return this.webPushActive();
+    if (this.pushSubscribePromise) return this.pushSubscribePromise;
 
-    try {
-      const reg = await this.ensureServiceWorker();
-      if (!reg?.pushManager) return;
+    this.pushSubscribePromise = (async (): Promise<boolean> => {
+      try {
+        const reg = await this.getReadyServiceWorker();
+        if (!reg?.pushManager) return false;
 
-      const { public_key } = await firstValueFrom(
-        this.http.get<{ public_key: string | null }>(`${this.api}/push/vapid-public-key`)
-      );
-      if (!public_key) return;
+        const { public_key } = await firstValueFrom(
+          this.http.get<{ public_key: string | null }>(`${this.api}/push/vapid-public-key`)
+        );
+        if (!public_key) return false;
 
-      let subscription = await reg.pushManager.getSubscription();
-      if (!subscription) {
-        subscription = await reg.pushManager.subscribe({
-          userVisibleOnly: true,
-          applicationServerKey: this.urlBase64ToUint8Array(public_key),
-        });
+        const expectedKey = this.urlBase64ToUint8Array(public_key);
+        let subscription = await reg.pushManager.getSubscription();
+
+        // Si el navegador tenía una suscripción antigua de otra clave VAPID, renovarla
+        if (subscription && subscription.options?.applicationServerKey) {
+          const currentKey = new Uint8Array(subscription.options.applicationServerKey);
+          if (!this.uint8ArraysEqual(currentKey, expectedKey)) {
+            await subscription.unsubscribe().catch(() => false);
+            subscription = null;
+          }
+        }
+
+        if (!subscription) {
+          subscription = await reg.pushManager.subscribe({
+            userVisibleOnly: true,
+            applicationServerKey: expectedKey,
+          });
+        }
+
+        const json = subscription.toJSON();
+        if (!json.endpoint || !json.keys?.['p256dh'] || !json.keys?.['auth']) {
+          return false;
+        }
+
+        await firstValueFrom(
+          this.http.post(`${this.api}/push/subscribe`, {
+            endpoint: json.endpoint,
+            keys: {
+              p256dh: json.keys['p256dh'],
+              auth: json.keys['auth'],
+            },
+          })
+        );
+
+        this.webPushSynced = true;
+        this.webPushActive.set(true);
+        return true;
+      } catch {
+        this.webPushSynced = false;
+        this.webPushActive.set(false);
+        return false;
+      } finally {
+        this.pushSubscribePromise = null;
       }
+    })();
 
-      const json = subscription.toJSON();
-      if (!json.endpoint || !json.keys?.['p256dh'] || !json.keys?.['auth']) return;
+    return this.pushSubscribePromise;
+  }
 
-      await firstValueFrom(
-        this.http.post(`${this.api}/push/subscribe`, {
-          endpoint: json.endpoint,
-          keys: {
-            p256dh: json.keys['p256dh'],
-            auth: json.keys['auth'],
-          },
-        })
-      );
-    } catch {
-      // Silencioso: no bloquear la UI si el navegador no soporta PushManager
+  private uint8ArraysEqual(a: Uint8Array, b: Uint8Array): boolean {
+    if (a.length !== b.length) return false;
+    for (let i = 0; i < a.length; i++) {
+      if (a[i] !== b[i]) return false;
     }
+    return true;
   }
 
   private urlBase64ToUint8Array(base64String: string): Uint8Array<ArrayBuffer> {

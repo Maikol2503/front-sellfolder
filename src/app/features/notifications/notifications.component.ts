@@ -4,6 +4,7 @@ import { RouterLink } from '@angular/router';
 
 import { NotificationItem } from '../../core/models/notification.model';
 import { NotificationService } from '../../core/services/notification.service';
+import { PwaInstallService } from '../../core/services/pwa-install.service';
 import { ToastService } from '../../core/services/toast.service';
 import { SecureImgComponent } from '../../shared/components/secure-img/secure-img.component';
 
@@ -89,6 +90,15 @@ const AUTO_SEEN_DELAY_MS = 1800;
             >
               <span>🔔 Activar avisos en móvil / PC</span>
             </button>
+          } @else if (notifService.browserPermission() === 'granted') {
+            <button
+              type="button"
+              class="btn btn-secondary btn-sm"
+              (click)="notifService.sendTestDeviceNotification()"
+              title="Enviar una notificación push de prueba a este dispositivo"
+            >
+              <span>🔔 Probar aviso</span>
+            </button>
           } @else if (notifService.browserPermission() === 'denied') {
             <span
               class="perm-blocked-pill"
@@ -119,7 +129,7 @@ const AUTO_SEEN_DELAY_MS = 1800;
           <div class="push-prompt-text">
             <strong>¿Quieres que te salten los avisos en el móvil y en el PC?</strong>
             <span>
-              Activa las notificaciones del navegador para enterarte al instante aunque estés en otra pestaña.
+              Activa las notificaciones para enterarte en la barra superior aunque salgas de la web.
             </span>
           </div>
           <button
@@ -129,6 +139,15 @@ const AUTO_SEEN_DELAY_MS = 1800;
           >
             Activar ahora
           </button>
+        </div>
+      } @else if (pwaInstall.isIosDevice() && !pwaInstall.isStandalone()) {
+        <div class="push-prompt-banner">
+          <div class="push-prompt-text">
+            <strong>Para recibir avisos en iPhone/iPad fuera de Safari</strong>
+            <span>
+              Pulsa <strong>Compartir (⬆️)</strong> y elige <strong>«Añadir a pantalla de inicio»</strong>; después abre la app y activa los avisos.
+            </span>
+          </div>
         </div>
       }
 
@@ -564,6 +583,7 @@ const AUTO_SEEN_DELAY_MS = 1800;
 })
 export class NotificationsComponent implements OnInit, OnDestroy {
   readonly notifService = inject(NotificationService);
+  readonly pwaInstall = inject(PwaInstallService);
   private readonly toast = inject(ToastService);
 
   readonly items = signal<NotificationItem[]>([]);

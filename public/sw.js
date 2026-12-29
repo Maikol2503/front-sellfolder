@@ -29,6 +29,7 @@ self.addEventListener('push', (event) => {
       badge: '/icon-192.png',
       tag: payload.tag || 'sf-push',
       renotify: true,
+      vibrate: [200, 100, 200],
       data: { url: payload.url || '/notifications' },
     })
   );
@@ -36,7 +37,8 @@ self.addEventListener('push', (event) => {
 
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
-  const targetUrl = (event.notification.data && event.notification.data.url) || '/notifications';
+  const rawUrl = (event.notification.data && event.notification.data.url) || '/notifications';
+  const targetUrl = new URL(rawUrl, self.location.origin).href;
 
   event.waitUntil(
     self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clientList) => {

@@ -1,10 +1,13 @@
-import { Component, DestroyRef, inject, signal } from '@angular/core';
+import { Component, DestroyRef, OnInit, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router, RouterOutlet } from '@angular/router';
 import { filter } from 'rxjs';
 
+import { NotificationService } from '../../core/services/notification.service';
 import { SidebarComponent } from '../sidebar/sidebar.component';
 import { TopbarComponent } from '../topbar/topbar.component';
+
+const PUSH_BANNER_DISMISSED_KEY = 'sf_push_banner_dismissed';
 
 @Component({
   selector: 'app-main-layout',
@@ -25,6 +28,31 @@ import { TopbarComponent } from '../topbar/topbar.component';
 
       <div class="dashboard-main">
         <app-topbar />
+        @if (showPushOptInBanner()) {
+          <div class="push-optin-strip">
+            <span class="push-optin-text">
+              🔔 Activa los avisos para que te salten en el móvil aunque salgas de SellFolder
+            </span>
+            <div class="push-optin-actions">
+              <button
+                type="button"
+                class="btn btn-primary btn-xs-push"
+                (click)="activatePushFromBanner()"
+              >
+                Activar
+              </button>
+              <button
+                type="button"
+                class="push-optin-close"
+                (click)="dismissPushBanner()"
+                aria-label="Cerrar aviso"
+                title="Más tarde"
+              >
+                ✕
+              </button>
+            </div>
+          </div>
+        }
         <main class="dashboard-content">
           <router-outlet />
         </main>
@@ -44,6 +72,50 @@ import { TopbarComponent } from '../topbar/topbar.component';
       display: flex;
       flex-direction: column;
     }
+    .push-optin-strip {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem;
+      margin: 0 0.95rem 0.65rem 0;
+      padding: 0.6rem 0.9rem;
+      border-radius: var(--radius-lg);
+      background: var(--brand-soft);
+      color: var(--brand-on-soft);
+      font-size: 0.83rem;
+      font-weight: 500;
+    }
+    .push-optin-text {
+      flex: 1;
+      min-width: 0;
+      line-height: 1.35;
+    }
+    .push-optin-actions {
+      display: flex;
+      align-items: center;
+      gap: 0.45rem;
+      flex-shrink: 0;
+    }
+    .btn-xs-push {
+      padding: 0.34rem 0.78rem;
+      font-size: 0.78rem;
+    }
+    .push-optin-close {
+      background: transparent;
+      border: none;
+      color: var(--brand-on-soft);
+      width: 26px;
+      height: 26px;
+      border-radius: var(--radius-pill);
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 0.82rem;
+    }
+    .push-optin-close:hover {
+      background: var(--selected-bg);
+    }
     .dashboard-content {
       flex: 1;
       background: var(--bg-surface);
@@ -54,6 +126,9 @@ import { TopbarComponent } from '../topbar/topbar.component';
       width: auto;
     }
     @media (max-width: 980px) {
+      .push-optin-strip {
+        margin: 0.35rem 0.85rem 0.35rem;
+      }
       .dashboard-content {
         margin: 0;
         border-radius: 0;
@@ -95,9 +170,12 @@ import { TopbarComponent } from '../topbar/topbar.component';
     }
   `],
 })
-export class MainLayoutComponent {
+export class MainLayoutComponent implements OnInit {
   private readonly router = inject(Router);
   private readonly destroyRef = inject(DestroyRef);
+  readonly notifications = inject(NotificationService);
+
+  readonly pushBannerDismissed = signal(this.readDismissed());
 
   readonly isProductRoute = signal(this.checkProductUrl(this.router.url));
   readonly isTrashRoute = signal(this.checkTrashUrl(this.router.url));
@@ -123,6 +201,42 @@ export class MainLayoutComponent {
         this.isAuditRoute.set(this.checkAuditUrl(url));
         this.isSettingsRoute.set(this.checkSettingsUrl(url));
       });
+  }
+
+  ngOnInit(): void {
+    if (this.notifications.browserPermission() === 'granted') {
+      void this.notifications.subscribeToWebPush();
+    }
+  }
+
+  showPushOptInBanner(): boolean {
+    return (
+      !this.pushBannerDismissed() &&
+      this.notifications.browserPermission() === 'default' &&
+      this.notifications.supportsWebPush()
+    );
+  }
+
+  async activatePushFromBanner(): Promise<void> {
+    await this.notifications.requestBrowserPermission();
+    this.dismissPushBanner();
+  }
+
+  dismissPushBanner(): void {
+    this.pushBannerDismissed.set(true);
+    try {
+      localStorage.setItem(PUSH_BANNER_DISMISSED_KEY, '1');
+    } catch {
+      // Ignorar
+    }
+  }
+
+  private readDismissed(): boolean {
+    try {
+      return typeof localStorage !== 'undefined' && localStorage.getItem(PUSH_BANNER_DISMISSED_KEY) === '1';
+    } catch {
+      return false;
+    }
   }
 
   private checkProductUrl(url: string): boolean {

@@ -3124,7 +3124,7 @@ export class ProductDetailComponent implements OnInit, OnDestroy {
   }
 
   canLeaveRoute(): boolean {
-    if (this.bypassLeaveGuard || !this.hasAnyPendingChanges()) {
+    if (!this.auth.isAuthenticated() || this.bypassLeaveGuard || !this.hasAnyPendingChanges()) {
       this.bypassLeaveGuard = false;
       return true;
     }
@@ -3305,7 +3305,7 @@ export class ProductDetailComponent implements OnInit, OnDestroy {
       );
 
       this.currentRouteId = createdGarment.id;
-      this.location.replaceState(`/garments/${createdGarment.id}`);
+      this.location.replaceState(`/products/${createdGarment.id}`);
       return materialized;
     } catch (err: unknown) {
       this.toast.error(
@@ -3802,14 +3802,17 @@ export class ProductDetailComponent implements OnInit, OnDestroy {
 
       this.lastSavedDraftSnapshot = this.buildFichaSnapshot();
       this.savingFicha.set(false);
-      this.justSavedFicha.set(true);
-      setTimeout(() => this.justSavedFicha.set(false), 1800);
-      if (!silent) {
-        this.toast.success('Guardado correctamente');
-      }
-      if (exitAfterSave) {
-        this.bypassLeaveGuard = true;
-        void this.router.navigate(['/catalog']);
+      const hasRemainingFailedUploads = this.pendingUploads().length > 0;
+      if (!hasRemainingFailedUploads) {
+        this.justSavedFicha.set(true);
+        setTimeout(() => this.justSavedFicha.set(false), 1800);
+        if (!silent) {
+          this.toast.success('Guardado correctamente');
+        }
+        if (exitAfterSave) {
+          this.bypassLeaveGuard = true;
+          void this.router.navigate(['/']);
+        }
       }
     } catch (err: unknown) {
       this.uploadingPending.set(false);
@@ -3920,16 +3923,15 @@ export class ProductDetailComponent implements OnInit, OnDestroy {
           } else {
             this.loosePhotos.update((prev) => [...prev, ...uploaded]);
           }
+          URL.revokeObjectURL(item.previewUrl);
+          this.pendingUploads.update((prev) =>
+            prev.filter((pending) => pending.tempId !== item.tempId)
+          );
         } catch (err: unknown) {
           failedCount += 1;
           if (err instanceof HttpErrorResponse && err.error?.detail) {
             lastErrorDetail = String(err.error.detail);
           }
-        } finally {
-          URL.revokeObjectURL(item.previewUrl);
-          this.pendingUploads.update((prev) =>
-            prev.filter((pending) => pending.tempId !== item.tempId)
-          );
         }
       }
     };
@@ -3939,7 +3941,8 @@ export class ProductDetailComponent implements OnInit, OnDestroy {
 
     if (failedCount > 0) {
       this.toast.error(
-        lastErrorDetail || `No se pudieron subir ${failedCount} foto(s).`
+        lastErrorDetail ||
+          `No se pudieron subir ${failedCount} foto(s). Quedan listas en pantalla para reintentar al pulsar Guardar.`
       );
     }
     return uploadedCount;
