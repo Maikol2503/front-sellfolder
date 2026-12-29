@@ -79,6 +79,10 @@ export class SaleCreateFormComponent implements OnDestroy {
   readonly labelFile = signal<File | null>(null);
   readonly itemPhotoFile = signal<File | null>(null);
   readonly packagePhotoFile = signal<File | null>(null);
+  readonly labelPreviewUrl = signal<string | null>(null);
+  readonly labelIsPdf = signal(false);
+  readonly itemPreviewUrl = signal<string | null>(null);
+  readonly packagePreviewUrl = signal<string | null>(null);
 
   sku = '';
   sellerUserId = '';
@@ -120,6 +124,23 @@ export class SaleCreateFormComponent implements OnDestroy {
     if (this.skuTimer) {
       clearTimeout(this.skuTimer);
     }
+    this.revokePreview('shipping_label');
+    this.revokePreview('item_reference');
+    this.revokePreview('package_evidence');
+  }
+
+  private revokePreview(kind: SaleAttachmentKind): void {
+    const sig =
+      kind === 'shipping_label'
+        ? this.labelPreviewUrl
+        : kind === 'item_reference'
+          ? this.itemPreviewUrl
+          : this.packagePreviewUrl;
+    const prev = sig();
+    if (prev) {
+      URL.revokeObjectURL(prev);
+      sig.set(null);
+    }
   }
 
   onSkuChanged(value: string): void {
@@ -154,20 +175,35 @@ export class SaleCreateFormComponent implements OnDestroy {
     const input = event.target as HTMLInputElement;
     const file = input.files?.[0] ?? null;
     input.value = '';
+    this.revokePreview(kind);
+
     if (kind === 'shipping_label') {
       this.labelFile.set(file);
+      const isPdf = Boolean(file && (file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf')));
+      this.labelIsPdf.set(isPdf);
+      if (file && !isPdf) {
+        this.labelPreviewUrl.set(URL.createObjectURL(file));
+      }
     } else if (kind === 'item_reference') {
       this.itemPhotoFile.set(file);
+      if (file) {
+        this.itemPreviewUrl.set(URL.createObjectURL(file));
+      }
     } else if (kind === 'package_evidence') {
       this.packagePhotoFile.set(file);
+      if (file) {
+        this.packagePreviewUrl.set(URL.createObjectURL(file));
+      }
     }
   }
 
   clearFile(event: Event, kind: SaleAttachmentKind): void {
     event.preventDefault();
     event.stopPropagation();
+    this.revokePreview(kind);
     if (kind === 'shipping_label') {
       this.labelFile.set(null);
+      this.labelIsPdf.set(false);
     } else if (kind === 'item_reference') {
       this.itemPhotoFile.set(null);
     } else if (kind === 'package_evidence') {

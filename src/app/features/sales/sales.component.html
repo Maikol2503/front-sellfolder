@@ -338,50 +338,75 @@
               </label>
             </div>
 
-            <!-- Archivos privados de la venta -->
+            <!-- Fotos y archivos privados de la venta en cuadrícula visual 4:5 -->
             <div class="editor-section">
-              <span class="editor-section-title">Archivos y fotos</span>
-              <div class="att-list">
+              <div class="editor-section-head">
+                <span class="editor-section-title">Fotos y archivos</span>
                 @if (detail.shipping_label_url) {
                   <a
                     [href]="detail.shipping_label_url"
                     target="_blank"
                     rel="external noopener noreferrer"
-                    class="att-pill"
+                    class="meta-link"
                   >
-                    🔗 Abrir enlace etiqueta
+                    Abrir enlace etiqueta ↗
                   </a>
                 }
-                @for (att of detail.attachments; track att.id) {
-                  <div class="att-pill">
-                    <button
-                      type="button"
-                      class="att-open-btn"
-                      (click)="store.openAttachment(detail.id, att)"
-                    >
-                      {{ attachmentKindLabel(att.kind) }}: {{ att.original_filename }}
-                    </button>
-                    @if (store.canManage()) {
-                      <button
-                        type="button"
-                        class="att-del-btn"
-                        (click)="store.deleteAttachment(detail.id, att)"
-                        title="Eliminar archivo"
-                      >
-                        ✕
-                      </button>
-                    }
-                  </div>
-                }
-                @if (detail.attachments.length === 0 && !detail.shipping_label_url) {
-                  <span class="att-empty">Sin archivos todavía.</span>
-                }
               </div>
+
+              @if (detail.attachments.length > 0) {
+                <div class="editor-media-grid">
+                  @for (att of detail.attachments; track att.id) {
+                    <div class="editor-media-card">
+                      @if (att.mime_type.startsWith('image/') && editorAttachmentUrls()[att.id]; as imgUrl) {
+                        <img
+                          [src]="imgUrl"
+                          class="editor-media-img"
+                          [alt]="attachmentKindLabel(att.kind)"
+                          (click)="store.openAttachment(detail.id, att)"
+                        />
+                      } @else if (att.mime_type === 'application/pdf') {
+                        <button
+                          type="button"
+                          class="editor-media-pdf"
+                          (click)="store.openAttachment(detail.id, att)"
+                        >
+                          <span class="editor-pdf-tag">PDF</span>
+                          <span class="editor-pdf-label">Abrir</span>
+                        </button>
+                      } @else {
+                        <button
+                          type="button"
+                          class="editor-media-pdf"
+                          (click)="store.openAttachment(detail.id, att)"
+                        >
+                          <span class="editor-pdf-label">Cargando...</span>
+                        </button>
+                      }
+
+                      <span class="editor-media-badge">{{ attachmentKindLabel(att.kind) }}</span>
+                      @if (store.canManage()) {
+                        <button
+                          type="button"
+                          class="editor-media-del"
+                          (click)="store.deleteAttachment(detail.id, att)"
+                          title="Eliminar"
+                          aria-label="Eliminar archivo"
+                        >
+                          ✕
+                        </button>
+                      }
+                    </div>
+                  }
+                </div>
+              } @else if (!detail.shipping_label_url) {
+                <span class="att-empty">Sin fotos ni archivos todavía.</span>
+              }
 
               @if (store.canCreate()) {
                 <div class="att-upload-row">
                   <label class="btn btn-subtle btn-sm upload-trigger">
-                    ＋ Etiqueta (PDF/foto)
+                    ＋ Etiqueta
                     <input
                       type="file"
                       accept="application/pdf,image/jpeg,image/png,image/webp"

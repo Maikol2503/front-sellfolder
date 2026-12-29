@@ -56,6 +56,7 @@ export class SalesComponent implements OnInit, OnDestroy {
   readonly pullDistance = signal(0);
   readonly refreshing = signal(false);
   readonly fallbackThumbUrls = signal<Record<string, string>>({});
+  readonly editorAttachmentUrls = signal<Record<string, string>>({});
 
   // Borrador del modal editor de venta
   editPrice = '';
@@ -112,6 +113,20 @@ export class SalesComponent implements OnInit, OnDestroy {
     });
 
     effect(() => {
+      const detail = this.store.expandedDetail();
+      if (!detail) {
+        return;
+      }
+      const existing = this.editorAttachmentUrls();
+      for (const att of detail.attachments) {
+        if (!att.mime_type.startsWith('image/') || existing[att.id]) {
+          continue;
+        }
+        void this.resolveEditorAttachmentPreview(detail.id, att.id);
+      }
+    });
+
+    effect(() => {
       const list = this.store.sales();
       for (const sale of list) {
         if (sale.product_cover_photo_id) {
@@ -152,6 +167,18 @@ export class SalesComponent implements OnInit, OnDestroy {
       this.fallbackThumbUrls.update((prev) => ({ ...prev, [saleId]: resolved.url }));
     } catch {
       // Silencioso: se mantiene el icono de respaldo
+    }
+  }
+
+  private async resolveEditorAttachmentPreview(saleId: string, attachmentId: string): Promise<void> {
+    try {
+      const resolved = await this.salesService.resolveAttachmentViewUrl(saleId, attachmentId, false);
+      if (resolved.isObjectUrl) {
+        this.objectUrlsToRevoke.push(resolved.url);
+      }
+      this.editorAttachmentUrls.update((prev) => ({ ...prev, [attachmentId]: resolved.url }));
+    } catch {
+      // Silencioso
     }
   }
 

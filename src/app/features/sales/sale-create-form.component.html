@@ -138,78 +138,107 @@
       />
     </label>
 
-    <!-- Adjuntos opcionales en píldoras limpias -->
+    <!-- Adjuntos visuales con miniatura real (sin nombres de archivo largos) -->
     <div class="field field-wide">
-      <span>Archivos opcionales (privados)</span>
-      <div class="uploads-strip">
-        <label class="upload-pill" [class.has-file]="!!labelFile()">
-          <span>🏷️ {{ labelFile() ? labelFile()!.name : 'Foto o PDF de etiqueta' }}</span>
-          <input
-            type="file"
-            accept="application/pdf,image/jpeg,image/png,image/webp"
-            (change)="onPickFile($event, 'shipping_label')"
-            hidden
-          />
-          @if (labelFile()) {
-            <button type="button" class="clear-file" (click)="clearFile($event, 'shipping_label')">✕</button>
+      <span>Etiqueta y fotos (opcional)</span>
+      <div class="media-slots-grid">
+        <!-- Slot 1: Etiqueta -->
+        <div class="media-slot" [class.has-media]="!!labelFile()">
+          @if (labelPreviewUrl(); as url) {
+            <img [src]="url" class="slot-img" alt="Etiqueta" />
+            <span class="slot-badge">Etiqueta</span>
+            <button type="button" class="slot-remove" (click)="clearFile($event, 'shipping_label')" aria-label="Quitar etiqueta">✕</button>
+          } @else if (labelFile() && labelIsPdf()) {
+            <div class="slot-pdf-ready">
+              <span class="slot-pdf-icon">PDF</span>
+              <span class="slot-pdf-text">Etiqueta lista</span>
+            </div>
+            <button type="button" class="slot-remove" (click)="clearFile($event, 'shipping_label')" aria-label="Quitar etiqueta">✕</button>
+          } @else {
+            <label class="slot-empty-trigger">
+              <span class="slot-icon">🏷️</span>
+              <span class="slot-title">Etiqueta</span>
+              <span class="slot-sub">PDF o foto</span>
+              <input
+                type="file"
+                accept="application/pdf,image/jpeg,image/png,image/webp"
+                (change)="onPickFile($event, 'shipping_label')"
+                hidden
+              />
+            </label>
           }
-        </label>
+        </div>
 
-        <label class="upload-pill" [class.has-file]="!!packagePhotoFile()">
-          <span>📦 {{ packagePhotoFile() ? packagePhotoFile()!.name : 'Foto del paquete (opcional)' }}</span>
-          <input
-            type="file"
-            accept="image/jpeg,image/png,image/webp"
-            (change)="onPickFile($event, 'package_evidence')"
-            hidden
-          />
-          @if (packagePhotoFile()) {
-            <button type="button" class="clear-file" (click)="clearFile($event, 'package_evidence')">✕</button>
+        <!-- Slot 2: Foto del paquete -->
+        <div class="media-slot" [class.has-media]="!!packagePhotoFile()">
+          @if (packagePreviewUrl(); as url) {
+            <img [src]="url" class="slot-img" alt="Foto del paquete" />
+            <span class="slot-badge">Paquete</span>
+            <button type="button" class="slot-remove" (click)="clearFile($event, 'package_evidence')" aria-label="Quitar foto del paquete">✕</button>
+          } @else {
+            <div class="slot-empty-dual">
+              <span class="slot-icon">📦</span>
+              <span class="slot-title">Paquete</span>
+              <div class="slot-btn-row">
+                <label class="slot-mini-btn" title="Elegir de galería">
+                  Galería
+                  <input
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp"
+                    (change)="onPickFile($event, 'package_evidence')"
+                    hidden
+                  />
+                </label>
+                <label class="slot-mini-btn slot-cam-btn" title="Abrir cámara">
+                  📷
+                  <input
+                    type="file"
+                    accept="image/*"
+                    capture="environment"
+                    (change)="onPickFile($event, 'package_evidence')"
+                    hidden
+                  />
+                </label>
+              </div>
+            </div>
           }
-        </label>
+        </div>
 
-        <label
-          class="camera-pill"
-          [class.has-file]="!!packagePhotoFile()"
-          title="Abrir cámara para foto del paquete"
-          aria-label="Abrir cámara para foto del paquete"
-        >
-          <svg
-            width="16"
-            height="16"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="2"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            aria-hidden="true"
-          >
-            <path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z" />
-            <circle cx="12" cy="13" r="3" />
-          </svg>
-          <input
-            type="file"
-            accept="image/*"
-            capture="environment"
-            (change)="onPickFile($event, 'package_evidence')"
-            hidden
-          />
-        </label>
-
+        <!-- Slot 3: Foto de la prenda (solo si no hay portada en catálogo) -->
         @if (!skuMatch()?.cover_photo_id) {
-          <label class="upload-pill" [class.has-file]="!!itemPhotoFile()">
-            <span>👕 {{ itemPhotoFile() ? itemPhotoFile()!.name : 'Foto de la prenda (opcional)' }}</span>
-            <input
-              type="file"
-              accept="image/jpeg,image/png,image/webp"
-              (change)="onPickFile($event, 'item_reference')"
-              hidden
-            />
-            @if (itemPhotoFile()) {
-              <button type="button" class="clear-file" (click)="clearFile($event, 'item_reference')">✕</button>
+          <div class="media-slot" [class.has-media]="!!itemPhotoFile()">
+            @if (itemPreviewUrl(); as url) {
+              <img [src]="url" class="slot-img" alt="Foto de la prenda" />
+              <span class="slot-badge">Prenda</span>
+              <button type="button" class="slot-remove" (click)="clearFile($event, 'item_reference')" aria-label="Quitar foto de la prenda">✕</button>
+            } @else {
+              <div class="slot-empty-dual">
+                <span class="slot-icon">👕</span>
+                <span class="slot-title">Prenda</span>
+                <div class="slot-btn-row">
+                  <label class="slot-mini-btn" title="Elegir de galería">
+                    Galería
+                    <input
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp"
+                      (change)="onPickFile($event, 'item_reference')"
+                      hidden
+                    />
+                  </label>
+                  <label class="slot-mini-btn slot-cam-btn" title="Abrir cámara">
+                    📷
+                    <input
+                      type="file"
+                      accept="image/*"
+                      capture="environment"
+                      (change)="onPickFile($event, 'item_reference')"
+                      hidden
+                    />
+                  </label>
+                </div>
+              </div>
             }
-          </label>
+          </div>
         }
       </div>
     </div>
