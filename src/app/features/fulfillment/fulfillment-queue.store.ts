@@ -55,8 +55,8 @@ export class FulfillmentQueueStore {
   init(): void {
     this.destroyed = false;
     this.loadCarriers();
-    this.loadQueue();
-    this.connectLiveStream();
+    this.loadQueue(false);
+    this.reconnectTimer = setTimeout(() => this.connectLiveStream(), 600);
   }
 
   destroy(): void {
@@ -112,7 +112,7 @@ export class FulfillmentQueueStore {
           buffer = frames.pop() ?? '';
           for (const frame of frames) {
             if (frame.includes('event: queue_updated')) {
-              this.loadQueue();
+              this.loadQueue(true);
             }
           }
         }
@@ -149,8 +149,10 @@ export class FulfillmentQueueStore {
     });
   }
 
-  loadQueue(): void {
-    this.loading.set(true);
+  loadQueue(silent = false): void {
+    if (!silent) {
+      this.loading.set(true);
+    }
     this.fulfillmentService
       .listShipments({
         status: this.statusFilter(),
@@ -171,7 +173,9 @@ export class FulfillmentQueueStore {
           this.loading.set(false);
         },
         error: () => {
-          this.toast.error('Error cargando la cola de empaquetado.');
+          if (!silent) {
+            this.toast.error('Error cargando la cola de empaquetado.');
+          }
           this.loading.set(false);
         },
       });
