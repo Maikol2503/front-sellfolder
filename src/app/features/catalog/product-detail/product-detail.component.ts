@@ -237,6 +237,27 @@ interface PendingPhotoUpload {
             </div>
           }
         </div>
+
+        @if (auth.hasPermission('can_edit') || auth.hasPermission('can_create')) {
+          <div class="mobile-topbar-save">
+            <button
+              type="button"
+              class="btn btn-secondary btn-sm mobile-save-btn"
+              [disabled]="savingFicha() || !hasAnyPendingChanges()"
+              (click)="saveFicha(undefined, false, false)"
+            >
+              {{ savingFicha() ? '...' : 'Guardar' }}
+            </button>
+            <button
+              type="button"
+              class="btn btn-primary btn-sm mobile-save-btn"
+              [disabled]="savingFicha() || !hasAnyPendingChanges()"
+              (click)="saveFicha(undefined, false, true)"
+            >
+              {{ savingFicha() ? '...' : 'Guardar y salir' }}
+            </button>
+          </div>
+        }
       </header>
 
       <!-- =================================================================== -->
@@ -2840,38 +2861,22 @@ interface PendingPhotoUpload {
         transform: scale(0.96);
       }
 
-      /* Barra de guardar flotante en móvil: solo aparece cuando hay cambios sin guardar */
-      .chrome-footer-save {
-        display: none;
-      }
-      .chrome-footer-save.has-pending {
-        position: fixed;
-        left: 0.9rem;
-        right: 0.9rem;
-        bottom: 1.25rem;
-        z-index: 41;
-        margin: 0;
-        padding: 0.5rem 0.6rem;
-        border-radius: 16px;
-        background: rgba(15, 23, 42, 0.94);
-        backdrop-filter: blur(8px);
-        box-shadow: 0 10px 26px rgba(15, 23, 42, 0.24);
-        display: flex;
+      /* En móvil, los botones Guardar / Guardar y salir van arriba en la barra */
+      .mobile-topbar-save {
+        display: inline-flex;
         align-items: center;
-        justify-content: flex-end;
-        gap: 0.45rem;
+        gap: 0.35rem;
+        flex-shrink: 0;
       }
-      .chrome-footer-save.has-pending.with-fab {
-        right: 5.35rem;
+      .mobile-save-btn {
+        padding: 0.36rem 0.6rem;
+        font-size: 0.76rem;
+        border-radius: 999px;
+        white-space: nowrap;
       }
-      .chrome-footer-save.has-pending .footer-pending-hint {
-        display: none;
-      }
-      .chrome-footer-save.has-pending .btn {
-        flex: 1;
-        border-radius: 11px;
-        padding: 0.52rem 0.65rem;
-        font-size: 0.8rem;
+      .chrome-footer-save,
+      .chrome-footer-save.has-pending {
+        display: none !important;
       }
     }
   `],
