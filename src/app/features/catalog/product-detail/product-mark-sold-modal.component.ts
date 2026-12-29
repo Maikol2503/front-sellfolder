@@ -516,7 +516,7 @@ export class ProductMarkSoldModalComponent implements OnInit {
         marketplace_id: marketplaceId,
         marketplace_name: marketplaceName,
         seller_user_id: this.sellerUserId || null,
-        sale_price: salePrice || null,
+        sale_price: salePrice || '0.00',
         currency: 'EUR',
         sold_at: this.soldAtLocal ? new Date(this.soldAtLocal).toISOString() : null,
         shipping_label_url: this.labelUrl.trim() || null,

@@ -200,7 +200,7 @@ export class SaleCreateFormComponent implements OnDestroy {
         marketplace_id: marketplaceId,
         marketplace_name: marketplaceName,
         seller_user_id: this.sellerUserId || null,
-        sale_price: salePrice || null,
+        sale_price: salePrice || '0.00',
         currency: 'EUR',
         sold_at: soldAtIso,
         shipping_label_url: this.labelUrl.trim() || null,

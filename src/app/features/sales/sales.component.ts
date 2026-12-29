@@ -194,7 +194,7 @@ export class SalesComponent implements OnInit, OnDestroy {
       return;
     }
     const payload: UpdateSaleRequest = {
-      sale_price: String(this.editPrice).trim(),
+      sale_price: String(this.editPrice ?? '').trim() || '0.00',
       marketplace_name: this.editMarketplaceName.trim() || undefined,
       seller_user_id: this.editSellerUserId || undefined,
       sold_at: this.editSoldAtLocal ? new Date(this.editSoldAtLocal).toISOString() : undefined,
