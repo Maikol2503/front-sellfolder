@@ -1,6 +1,6 @@
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Injectable, inject, signal } from '@angular/core';
-import { Observable, tap } from 'rxjs';
+import { Observable, firstValueFrom, tap } from 'rxjs';
 
 import { environment } from '../../../environments/environment';
 import {
@@ -26,6 +26,7 @@ export class NotificationService {
 
   private swRegistrationPromise: Promise<ServiceWorkerRegistration | null> | null = null;
   private fetchingNewAlerts = false;
+  private webPushSynced = false;
 
   constructor() {
     if (this.supportsBrowserNotifications()) {
@@ -113,6 +114,10 @@ export class NotificationService {
     this.http.get<UnreadCountResponse>(`${this.api}/unread-count`).subscribe({
       next: (res) => {
         this.unreadCount.set(res.unread_count);
+        if (!this.webPushSynced && this.readBrowserPermission() === 'granted') {
+          this.webPushSynced = true;
+          void this.subscribeToWebPush();
+        }
         if (res.unread_count > 0) {
           this.checkAndDispatchNewAlerts();
         }
@@ -232,6 +237,7 @@ export class NotificationService {
 
   resetLocalCount(): void {
     this.unreadCount.set(0);
+    this.webPushSynced = false;
   }
 
   async subscribeToWebPush(): Promise<void> {

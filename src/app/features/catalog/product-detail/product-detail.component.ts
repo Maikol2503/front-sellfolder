@@ -2281,6 +2281,23 @@ interface PendingPhotoUpload {
       opacity: 0.45;
       cursor: not-allowed;
     }
+    .ai-extra-row {
+      margin: -0.15rem 0 0.75rem;
+    }
+    .ai-extra-input {
+      width: 100%;
+      font-size: 0.8rem;
+      padding: 0.46rem 0.72rem;
+      background: var(--bg-subtle);
+      border: 1px solid transparent;
+      border-radius: 10px;
+      box-shadow: none;
+    }
+    .ai-extra-input:focus {
+      background: var(--bg-surface);
+      border-color: var(--brand);
+      box-shadow: none;
+    }
 
     .saving-status {
       display: inline-flex;
@@ -2364,6 +2381,9 @@ interface PendingPhotoUpload {
       opacity: 0.42;
       cursor: not-allowed;
       box-shadow: none;
+    }
+    .mobile-topbar-save {
+      display: none;
     }
     .chrome-footer-save {
       max-width: 1280px;
