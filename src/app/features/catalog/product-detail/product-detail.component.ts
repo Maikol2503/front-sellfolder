@@ -168,114 +168,116 @@ interface PendingPhotoUpload {
           }
         </div>
 
-        <!-- Acciones minimalistas minimalista (solo móvil) -->
-        <div class="m-sf-top-actions" (click)="$event.stopPropagation()">
-          <button
-            type="button"
-            class="m-sf-icon-btn"
-            aria-label="Más opciones"
-            title="Más opciones"
-            (click)="toggleMobileActionsMenu($event)"
-          >
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-              <circle cx="12" cy="5" r="1.9" />
-              <circle cx="12" cy="12" r="1.9" />
-              <circle cx="12" cy="19" r="1.9" />
-            </svg>
-          </button>
-
-          @if (mobileActionsMenuOpen()) {
-            <div class="m-sf-popover">
-              @if (auth.hasPermission('can_edit') && activeGroup()) {
-                <button
-                  type="button"
-                  class="m-sf-menu-item"
-                  (click)="onMobileRenameActiveFolder($event)"
-                >
-                  <span>✎ Renombrar carpeta</span>
-                </button>
-              }
-              @if (canShowAutoSplit()) {
-                <button
-                  type="button"
-                  class="m-sf-menu-item"
-                  [disabled]="distributing()"
-                  (click)="mobileActionsMenuOpen.set(false); autoDistributeCurrentGroupPhotos()"
-                >
-                  <span>🪄 Repartir fotos en carpetas</span>
-                </button>
-              }
-              @if ((auth.hasPermission('can_take') || auth.hasPermission('can_edit')) && !garment()!.id.startsWith('draft-')) {
-                <button
-                  type="button"
-                  class="m-sf-menu-item"
-                  [disabled]="togglingSold()"
-                  (click)="mobileActionsMenuOpen.set(false); toggleSoldStatus()"
-                >
-                  <span>{{ garment()!.status === 'sold' ? '↺ Marcar disponible' : '💰 Marcar vendido' }}</span>
-                </button>
-              }
-              @if (activeGroup() && groups().length > 1 && auth.hasPermission('can_delete') && !activeGroup()!.id.startsWith('draft-')) {
-                <button
-                  type="button"
-                  class="m-sf-menu-item is-danger"
-                  (click)="mobileActionsMenuOpen.set(false); onCloseGroupTab(activeGroup()!, $event)"
-                >
-                  <span>Cerrar carpeta actual</span>
-                </button>
-              }
-              @if (auth.hasPermission('can_delete') && !garment()!.id.startsWith('draft-')) {
-                <button
-                  type="button"
-                  class="m-sf-menu-item is-danger"
-                  [disabled]="trashingGarment()"
-                  (click)="mobileActionsMenuOpen.set(false); trashWholeGarment()"
-                >
-                  <span>🗑 Eliminar producto</span>
-                </button>
-              }
+        <div class="topbar-right-controls">
+          @if (auth.hasPermission('can_edit') || auth.hasPermission('can_create')) {
+            <div class="mobile-topbar-save">
+              <button
+                type="button"
+                class="btn btn-secondary btn-sm mobile-save-btn save-details-btn"
+                [class.is-unchanged]="!hasAnyPendingChanges() && !savingFicha()"
+                [disabled]="savingFicha() || !hasAnyPendingChanges()"
+                [title]="
+                  hasAnyPendingChanges()
+                    ? 'Guardar cambios y seguir aquí'
+                    : 'No hay fotos ni detalles pendientes por guardar'
+                "
+                (click)="saveFicha(undefined, false, false)"
+              >
+                @if (savingFicha()) {
+                  <span class="sf-spinner sf-spinner-dark sf-spinner-xs"></span>
+                }
+                <span>{{ savingFicha() ? 'Guardando...' : 'Guardar' }}</span>
+              </button>
+              <button
+                type="button"
+                class="btn btn-primary btn-sm mobile-save-btn save-details-btn"
+                [class.is-unchanged]="!hasAnyPendingChanges() && !savingFicha()"
+                [disabled]="savingFicha() || !hasAnyPendingChanges()"
+                [title]="
+                  hasAnyPendingChanges()
+                    ? 'Guardar cambios y volver al catálogo'
+                    : 'No hay fotos ni detalles pendientes por guardar'
+                "
+                (click)="saveFicha(undefined, false, true)"
+              >
+                @if (savingFicha()) {
+                  <span class="sf-spinner sf-spinner-xs"></span>
+                }
+                <span>{{ savingFicha() ? 'Guardando...' : 'Guardar y salir' }}</span>
+              </button>
             </div>
           }
-        </div>
 
-        @if (auth.hasPermission('can_edit') || auth.hasPermission('can_create')) {
-          <div class="mobile-topbar-save">
+          <!-- Acciones (botón 3 puntos a la derecha del todo) -->
+          <div class="m-sf-top-actions" (click)="$event.stopPropagation()">
             <button
               type="button"
-              class="btn btn-secondary btn-sm mobile-save-btn save-details-btn"
-              [class.is-unchanged]="!hasAnyPendingChanges() && !savingFicha()"
-              [disabled]="savingFicha() || !hasAnyPendingChanges()"
-              [title]="
-                hasAnyPendingChanges()
-                  ? 'Guardar cambios y seguir aquí'
-                  : 'No hay fotos ni detalles pendientes por guardar'
-              "
-              (click)="saveFicha(undefined, false, false)"
+              class="m-sf-icon-btn"
+              aria-label="Más opciones"
+              title="Más opciones"
+              (click)="toggleMobileActionsMenu($event)"
             >
-              @if (savingFicha()) {
-                <span class="sf-spinner sf-spinner-dark sf-spinner-xs"></span>
-              }
-              <span>{{ savingFicha() ? 'Guardando...' : 'Guardar' }}</span>
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                <circle cx="12" cy="5" r="1.9" />
+                <circle cx="12" cy="12" r="1.9" />
+                <circle cx="12" cy="19" r="1.9" />
+              </svg>
             </button>
-            <button
-              type="button"
-              class="btn btn-primary btn-sm mobile-save-btn save-details-btn"
-              [class.is-unchanged]="!hasAnyPendingChanges() && !savingFicha()"
-              [disabled]="savingFicha() || !hasAnyPendingChanges()"
-              [title]="
-                hasAnyPendingChanges()
-                  ? 'Guardar cambios y volver al catálogo'
-                  : 'No hay fotos ni detalles pendientes por guardar'
-              "
-              (click)="saveFicha(undefined, false, true)"
-            >
-              @if (savingFicha()) {
-                <span class="sf-spinner sf-spinner-xs"></span>
-              }
-              <span>{{ savingFicha() ? 'Guardando...' : 'Guardar y salir' }}</span>
-            </button>
+
+            @if (mobileActionsMenuOpen()) {
+              <div class="m-sf-popover">
+                @if (auth.hasPermission('can_edit') && activeGroup()) {
+                  <button
+                    type="button"
+                    class="m-sf-menu-item"
+                    (click)="onMobileRenameActiveFolder($event)"
+                  >
+                    <span>✎ Renombrar carpeta</span>
+                  </button>
+                }
+                @if (canShowAutoSplit()) {
+                  <button
+                    type="button"
+                    class="m-sf-menu-item"
+                    [disabled]="distributing()"
+                    (click)="mobileActionsMenuOpen.set(false); autoDistributeCurrentGroupPhotos()"
+                  >
+                    <span>🪄 Repartir fotos en carpetas</span>
+                  </button>
+                }
+                @if ((auth.hasPermission('can_take') || auth.hasPermission('can_edit')) && !garment()!.id.startsWith('draft-')) {
+                  <button
+                    type="button"
+                    class="m-sf-menu-item"
+                    [disabled]="togglingSold()"
+                    (click)="mobileActionsMenuOpen.set(false); toggleSoldStatus()"
+                  >
+                    <span>{{ garment()!.status === 'sold' ? '↺ Marcar disponible' : '💰 Marcar vendido' }}</span>
+                  </button>
+                }
+                @if (activeGroup() && groups().length > 1 && auth.hasPermission('can_delete') && !activeGroup()!.id.startsWith('draft-')) {
+                  <button
+                    type="button"
+                    class="m-sf-menu-item is-danger"
+                    (click)="mobileActionsMenuOpen.set(false); onCloseGroupTab(activeGroup()!, $event)"
+                  >
+                    <span>Cerrar carpeta actual</span>
+                  </button>
+                }
+                @if (auth.hasPermission('can_delete') && !garment()!.id.startsWith('draft-')) {
+                  <button
+                    type="button"
+                    class="m-sf-menu-item is-danger"
+                    [disabled]="trashingGarment()"
+                    (click)="mobileActionsMenuOpen.set(false); trashWholeGarment()"
+                  >
+                    <span>🗑 Eliminar producto</span>
+                  </button>
+                }
+              </div>
+            }
           </div>
-        }
+        </div>
       </header>
 
       <!-- =================================================================== -->
@@ -1396,12 +1398,18 @@ interface PendingPhotoUpload {
       display: none !important;
     }
 
+    .topbar-right-controls {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.35rem;
+      margin-left: auto;
+      flex-shrink: 0;
+    }
     .m-sf-top-actions {
       position: relative;
       display: inline-flex;
       align-items: center;
       gap: 0.15rem;
-      margin-left: auto;
       flex-shrink: 0;
     }
     .m-sf-icon-btn {
