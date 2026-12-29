@@ -242,19 +242,37 @@ interface PendingPhotoUpload {
           <div class="mobile-topbar-save">
             <button
               type="button"
-              class="btn btn-secondary btn-sm mobile-save-btn"
+              class="btn btn-secondary btn-sm mobile-save-btn save-details-btn"
+              [class.is-unchanged]="!hasAnyPendingChanges() && !savingFicha()"
               [disabled]="savingFicha() || !hasAnyPendingChanges()"
+              [title]="
+                hasAnyPendingChanges()
+                  ? 'Guardar cambios y seguir aquí'
+                  : 'No hay fotos ni detalles pendientes por guardar'
+              "
               (click)="saveFicha(undefined, false, false)"
             >
-              {{ savingFicha() ? '...' : 'Guardar' }}
+              @if (savingFicha()) {
+                <span class="sf-spinner sf-spinner-dark sf-spinner-xs"></span>
+              }
+              <span>{{ savingFicha() ? 'Guardando...' : 'Guardar' }}</span>
             </button>
             <button
               type="button"
-              class="btn btn-primary btn-sm mobile-save-btn"
+              class="btn btn-primary btn-sm mobile-save-btn save-details-btn"
+              [class.is-unchanged]="!hasAnyPendingChanges() && !savingFicha()"
               [disabled]="savingFicha() || !hasAnyPendingChanges()"
+              [title]="
+                hasAnyPendingChanges()
+                  ? 'Guardar cambios y volver al catálogo'
+                  : 'No hay fotos ni detalles pendientes por guardar'
+              "
               (click)="saveFicha(undefined, false, true)"
             >
-              {{ savingFicha() ? '...' : 'Guardar y salir' }}
+              @if (savingFicha()) {
+                <span class="sf-spinner sf-spinner-xs"></span>
+              }
+              <span>{{ savingFicha() ? 'Guardando...' : 'Guardar y salir' }}</span>
             </button>
           </div>
         }
@@ -2383,17 +2401,13 @@ interface PendingPhotoUpload {
       box-shadow: none;
     }
     .mobile-topbar-save {
-      display: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 0.45rem;
+      flex-shrink: 0;
     }
     .chrome-footer-save {
-      max-width: 1280px;
-      width: 100%;
-      margin: 0.9rem auto 0;
-      display: flex;
-      align-items: center;
-      justify-content: flex-end;
-      flex-wrap: wrap;
-      gap: 0.65rem;
+      display: none;
     }
     .footer-pending-hint {
       font-size: 0.8rem;
