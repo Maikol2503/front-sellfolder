@@ -23,10 +23,6 @@ import {
 } from '../../core/models/commerce.model';
 import { SalesService } from '../../core/services/sales.service';
 import { SecureImgComponent } from '../../shared/components/secure-img/secure-img.component';
-import {
-  CreateSaleSubmitEvent,
-  SaleCreateFormComponent,
-} from './sale-create-form.component';
 import { SalesStore } from './sales.store';
 
 interface SaleStatusOption {
@@ -46,7 +42,7 @@ function isoToLocalInput(iso: string): string {
 @Component({
   selector: 'app-sales',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink, SecureImgComponent, SaleCreateFormComponent],
+  imports: [CommonModule, FormsModule, RouterLink, SecureImgComponent],
   providers: [SalesStore],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './sales.component.html',
@@ -239,15 +235,6 @@ export class SalesComponent implements OnInit, OnDestroy {
       this.store.loadSales();
       setTimeout(() => this.refreshing.set(false), 750);
     }
-  }
-
-  async onCreateSubmit(ev: CreateSaleSubmitEvent): Promise<void> {
-    await this.store.createSaleWithAttachments(
-      ev.payload,
-      ev.labelFile,
-      ev.itemPhotoFile,
-      ev.packagePhotoFile
-    );
   }
 
   firstAttachment(sale: SaleSummary, kind: SaleAttachmentKind): SaleAttachment | null {

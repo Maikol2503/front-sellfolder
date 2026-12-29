@@ -58,6 +58,14 @@ export const routes: Routes = [
           ),
       },
       {
+        path: 'sales/new',
+        canActivate: [permissionGuard('sales:create')],
+        loadComponent: () =>
+          import('./features/sales/sale-create-page.component').then(
+            (m) => m.SaleCreatePageComponent
+          ),
+      },
+      {
         path: 'sales',
         canActivate: [permissionGuard('sales:view')],
         loadComponent: () =>
