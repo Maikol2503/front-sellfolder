@@ -5,6 +5,7 @@ import { ProductSummary } from '../../core/models/catalog.model';
 import { AuthService } from '../../core/services/auth.service';
 import { CatalogService } from '../../core/services/catalog.service';
 import { LayoutStateService } from '../../core/services/layout-state.service';
+import { NotificationService } from '../../core/services/notification.service';
 import { SecureImgComponent } from '../../shared/components/secure-img/secure-img.component';
 
 @Component({
@@ -122,6 +123,33 @@ import { SecureImgComponent } from '../../shared/components/secure-img/secure-im
           </div>
         }
       </div>
+
+      <a
+        routerLink="/notifications"
+        class="mobile-notif-btn"
+        aria-label="Notificaciones"
+        title="Notificaciones"
+      >
+        <svg
+          width="18"
+          height="18"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          aria-hidden="true"
+        >
+          <path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9" />
+          <path d="M13.73 21a2 2 0 0 1-3.46 0" />
+        </svg>
+        @if (notifications.unreadCount() > 0) {
+          <span class="mobile-notif-badge">
+            {{ notifications.unreadCount() > 99 ? '99+' : notifications.unreadCount() }}
+          </span>
+        }
+      </a>
     </header>
   `,
   styles: [`
@@ -137,6 +165,9 @@ import { SecureImgComponent } from '../../shared/components/secure-img/secure-im
       gap: 0.55rem;
     }
     .menu-toggle {
+      display: none;
+    }
+    .mobile-notif-btn {
       display: none;
     }
     .topbar-search-box {
@@ -323,6 +354,39 @@ import { SecureImgComponent } from '../../shared/components/secure-img/secure-im
     }
 
     @media (max-width: 960px) {
+      .mobile-notif-btn {
+        position: relative;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 38px;
+        height: 38px;
+        flex-shrink: 0;
+        border-radius: 999px;
+        border: 1px solid var(--border);
+        background: var(--bg-surface);
+        color: var(--text);
+        text-decoration: none;
+        -webkit-tap-highlight-color: transparent;
+      }
+      .mobile-notif-badge {
+        position: absolute;
+        top: -4px;
+        right: -4px;
+        min-width: 18px;
+        height: 18px;
+        padding: 0 5px;
+        border-radius: 999px;
+        background: var(--danger, #dc2626);
+        color: #fff;
+        font-size: 0.68rem;
+        font-weight: 700;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        line-height: 1;
+        box-shadow: 0 0 0 2px var(--bg-app);
+      }
       .mobile-topbar {
         height: 54px;
         padding: 0 0.85rem;
@@ -367,6 +431,7 @@ import { SecureImgComponent } from '../../shared/components/secure-img/secure-im
 export class TopbarComponent {
   readonly layout = inject(LayoutStateService);
   readonly auth = inject(AuthService);
+  readonly notifications = inject(NotificationService);
   private readonly catalog = inject(CatalogService);
 
   readonly query = signal('');
