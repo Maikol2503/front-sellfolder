@@ -124,7 +124,7 @@ export interface CreateSaleRequest {
   marketplace_name?: string | null;
   seller_user_id?: string | null;
   seller_name?: string | null;
-  sale_price: string;
+  sale_price?: string | null;
   currency?: string;
   sold_at?: string | null;
   shipping_label_url?: string | null;
@@ -137,6 +137,8 @@ export interface UpdateSaleRequest {
   marketplace_name?: string | null;
   sale_price?: string;
   currency?: string;
+  seller_user_id?: string | null;
+  sold_at?: string | null;
   shipping_label_url?: string | null;
   notes?: string | null;
   status?: SaleStatus;

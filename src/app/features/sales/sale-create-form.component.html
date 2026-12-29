@@ -1,7 +1,7 @@
 <form class="create-panel" (submit)="onSubmit($event)">
   <div class="panel-head">
     <h2>Nueva venta</h2>
-    <span class="panel-hint">Solo el precio es obligatorio; el SKU enlaza la portada automáticamente si existe en tu catálogo.</span>
+    <span class="panel-hint">Todos los campos son opcionales; el SKU enlaza la portada automáticamente si existe en tu catálogo.</span>
   </div>
 
   <!-- SKU opcional con previsualización instantánea de producto y foto de portada -->
@@ -54,8 +54,9 @@
 
   <div class="form-grid">
     <label class="field">
-      <span>Vendedor</span>
+      <span>Vendedor (opcional)</span>
       <select class="field-input" name="sellerUserId" [(ngModel)]="sellerUserId">
+        <option value="">Sin especificar</option>
         @for (seller of sellers(); track seller.id) {
           <option [value]="seller.id">{{ seller.full_name }}</option>
         }
@@ -63,12 +64,13 @@
     </label>
 
     <label class="field">
-      <span>Lugar de venta</span>
+      <span>Lugar de venta (opcional)</span>
       <select
         class="field-input"
         name="channelChoice"
         [(ngModel)]="channelChoice"
       >
+        <option value="">Sin especificar</option>
         @for (opt of channelOptions(); track opt.value) {
           <option [value]="opt.value">{{ opt.label }}</option>
         }
@@ -85,13 +87,12 @@
           name="customMarketplace"
           [(ngModel)]="customMarketplaceName"
           placeholder="Ej. Depop, eBay, Feria..."
-          required
         />
       </label>
     }
 
     <label class="field">
-      <span>Precio de venta (€) *</span>
+      <span>Precio de venta (€) (opcional)</span>
       <input
         type="number"
         step="0.01"
@@ -100,7 +101,6 @@
         name="salePrice"
         [(ngModel)]="salePrice"
         placeholder="0.00"
-        required
       />
     </label>
 

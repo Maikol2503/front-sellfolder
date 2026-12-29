@@ -102,7 +102,7 @@ export class SaleCreateFormComponent implements OnDestroy {
 
     effect(() => {
       const opts = this.channelOptions();
-      if (opts.length > 0) {
+      if (opts.length > 0 && this.channelChoice !== '' && this.channelChoice !== '__custom__') {
         const vinted = opts.find(
           (o) => o.code === 'vinted' || o.label.toLowerCase() === 'vinted'
         );
@@ -178,9 +178,6 @@ export class SaleCreateFormComponent implements OnDestroy {
   onSubmit(event: Event): void {
     event.preventDefault();
     const salePrice = String(this.salePrice ?? '').trim();
-    if (!salePrice) {
-      return;
-    }
 
     let marketplaceId: string | null = null;
     let marketplaceName: string | null = null;
@@ -203,7 +200,7 @@ export class SaleCreateFormComponent implements OnDestroy {
         marketplace_id: marketplaceId,
         marketplace_name: marketplaceName,
         seller_user_id: this.sellerUserId || null,
-        sale_price: salePrice,
+        sale_price: salePrice || null,
         currency: 'EUR',
         sold_at: soldAtIso,
         shipping_label_url: this.labelUrl.trim() || null,

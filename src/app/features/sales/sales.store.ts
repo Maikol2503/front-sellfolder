@@ -10,6 +10,7 @@ import {
   SaleStatus,
   SaleSummary,
   TenantMarketplace,
+  UpdateSaleRequest,
 } from '../../core/models/commerce.model';
 import { AuthService } from '../../core/services/auth.service';
 import { SalesService } from '../../core/services/sales.service';
@@ -39,6 +40,7 @@ export class SalesStore {
   readonly statusFilter = signal<SaleStatus | null>(null);
   readonly expandedSaleId = signal<string | null>(null);
   readonly expandedDetail = signal<SaleDetail | null>(null);
+  readonly savingEdit = signal(false);
 
   readonly currentUserId = computed(() => this.auth.user()?.id ?? '');
   readonly canCreate = computed(
@@ -176,6 +178,40 @@ export class SalesStore {
     }
   }
 
+  openEditor(saleId: string): void {
+    this.expandedSaleId.set(saleId);
+    this.expandedDetail.set(null);
+    this.salesService.getSale(saleId).subscribe({
+      next: (detail) => this.expandedDetail.set(detail),
+      error: () => {
+        this.toast.error('No se pudieron cargar los datos de la venta.');
+        this.expandedSaleId.set(null);
+      },
+    });
+  }
+
+  closeEditor(): void {
+    this.expandedSaleId.set(null);
+    this.expandedDetail.set(null);
+  }
+
+  async updateSale(saleId: string, payload: UpdateSaleRequest): Promise<boolean> {
+    this.savingEdit.set(true);
+    try {
+      const updated = await firstValueFrom(this.salesService.updateSale(saleId, payload));
+      this.expandedDetail.set(updated);
+      this.toast.success('Venta actualizada.');
+      this.loadSales();
+      return true;
+    } catch (err: unknown) {
+      const detail = (err as { error?: { detail?: string } })?.error?.detail;
+      this.toast.error(detail || 'No se pudo actualizar la venta.');
+      return false;
+    } finally {
+      this.savingEdit.set(false);
+    }
+  }
+
   toggleDetails(saleId: string): void {
     if (this.expandedSaleId() === saleId) {
       this.expandedSaleId.set(null);
@@ -255,7 +291,7 @@ export class SalesStore {
     if (
       sale.status !== 'cancelled' &&
       !window.confirm(
-        `¿Eliminar la venta ${sale.sale_code} del listado? Si aún no se ha enviado, se retirará de Empaquetado y el producto volverá a Disponible.`
+        `¿Eliminar la venta ${sale.sale_code} del listado? Si aún no se ha enviado, se retirará de Envíos y el producto volverá a Disponible.`
       )
     ) {
       return;

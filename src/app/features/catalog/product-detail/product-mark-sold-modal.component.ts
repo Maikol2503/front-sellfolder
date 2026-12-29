@@ -72,8 +72,9 @@ function currentLocalDateTimeInput(): string {
 
         <div class="form-grid">
           <label class="field">
-            <span>Vendedor</span>
+            <span>Vendedor (opcional)</span>
             <select class="field-input" name="sellerUserId" [(ngModel)]="sellerUserId">
+              <option value="">Sin especificar</option>
               @for (s of sellers(); track s.id) {
                 <option [value]="s.id">{{ s.full_name }}</option>
               }
@@ -81,8 +82,9 @@ function currentLocalDateTimeInput(): string {
           </label>
 
           <label class="field">
-            <span>Lugar de venta</span>
+            <span>Lugar de venta (opcional)</span>
             <select class="field-input" name="channelChoice" [(ngModel)]="channelChoice">
+              <option value="">Sin especificar</option>
               @for (opt of channelOptions(); track opt.value) {
                 <option [value]="opt.value">{{ opt.label }}</option>
               }
@@ -99,13 +101,12 @@ function currentLocalDateTimeInput(): string {
                 name="customChannel"
                 [(ngModel)]="customChannel"
                 placeholder="Ej. eBay, Depop, Tienda física..."
-                required
               />
             </label>
           }
 
           <label class="field">
-            <span>Precio de venta (€) *</span>
+            <span>Precio de venta (€) (opcional)</span>
             <input
               type="number"
               step="0.01"
@@ -114,7 +115,6 @@ function currentLocalDateTimeInput(): string {
               name="salePrice"
               [(ngModel)]="salePrice"
               placeholder="0.00"
-              required
             />
           </label>
 
@@ -185,9 +185,9 @@ function currentLocalDateTimeInput(): string {
 
         <div class="fulfillment-hint" [class.is-active]="willActivateFulfillment()">
           @if (willActivateFulfillment()) {
-            <span>✓ Con etiqueta adjunta: se activará automáticamente en <strong>Empaquetado</strong>.</span>
+            <span>✓ Con etiqueta adjunta: se activará automáticamente en <strong>Envíos</strong>.</span>
           } @else {
-            <span>Sin etiqueta todavía: se guardará en <strong>Ventas</strong> y pasará a Empaquetado al añadir la etiqueta.</span>
+            <span>Sin etiqueta todavía: se guardará en <strong>Ventas</strong> y pasará a Envíos al añadir la etiqueta.</span>
           }
         </div>
 
@@ -496,9 +496,6 @@ export class ProductMarkSoldModalComponent implements OnInit {
   onSubmit(event: Event): void {
     event.preventDefault();
     const salePrice = String(this.salePrice ?? '').trim();
-    if (!salePrice) {
-      return;
-    }
 
     let marketplaceId: string | null = null;
     let marketplaceName: string | null = null;
@@ -519,7 +516,7 @@ export class ProductMarkSoldModalComponent implements OnInit {
         marketplace_id: marketplaceId,
         marketplace_name: marketplaceName,
         seller_user_id: this.sellerUserId || null,
-        sale_price: salePrice,
+        sale_price: salePrice || null,
         currency: 'EUR',
         sold_at: this.soldAtLocal ? new Date(this.soldAtLocal).toISOString() : null,
         shipping_label_url: this.labelUrl.trim() || null,

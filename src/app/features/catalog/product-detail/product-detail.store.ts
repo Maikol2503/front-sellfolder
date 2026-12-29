@@ -1839,7 +1839,7 @@ export class ProductDetailStore {
       this.reloadGarment(g.id, false);
       this.toast.success(
         activatedPack
-          ? 'Venta registrada y activada en la cola de Empaquetado.'
+          ? 'Venta registrada y activada en la cola de Envíos.'
           : 'Venta registrada y producto marcado como vendido.'
       );
     } catch (err: unknown) {

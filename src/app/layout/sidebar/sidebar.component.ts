@@ -175,7 +175,7 @@ import { ToastService } from '../../core/services/toast.service';
               (click)="layout.closeMobileSidebar()"
             >
               <span class="nav-icon">📬</span>
-              <span>Empaquetado</span>
+              <span>Envíos</span>
             </a>
           }
 
