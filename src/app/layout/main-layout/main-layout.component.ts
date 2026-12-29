@@ -1,8 +1,9 @@
-import { Component, DestroyRef, OnInit, inject, signal } from '@angular/core';
+import { Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { NavigationEnd, Router, RouterOutlet } from '@angular/router';
+import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { filter } from 'rxjs';
 
+import { AuthService } from '../../core/services/auth.service';
 import { NotificationService } from '../../core/services/notification.service';
 import { SidebarComponent } from '../sidebar/sidebar.component';
 import { TopbarComponent } from '../topbar/topbar.component';
@@ -12,10 +13,11 @@ const PUSH_BANNER_DISMISSED_KEY = 'sf_push_banner_dismissed';
 @Component({
   selector: 'app-main-layout',
   standalone: true,
-  imports: [RouterOutlet, SidebarComponent, TopbarComponent],
+  imports: [RouterOutlet, RouterLink, RouterLinkActive, SidebarComponent, TopbarComponent],
   template: `
     <div
       class="dashboard-shell"
+      [class.has-mobile-bottom-nav]="showMobileBottomNav()"
       [class.is-product-route]="isProductRoute()"
       [class.is-trash-route]="isTrashRoute()"
       [class.is-catalog-route]="isCatalogRoute()"
@@ -59,6 +61,61 @@ const PUSH_BANNER_DISMISSED_KEY = 'sf_push_banner_dismissed';
           <router-outlet />
         </main>
       </div>
+
+      <!-- Barra de navegación inferior fija solo en móvil (si tiene acceso a Ventas o Envíos) -->
+      @if (showMobileBottomNav()) {
+        <nav class="mobile-bottom-nav" aria-label="Navegación principal móvil">
+          <a
+            routerLink="/"
+            class="mbn-item"
+            [class.is-active]="isCatalogRoute() || isProductRoute()"
+          >
+            <span class="mbn-icon-pill">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="3" y="3" width="7" height="7" rx="1.5" />
+                <rect x="14" y="3" width="7" height="7" rx="1.5" />
+                <rect x="3" y="14" width="7" height="7" rx="1.5" />
+                <rect x="14" y="14" width="7" height="7" rx="1.5" />
+              </svg>
+            </span>
+            <span class="mbn-label">Productos</span>
+          </a>
+
+          @if (canViewSales()) {
+            <a
+              routerLink="/sales"
+              routerLinkActive="is-active"
+              class="mbn-item"
+            >
+              <span class="mbn-icon-pill">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z" />
+                  <path d="M3 6h18" />
+                  <path d="M16 10a4 4 0 0 1-8 0" />
+                </svg>
+              </span>
+              <span class="mbn-label">Ventas</span>
+            </a>
+          }
+
+          @if (canViewFulfillment()) {
+            <a
+              routerLink="/fulfillment"
+              routerLinkActive="is-active"
+              class="mbn-item"
+            >
+              <span class="mbn-icon-pill">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z" />
+                  <path d="m3.3 7 8.7 5 8.7-5" />
+                  <path d="M12 22V12" />
+                </svg>
+              </span>
+              <span class="mbn-label">Envíos</span>
+            </a>
+          }
+        </nav>
+      }
     </div>
   `,
   styles: [`
@@ -127,7 +184,59 @@ const PUSH_BANNER_DISMISSED_KEY = 'sf_push_banner_dismissed';
       max-width: 1440px;
       width: auto;
     }
+    .mobile-bottom-nav {
+      display: none;
+    }
     @media (max-width: 980px) {
+      .dashboard-shell.has-mobile-bottom-nav .dashboard-main {
+        padding-bottom: calc(70px + env(safe-area-inset-bottom, 0px));
+      }
+      .mobile-bottom-nav {
+        position: fixed;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        z-index: 60;
+        display: flex;
+        align-items: center;
+        justify-content: space-around;
+        gap: 0.25rem;
+        background: var(--bg-surface);
+        border-top: 1px solid var(--border-subtle);
+        padding: 0.38rem 0.5rem calc(0.42rem + env(safe-area-inset-bottom, 0px));
+      }
+      .mbn-item {
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 0.16rem;
+        text-decoration: none;
+        color: var(--text-secondary);
+        -webkit-tap-highlight-color: transparent;
+      }
+      .mbn-icon-pill {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 48px;
+        height: 28px;
+        border-radius: var(--radius-pill);
+        transition: background 0.15s ease, color 0.15s ease;
+      }
+      .mbn-label {
+        font-size: 0.72rem;
+        font-weight: 600;
+        line-height: 1.1;
+      }
+      .mbn-item.is-active {
+        color: var(--selected-text);
+      }
+      .mbn-item.is-active .mbn-icon-pill {
+        background: var(--selected-bg);
+        color: var(--selected-text);
+      }
       .push-optin-strip {
         margin: 0.35rem 0.85rem 0.35rem;
       }
@@ -179,7 +288,25 @@ const PUSH_BANNER_DISMISSED_KEY = 'sf_push_banner_dismissed';
 export class MainLayoutComponent implements OnInit {
   private readonly router = inject(Router);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly auth = inject(AuthService);
   readonly notifications = inject(NotificationService);
+
+  readonly canViewSales = computed(
+    () =>
+      this.auth.hasPermission('sales:view') ||
+      this.auth.hasPermission('sales:create') ||
+      this.auth.hasPermission('sales:manage')
+  );
+  readonly canViewFulfillment = computed(
+    () =>
+      this.auth.hasPermission('fulfillment:view') ||
+      this.auth.hasPermission('fulfillment:pack') ||
+      this.auth.hasPermission('sales:view') ||
+      this.auth.hasPermission('sales:manage')
+  );
+  readonly showMobileBottomNav = computed(
+    () => this.canViewSales() || this.canViewFulfillment()
+  );
 
   readonly pushBannerDismissed = signal(this.readDismissed());
 
