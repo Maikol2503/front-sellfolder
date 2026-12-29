@@ -1,0 +1,272 @@
+<section class="sales-page">
+  <header class="page-head">
+    <div class="head-copy">
+      <h1>Ventas</h1>
+      <p class="subtitle">Organiza tus ventas, etiquetas de envío y fotos de paquetes en un solo lugar.</p>
+    </div>
+
+    <div class="head-actions">
+      @if (store.canCreate()) {
+        <button type="button" class="btn btn-primary" (click)="store.toggleCreateForm()">
+          {{ store.showCreateForm() ? 'Cerrar' : '＋ Agregar venta' }}
+        </button>
+      }
+    </div>
+  </header>
+
+  @if (store.showCreateForm() && store.canCreate()) {
+    <app-sale-create-form
+      [marketplaces]="store.marketplaces()"
+      [sellers]="store.sellers()"
+      [defaultSellerId]="store.currentUserId()"
+      [saving]="store.savingSale()"
+      (submitSale)="onCreateSubmit($event)"
+      (cancel)="store.toggleCreateForm()"
+    />
+  }
+
+  <div class="filters-bar">
+    <input
+      type="search"
+      class="search-input"
+      [ngModel]="store.searchQuery()"
+      (ngModelChange)="store.setSearch($event)"
+      placeholder="Buscar por SKU, código, prenda, vendedor o lugar..."
+    />
+
+    <div class="chips-row">
+      <button
+        type="button"
+        class="filter-chip"
+        [class.is-active]="store.statusFilter() === null"
+        (click)="store.setStatusFilter(null)"
+      >
+        Todas
+      </button>
+      <button
+        type="button"
+        class="filter-chip"
+        [class.is-active]="store.statusFilter() === 'confirmed'"
+        (click)="store.setStatusFilter('confirmed')"
+      >
+        Confirmadas
+      </button>
+      <button
+        type="button"
+        class="filter-chip"
+        [class.is-active]="store.statusFilter() === 'cancelled'"
+        (click)="store.setStatusFilter('cancelled')"
+      >
+        Canceladas
+      </button>
+    </div>
+  </div>
+
+  @if (store.loading()) {
+    <div class="state-box">Cargando ventas...</div>
+  } @else if (store.sales().length === 0) {
+    <div class="state-box">
+      Aún no hay ventas registradas. Pulsa <strong>＋ Agregar venta</strong> para registrar tu primera etiqueta o venta.
+    </div>
+  } @else {
+    <div class="sales-list">
+      @for (sale of store.sales(); track sale.id) {
+        <article class="sale-card" [class.is-cancelled]="sale.status === 'cancelled'">
+          <div class="sale-row">
+            <!-- Portada del producto (4:5) si el SKU está vinculado al catálogo -->
+            <div class="sale-thumb">
+              @if (sale.product_cover_photo_id; as coverId) {
+                <app-secure-img
+                  [photoId]="coverId"
+                  variant="thumb"
+                  [alt]="sale.product_title_snapshot || sale.sale_code"
+                />
+              } @else {
+                <span class="thumb-fallback">{{ sale.is_external_product ? '🏷️' : '📦' }}</span>
+              }
+            </div>
+
+            <div class="sale-main">
+              <div class="sale-top-line">
+                @if (sale.product_code_snapshot) {
+                  <span class="sku-tag">#{{ sale.product_code_snapshot }}</span>
+                }
+                <span class="pill pill-channel">{{ sale.marketplace_name_snapshot }}</span>
+                @if (sale.shipment_status) {
+                  <span class="pill" [ngClass]="shipmentBadgeClass(sale.shipment_status)">
+                    {{ shipmentStatusLabel(sale.shipment_status) }}
+                  </span>
+                }
+                <span class="sale-price">{{ sale.sale_price }} {{ sale.currency }}</span>
+              </div>
+
+              <div class="sale-title">
+                {{ sale.product_title_snapshot || sale.sale_code }}
+              </div>
+
+              <div class="sale-meta">
+                <span>{{ sale.seller_name_snapshot }}</span>
+                <span>·</span>
+                <span>{{ sale.sold_at | date: 'dd/MM/yyyy HH:mm' }}</span>
+                @if (sale.product_id) {
+                  <span>·</span>
+                  <a [routerLink]="['/products', sale.product_id]" class="meta-link">Ver producto</a>
+                }
+              </div>
+
+              @if (sale.notes) {
+                <p class="sale-notes">{{ sale.notes }}</p>
+              }
+
+              <div class="sale-actions">
+                @if (firstAttachment(sale, 'shipping_label'); as lbl) {
+                  <button
+                    type="button"
+                    class="btn btn-ai btn-sm"
+                    (click)="store.openAttachment(sale.id, lbl)"
+                  >
+                    🏷️ Ver etiqueta
+                  </button>
+                } @else if (sale.shipping_label_url) {
+                  <a
+                    [href]="sale.shipping_label_url"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    class="btn btn-ai btn-sm"
+                  >
+                    🔗 Etiqueta URL
+                  </a>
+                }
+
+                @if (firstAttachment(sale, 'package_evidence'); as pkg) {
+                  <button
+                    type="button"
+                    class="btn btn-subtle btn-sm"
+                    (click)="store.openAttachment(sale.id, pkg)"
+                  >
+                    📦 Foto paquete
+                  </button>
+                }
+
+                @if (firstAttachment(sale, 'item_reference'); as ref) {
+                  <button
+                    type="button"
+                    class="btn btn-subtle btn-sm"
+                    (click)="store.openAttachment(sale.id, ref)"
+                  >
+                    👕 Foto prenda
+                  </button>
+                }
+
+                <button
+                  type="button"
+                  class="btn btn-subtle btn-sm"
+                  (click)="store.toggleDetails(sale.id)"
+                >
+                  {{ store.expandedSaleId() === sale.id ? 'Ocultar archivos' : '＋ Archivos (' + sale.attachments_count + ')' }}
+                </button>
+
+                @if (store.canManage() && sale.status === 'confirmed') {
+                  <button
+                    type="button"
+                    class="btn btn-subtle btn-sm"
+                    (click)="store.cancelSale(sale)"
+                  >
+                    Cancelar
+                  </button>
+                }
+
+                @if (store.canManage()) {
+                  <button
+                    type="button"
+                    class="btn btn-danger-soft btn-sm"
+                    (click)="store.deleteSale(sale)"
+                  >
+                    Eliminar
+                  </button>
+                }
+              </div>
+            </div>
+          </div>
+
+          @if (store.expandedSaleId() === sale.id) {
+            <div class="attachments-drawer">
+              @if (store.expandedDetail(); as detail) {
+                <div class="att-list">
+                  @if (detail.shipping_label_url) {
+                    <a
+                      [href]="detail.shipping_label_url"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      class="att-pill"
+                    >
+                      🔗 Enlace etiqueta externa
+                    </a>
+                  }
+                  @for (att of detail.attachments; track att.id) {
+                    <div class="att-pill">
+                      <button
+                        type="button"
+                        class="att-open-btn"
+                        (click)="store.openAttachment(detail.id, att)"
+                      >
+                        {{ attachmentKindLabel(att.kind) }}: {{ att.original_filename }}
+                      </button>
+                      @if (store.canManage()) {
+                        <button
+                          type="button"
+                          class="att-del-btn"
+                          (click)="store.deleteAttachment(detail.id, att)"
+                          title="Eliminar archivo"
+                        >
+                          ✕
+                        </button>
+                      }
+                    </div>
+                  }
+                  @if (detail.attachments.length === 0 && !detail.shipping_label_url) {
+                    <span class="att-empty">Sin archivos todavía.</span>
+                  }
+                </div>
+
+                @if (store.canCreate()) {
+                  <div class="att-upload-row">
+                    <label class="btn btn-subtle btn-sm upload-trigger">
+                      ＋ Etiqueta (PDF/foto)
+                      <input
+                        type="file"
+                        accept="application/pdf,image/jpeg,image/png,image/webp"
+                        (change)="onUploadAttachment(detail.id, 'shipping_label', $event)"
+                        hidden
+                      />
+                    </label>
+                    <label class="btn btn-subtle btn-sm upload-trigger">
+                      ＋ Foto paquete
+                      <input
+                        type="file"
+                        accept="image/jpeg,image/png,image/webp"
+                        (change)="onUploadAttachment(detail.id, 'package_evidence', $event)"
+                        hidden
+                      />
+                    </label>
+                    <label class="btn btn-subtle btn-sm upload-trigger">
+                      ＋ Foto prenda
+                      <input
+                        type="file"
+                        accept="image/jpeg,image/png,image/webp"
+                        (change)="onUploadAttachment(detail.id, 'item_reference', $event)"
+                        hidden
+                      />
+                    </label>
+                  </div>
+                }
+              } @else {
+                <span class="att-empty">Cargando archivos...</span>
+              }
+            </div>
+          }
+        </article>
+      }
+    </div>
+  }
+</section>

@@ -6,6 +6,22 @@ export type PermissionKey =
   | 'can_edit'
   | 'can_manage_team';
 
+export type PermissionScope =
+  | 'catalog:view'
+  | 'catalog:take'
+  | 'catalog:create'
+  | 'catalog:edit'
+  | 'catalog:delete'
+  | 'team:manage'
+  | 'sales:view'
+  | 'sales:create'
+  | 'sales:manage'
+  | 'fulfillment:view'
+  | 'fulfillment:pack'
+  | 'fulfillment:print_label';
+
+export type PermissionIdentifier = PermissionScope | PermissionKey;
+
 export interface Permissions {
   is_owner: boolean;
   can_view: boolean;
@@ -14,6 +30,7 @@ export interface Permissions {
   can_create: boolean;
   can_edit: boolean;
   can_manage_team: boolean;
+  scopes?: PermissionScope[];
 }
 
 export interface Tenant {

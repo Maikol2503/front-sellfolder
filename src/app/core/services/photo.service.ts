@@ -1,12 +1,31 @@
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
-import { Observable, finalize, firstValueFrom, map, of, shareReplay, tap } from 'rxjs';
+import { Observable, catchError, finalize, firstValueFrom, map, of, shareReplay, switchMap, tap } from 'rxjs';
 
 import { environment } from '../../../environments/environment';
 import { Photo } from '../models/catalog.model';
 import { PaginatedResponse } from '../models/pagination.model';
 
-const MAX_CACHED_BLOBS = 200;
+export type PhotoVariant = 'thumb' | 'full';
+
+interface PhotoSignedUrlResponse {
+  photo_id: string;
+  variant: PhotoVariant;
+  delivery: 'presigned' | 'proxy';
+  url: string | null;
+  expires_in: number;
+  expires_at: string;
+  mime_type: string;
+}
+
+interface CachedMediaEntry {
+  url: string;
+  isBlob: boolean;
+  expiresAtMs: number;
+}
+
+const MAX_CACHED_MEDIA = 260;
+const PRESIGNED_RENEWAL_BUFFER_MS = 45_000;
 
 @Injectable({ providedIn: 'root' })
 export class PhotoService {
@@ -15,61 +34,144 @@ export class PhotoService {
   private readonly foldersApi = `${environment.apiUrl}/folders`;
   private readonly productsApi = `${environment.apiUrl}/products`;
 
-  // Caché LRU acotada de Blob URLs para fotos privadas de Cloudflare R2
-  private readonly blobCache = new Map<string, string>();
+  // Caché LRU acotada para Presigned URLs de Cloudflare R2 (con expiración) y Blob URLs locales
+  private readonly mediaCache = new Map<string, CachedMediaEntry>();
   private readonly inFlight = new Map<string, Observable<string>>();
 
-  getPhotoObjectUrl(photoId: string): Observable<string> {
-    const cached = this.blobCache.get(photoId);
-    if (cached) {
-      // Refresca orden LRU
-      this.blobCache.delete(photoId);
-      this.blobCache.set(photoId, cached);
-      return of(cached);
+  private cacheKey(photoId: string, variant: PhotoVariant): string {
+    return `${photoId}:${variant}`;
+  }
+
+  getPhotoUrl(
+    photoId: string,
+    variant: PhotoVariant = 'thumb',
+    forceRefresh = false
+  ): Observable<string> {
+    const key = this.cacheKey(photoId, variant);
+
+    if (forceRefresh) {
+      this.evictCacheKey(key);
+    } else {
+      const cached = this.mediaCache.get(key);
+      if (cached) {
+        if (Date.now() < cached.expiresAtMs) {
+          this.mediaCache.delete(key);
+          this.mediaCache.set(key, cached);
+          return of(cached.url);
+        }
+        this.evictCacheKey(key);
+      }
     }
 
-    const existingReq = this.inFlight.get(photoId);
+    const existingReq = this.inFlight.get(key);
     if (existingReq) {
       return existingReq;
     }
 
+    const params = new HttpParams().set('variant', variant);
     const req$ = this.http
-      .get(`${this.photosApi}/${photoId}/file`, { responseType: 'blob' })
+      .get<PhotoSignedUrlResponse>(`${this.photosApi}/${photoId}/url`, { params })
       .pipe(
-        map((blob) => {
-          const objectUrl = URL.createObjectURL(blob);
-          this.storeInCache(photoId, objectUrl);
-          return objectUrl;
+        switchMap((meta) => {
+          if (meta.delivery === 'presigned' && meta.url) {
+            const ttlMs = Math.max(30_000, meta.expires_in * 1000 - PRESIGNED_RENEWAL_BUFFER_MS);
+            this.storeInCache(key, {
+              url: meta.url,
+              isBlob: false,
+              expiresAtMs: Date.now() + ttlMs,
+            });
+            return of(meta.url);
+          }
+          return this.fetchProxyBlobUrl(photoId, variant, key);
         }),
+        catchError(() => this.fetchProxyBlobUrl(photoId, variant, key)),
         finalize(() => {
-          this.inFlight.delete(photoId);
+          this.inFlight.delete(key);
         }),
         shareReplay(1)
       );
 
-    this.inFlight.set(photoId, req$);
+    this.inFlight.set(key, req$);
     return req$;
   }
 
-  private storeInCache(photoId: string, objectUrl: string): void {
-    if (this.blobCache.size >= MAX_CACHED_BLOBS) {
-      const oldestKey = this.blobCache.keys().next().value;
+  private fetchProxyBlobUrl(
+    photoId: string,
+    variant: PhotoVariant,
+    key: string
+  ): Observable<string> {
+    const params = new HttpParams().set('variant', variant);
+    return this.http
+      .get(`${this.photosApi}/${photoId}/file`, { params, responseType: 'blob' })
+      .pipe(
+        map((blob) => {
+          const objectUrl = URL.createObjectURL(blob);
+          this.storeInCache(key, {
+            url: objectUrl,
+            isBlob: true,
+            expiresAtMs: Number.POSITIVE_INFINITY,
+          });
+          return objectUrl;
+        })
+      );
+  }
+
+  getPhotoObjectUrl(photoId: string): Observable<string> {
+    const key = this.cacheKey(photoId, 'full');
+    const cached = this.mediaCache.get(key);
+    if (cached && cached.isBlob) {
+      this.mediaCache.delete(key);
+      this.mediaCache.set(key, cached);
+      return of(cached.url);
+    }
+    return this.fetchProxyBlobUrl(photoId, 'full', key);
+  }
+
+  invalidatePhotoUrl(photoId: string, variant?: PhotoVariant): void {
+    if (variant) {
+      this.evictCacheKey(this.cacheKey(photoId, variant));
+      return;
+    }
+    this.evictCacheKey(this.cacheKey(photoId, 'thumb'));
+    this.evictCacheKey(this.cacheKey(photoId, 'full'));
+  }
+
+  private storeInCache(key: string, entry: CachedMediaEntry): void {
+    const existing = this.mediaCache.get(key);
+    if (existing) {
+      if (existing.isBlob && existing.url !== entry.url) {
+        setTimeout(() => URL.revokeObjectURL(existing.url), 10000);
+      }
+      this.mediaCache.delete(key);
+    } else if (this.mediaCache.size >= MAX_CACHED_MEDIA) {
+      const oldestKey = this.mediaCache.keys().next().value;
       if (oldestKey) {
-        const oldUrl = this.blobCache.get(oldestKey);
-        if (oldUrl) {
-          setTimeout(() => URL.revokeObjectURL(oldUrl), 10000);
-        }
-        this.blobCache.delete(oldestKey);
+        this.evictCacheKey(oldestKey, true);
       }
     }
-    this.blobCache.set(photoId, objectUrl);
+    this.mediaCache.set(key, entry);
+  }
+
+  private evictCacheKey(key: string, deferredRevoke = false): void {
+    const existing = this.mediaCache.get(key);
+    if (!existing) return;
+    if (existing.isBlob) {
+      if (deferredRevoke) {
+        setTimeout(() => URL.revokeObjectURL(existing.url), 10000);
+      } else {
+        URL.revokeObjectURL(existing.url);
+      }
+    }
+    this.mediaCache.delete(key);
   }
 
   clearBlobCache(): void {
-    for (const url of this.blobCache.values()) {
-      URL.revokeObjectURL(url);
+    for (const entry of this.mediaCache.values()) {
+      if (entry.isBlob) {
+        URL.revokeObjectURL(entry.url);
+      }
     }
-    this.blobCache.clear();
+    this.mediaCache.clear();
   }
 
   uploadLoosePhotos(productId: string, files: File[]): Observable<Photo[]> {
@@ -340,11 +442,7 @@ export class PhotoService {
 
   private evictFromBlobCache(photoIds: string[]): void {
     for (const id of photoIds) {
-      const url = this.blobCache.get(id);
-      if (url) {
-        URL.revokeObjectURL(url);
-        this.blobCache.delete(id);
-      }
+      this.invalidatePhotoUrl(id);
     }
   }
 

@@ -14,6 +14,7 @@ import {
   InvitationCreatedResponse,
   InvitationPreviewResponse,
   TeamMember,
+  TeamRbacMeta,
   UpdateInvitationPermissionsRequest,
   UpdateMemberPermissionsRequest,
 } from '../models/team.model';
@@ -24,6 +25,10 @@ export class TeamService {
   private readonly http = inject(HttpClient);
   private readonly auth = inject(AuthService);
   private readonly api = `${environment.apiUrl}/team`;
+
+  getRbacMeta(): Observable<TeamRbacMeta> {
+    return this.http.get<TeamRbacMeta>(`${this.api}/rbac`);
+  }
 
   previewInvitation(token: string): Observable<InvitationPreviewResponse> {
     return this.http.get<InvitationPreviewResponse>(

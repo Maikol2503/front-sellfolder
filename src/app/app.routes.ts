@@ -58,14 +58,28 @@ export const routes: Routes = [
           ),
       },
       {
+        path: 'sales',
+        canActivate: [permissionGuard('sales:view')],
+        loadComponent: () =>
+          import('./features/sales/sales.component').then((m) => m.SalesComponent),
+      },
+      {
+        path: 'fulfillment',
+        canActivate: [permissionGuard('fulfillment:view')],
+        loadComponent: () =>
+          import('./features/fulfillment/fulfillment.component').then(
+            (m) => m.FulfillmentComponent
+          ),
+      },
+      {
         path: 'team',
-        canActivate: [permissionGuard('can_manage_team')],
+        canActivate: [permissionGuard('team:manage')],
         loadComponent: () =>
           import('./features/team/team.component').then((m) => m.TeamComponent),
       },
       {
         path: 'trash',
-        canActivate: [permissionGuard('can_delete')],
+        canActivate: [permissionGuard('catalog:delete')],
         loadComponent: () =>
           import('./features/trash/trash.component').then((m) => m.TrashComponent),
       },

@@ -1,0 +1,571 @@
+    <div class="saas-auth-shell">
+      <div class="saas-auth-box">
+        <div class="brand-mark-wrap">
+          <div class="brand-mark">SF</div>
+        </div>
+
+        <!-- ======================================================= -->
+        <!-- VISTA PRINCIPAL: GOOGLE + CORREO Y CONTRASEÑA JUNTOS    -->
+        <!-- ======================================================= -->
+        @if (store.step() === 'login') {
+          <div class="step-head">
+            <h1>Iniciar sesión</h1>
+            <p>Accede a tu espacio en SellFolder</p>
+          </div>
+
+          @if (store.errorMsg()) {
+            <div class="auth-error">{{ store.errorMsg() }}</div>
+          }
+
+          <button
+            type="button"
+            class="google-btn"
+            [disabled]="store.loading() || store.googleLoading()"
+            (click)="store.onContinueWithGoogle()"
+          >
+            @if (store.googleLoading()) {
+              <span class="sf-spinner sf-spinner-dark sf-spinner-xs"></span>
+            } @else {
+              <svg class="google-icon" viewBox="0 0 24 24" aria-hidden="true">
+                <path
+                  fill="#4285F4"
+                  d="M23.49 12.27c0-.79-.07-1.54-.19-2.27H12v4.51h6.47c-.29 1.48-1.14 2.73-2.4 3.58v3h3.86c2.26-2.09 3.56-5.17 3.56-8.82z"
+                />
+                <path
+                  fill="#34A853"
+                  d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.86-3c-1.08.72-2.45 1.16-4.07 1.16-3.13 0-5.78-2.11-6.73-4.96H1.29v3.09C3.26 21.3 7.31 24 12 24z"
+                />
+                <path
+                  fill="#FBBC05"
+                  d="M5.27 14.29c-.25-.72-.38-1.49-.38-2.29s.14-1.57.38-2.29V6.62H1.29a11.99 11.99 0 0 0 0 10.76l3.98-3.09z"
+                />
+                <path
+                  fill="#EA4335"
+                  d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.98 3.09c.95-2.85 3.6-4.96 6.73-4.96z"
+                />
+              </svg>
+            }
+            <span>{{ store.googleLoading() ? 'Conectando con Google...' : 'Continuar con Google' }}</span>
+          </button>
+
+          <div class="or-divider">
+            <span>o con tu correo</span>
+          </div>
+
+          <form [formGroup]="store.loginForm" (ngSubmit)="store.onSubmitLogin()" class="step-form">
+            <div class="form-field">
+              <label for="sf_login_email">Correo electrónico</label>
+              <input
+                id="sf_login_email"
+                type="email"
+                class="input input-lg"
+                formControlName="email"
+                placeholder="nombre@correo.com"
+                autocomplete="email"
+              />
+            </div>
+
+            <div class="form-field">
+              <label for="sf_login_pwd">Contraseña</label>
+              <div class="pwd-wrap">
+                <input
+                  id="sf_login_pwd"
+                  [type]="store.showPassword() ? 'text' : 'password'"
+                  class="input input-lg pwd-input"
+                  formControlName="password"
+                  placeholder="••••••••"
+                  autocomplete="current-password"
+                />
+                <button
+                  type="button"
+                  class="pwd-toggle"
+                  (click)="store.showPassword.set(!store.showPassword())"
+                  [attr.aria-label]="store.showPassword() ? 'Ocultar contraseña' : 'Ver contraseña'"
+                  [title]="store.showPassword() ? 'Ocultar contraseña' : 'Ver contraseña'"
+                >
+                  @if (store.showPassword()) {
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94" />
+                      <path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19" />
+                      <line x1="1" y1="1" x2="23" y2="23" />
+                    </svg>
+                  } @else {
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
+                      <circle cx="12" cy="12" r="3" />
+                    </svg>
+                  }
+                </button>
+              </div>
+            </div>
+
+            <button
+              type="submit"
+              class="btn btn-primary submit-lg"
+              [disabled]="store.loginForm.invalid || store.loading() || store.googleLoading()"
+            >
+              @if (store.loading()) {
+                <span class="sf-spinner sf-spinner-xs"></span>
+              }
+              <span>{{ store.loading() ? 'Iniciando sesión...' : 'Iniciar sesión' }}</span>
+            </button>
+          </form>
+
+          <div class="switch-mode-row">
+            <span>¿No tienes cuenta?</span>
+            <button type="button" class="switch-mode-btn" (click)="store.goToRegister()">
+              Crear cuenta
+            </button>
+          </div>
+        }
+
+        <!-- ======================================================= -->
+        <!-- PASO 1 REGISTRO: NOMBRE, APELLIDO, CORREO Y CONTRASEÑA  -->
+        <!-- ======================================================= -->
+        @if (store.step() === 'register') {
+          <div class="step-head">
+            <span class="step-pill">Paso 1 de 3</span>
+            <h1>Crear cuenta</h1>
+            <p>Te enviaremos un código de verificación a tu correo</p>
+          </div>
+
+          @if (store.errorMsg()) {
+            <div class="auth-error">{{ store.errorMsg() }}</div>
+          }
+
+          <button
+            type="button"
+            class="google-btn"
+            [disabled]="store.loading() || store.googleLoading()"
+            (click)="store.onContinueWithGoogle()"
+          >
+            @if (store.googleLoading()) {
+              <span class="sf-spinner sf-spinner-dark sf-spinner-xs"></span>
+            } @else {
+              <svg class="google-icon" viewBox="0 0 24 24" aria-hidden="true">
+                <path
+                  fill="#4285F4"
+                  d="M23.49 12.27c0-.79-.07-1.54-.19-2.27H12v4.51h6.47c-.29 1.48-1.14 2.73-2.4 3.58v3h3.86c2.26-2.09 3.56-5.17 3.56-8.82z"
+                />
+                <path
+                  fill="#34A853"
+                  d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.86-3c-1.08.72-2.45 1.16-4.07 1.16-3.13 0-5.78-2.11-6.73-4.96H1.29v3.09C3.26 21.3 7.31 24 12 24z"
+                />
+                <path
+                  fill="#FBBC05"
+                  d="M5.27 14.29c-.25-.72-.38-1.49-.38-2.29s.14-1.57.38-2.29V6.62H1.29a11.99 11.99 0 0 0 0 10.76l3.98-3.09z"
+                />
+                <path
+                  fill="#EA4335"
+                  d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.98 3.09c.95-2.85 3.6-4.96 6.73-4.96z"
+                />
+              </svg>
+            }
+            <span>{{ store.googleLoading() ? 'Conectando con Google...' : 'Registrarse con Google' }}</span>
+          </button>
+
+          <div class="or-divider">
+            <span>o con tu correo</span>
+          </div>
+
+          <form [formGroup]="store.registerForm" (ngSubmit)="store.onSubmitRegister()" class="step-form">
+            <div class="name-grid">
+              <div class="form-field">
+                <label for="sf_reg_first_name">Nombre</label>
+                <input
+                  id="sf_reg_first_name"
+                  type="text"
+                  class="input input-lg"
+                  formControlName="first_name"
+                  placeholder="Ej. Maikol"
+                  autocomplete="given-name"
+                />
+              </div>
+
+              <div class="form-field">
+                <label for="sf_reg_last_name">Apellido</label>
+                <input
+                  id="sf_reg_last_name"
+                  type="text"
+                  class="input input-lg"
+                  formControlName="last_name"
+                  placeholder="Ej. Pérez"
+                  autocomplete="family-name"
+                />
+              </div>
+            </div>
+
+            <div class="form-field">
+              <label for="sf_reg_email">Correo electrónico</label>
+              <input
+                id="sf_reg_email"
+                type="email"
+                class="input input-lg"
+                formControlName="email"
+                placeholder="nombre@correo.com"
+                autocomplete="email"
+              />
+            </div>
+
+            <div class="form-field">
+              <label for="sf_reg_pwd">Contraseña</label>
+              <div class="pwd-wrap">
+                <input
+                  id="sf_reg_pwd"
+                  [type]="store.showPassword() ? 'text' : 'password'"
+                  class="input input-lg pwd-input"
+                  formControlName="password"
+                  placeholder="Mínimo 8 caracteres, 1 mayúscula y 1 número"
+                  autocomplete="new-password"
+                />
+                <button
+                  type="button"
+                  class="pwd-toggle"
+                  (click)="store.showPassword.set(!store.showPassword())"
+                  [attr.aria-label]="store.showPassword() ? 'Ocultar contraseña' : 'Ver contraseña'"
+                  [title]="store.showPassword() ? 'Ocultar contraseña' : 'Ver contraseña'"
+                >
+                  @if (store.showPassword()) {
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94" />
+                      <path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19" />
+                      <line x1="1" y1="1" x2="23" y2="23" />
+                    </svg>
+                  } @else {
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
+                      <circle cx="12" cy="12" r="3" />
+                    </svg>
+                  }
+                </button>
+              </div>
+              <div class="pwd-rules">
+                <span [class.ok]="store.registerForm.controls.password.value.length >= 8">
+                  {{ store.registerForm.controls.password.value.length >= 8 ? '✓' : '•' }} Mínimo 8 caracteres
+                </span>
+                <span [class.ok]="store.hasUppercase(store.registerForm.controls.password.value)">
+                  {{ store.hasUppercase(store.registerForm.controls.password.value) ? '✓' : '•' }} 1 mayúscula
+                </span>
+                <span [class.ok]="store.hasDigit(store.registerForm.controls.password.value)">
+                  {{ store.hasDigit(store.registerForm.controls.password.value) ? '✓' : '•' }} 1 número
+                </span>
+              </div>
+            </div>
+
+            <button
+              type="submit"
+              class="btn btn-primary submit-lg"
+              [disabled]="store.registerForm.invalid || store.loading() || store.googleLoading()"
+            >
+              @if (store.loading()) {
+                <span class="sf-spinner sf-spinner-xs"></span>
+              }
+              <span>{{ store.loading() ? 'Enviando código...' : 'Continuar y enviar código' }}</span>
+            </button>
+          </form>
+
+          <div class="switch-mode-row">
+            <span>¿Ya tienes cuenta?</span>
+            <button type="button" class="switch-mode-btn" (click)="store.goToLogin()">
+              Iniciar sesión
+            </button>
+          </div>
+        }
+
+        <!-- ======================================================= -->
+        <!-- PASO 2 REGISTRO: VERIFICAR CÓDIGO CON TEMPORIZADOR      -->
+        <!-- ======================================================= -->
+        @if (store.step() === 'register-verify') {
+          <div class="step-head">
+            <span class="step-pill">Paso 2 de 3</span>
+            <h1>Verifica tu correo</h1>
+            <p>Introduce el código de 6 dígitos que enviamos a tu bandeja</p>
+          </div>
+
+          <div class="email-chip">
+            <span class="chip-mail">{{ store.activeEmail() }}</span>
+            <button type="button" class="chip-change" (click)="store.backToRegisterEdit()">
+              Cambiar
+            </button>
+          </div>
+
+          <div
+            class="code-timer-banner"
+            [class.warn]="store.codeRemainingSeconds() > 0 && store.codeRemainingSeconds() <= 60"
+            [class.expired]="store.codeRemainingSeconds() === 0"
+          >
+            @if (store.codeRemainingSeconds() > 0) {
+              <span>⏱ El código expira en <strong>{{ store.formattedCountdown() }}</strong></span>
+            } @else {
+              <span>El código ha expirado. Pulsa en reenviar para obtener uno nuevo.</span>
+            }
+          </div>
+
+          @if (store.errorMsg()) {
+            <div class="auth-error">{{ store.errorMsg() }}</div>
+          }
+
+          <form [formGroup]="store.verifyCodeForm" (ngSubmit)="store.onSubmitVerifyCode()" class="step-form">
+            <div class="form-field">
+              <label for="sf_verify_code">Código de verificación</label>
+              <input
+                id="sf_verify_code"
+                type="text"
+                inputmode="numeric"
+                maxlength="6"
+                class="input input-lg code-otp-input"
+                formControlName="code"
+                placeholder="000000"
+                autocomplete="one-time-code"
+                (input)="store.onCodeInput($event)"
+              />
+            </div>
+
+            <button
+              type="submit"
+              class="btn btn-primary submit-lg"
+              [disabled]="
+                store.verifyCodeForm.invalid ||
+                store.loading() ||
+                store.resendingCode() ||
+                store.codeRemainingSeconds() === 0
+              "
+            >
+              @if (store.loading()) {
+                <span class="sf-spinner sf-spinner-xs"></span>
+              }
+              <span>{{ store.loading() ? 'Verificando...' : 'Verificar código' }}</span>
+            </button>
+          </form>
+
+          <div class="switch-mode-row">
+            <span>¿No recibiste el correo?</span>
+            <button
+              type="button"
+              class="switch-mode-btn"
+              [disabled]="store.resendingCode() || store.loading()"
+              (click)="store.onResendVerificationCode()"
+            >
+              {{ store.resendingCode() ? 'Reenviando...' : 'Reenviar código' }}
+            </button>
+          </div>
+        }
+
+        <!-- ======================================================= -->
+        <!-- PASO 3 REGISTRO / REANUDAR: NOMBRE DE ESPACIO DE TRABAJO -->
+        <!-- ======================================================= -->
+        @if (store.step() === 'register-workspace') {
+          <div class="step-head">
+            <span class="step-pill">Paso 3 de 3</span>
+            <h1>Ponle nombre a tu espacio</h1>
+            <p>
+              Hola {{ store.pendingFullName() || 'bienvenido' }}, elige el nombre de tu espacio de trabajo
+            </p>
+          </div>
+
+          <div class="email-chip">
+            <span class="chip-mail">✓ {{ store.activeEmail() }}</span>
+            <button
+              type="button"
+              class="chip-change"
+              (click)="store.cancelPendingWorkspaceSetup()"
+            >
+              Usar otra cuenta
+            </button>
+          </div>
+
+          @if (store.errorMsg()) {
+            <div class="auth-error">{{ store.errorMsg() }}</div>
+          }
+
+          <form
+            [formGroup]="store.workspaceSetupForm"
+            (ngSubmit)="store.onSubmitCompleteWorkspace()"
+            class="step-form"
+          >
+            <div class="form-field">
+              <label for="sf_reg_ws_name">Nombre de tu espacio de trabajo</label>
+              <input
+                id="sf_reg_ws_name"
+                type="text"
+                class="input input-lg"
+                formControlName="store_name"
+                placeholder="Ej. Espacio de Maikol"
+              />
+            </div>
+
+            <button
+              type="submit"
+              class="btn btn-primary submit-lg"
+              [disabled]="store.workspaceSetupForm.invalid || store.loading()"
+            >
+              @if (store.loading()) {
+                <span class="sf-spinner sf-spinner-xs"></span>
+              }
+              <span>{{ store.loading() ? 'Creando espacio...' : 'Crear espacio y entrar' }}</span>
+            </button>
+          </form>
+        }
+
+        <!-- ======================================================= -->
+        <!-- VISTA INVITADO DETECTADO POR CORREO                     -->
+        <!-- ======================================================= -->
+        @if (store.step() === 'invited') {
+          <div class="step-head">
+            <h1>Tienes una invitación</h1>
+            <p>Asigna tu contraseña para entrar como invitado</p>
+          </div>
+
+          <div class="email-chip">
+            <span class="chip-mail">{{ store.activeEmail() }}</span>
+            <button type="button" class="chip-change" (click)="store.goToLogin()">Cambiar</button>
+          </div>
+
+          <div class="invite-spotlight">
+            <div class="inv-avatar">{{ store.storeInitials(store.invitedStoreNames()[0] || 'Espacio') }}</div>
+            <div class="inv-text">
+              <span class="inv-eyebrow">INVITACIÓN PENDIENTE</span>
+              <strong>{{ store.invitedStoreNames().join(' · ') }}</strong>
+            </div>
+          </div>
+
+          @if (store.errorMsg()) {
+            <div class="auth-error">{{ store.errorMsg() }}</div>
+          }
+
+          <form [formGroup]="store.invitedForm" (ngSubmit)="store.onSubmitInvited()" class="step-form">
+            <div class="form-field">
+              <label for="sf_inv_name">Tu nombre</label>
+              <input
+                id="sf_inv_name"
+                type="text"
+                class="input input-lg"
+                formControlName="full_name"
+                placeholder="Tu nombre y apellido"
+                autocomplete="name"
+              />
+            </div>
+
+            <div class="form-field">
+              <label for="sf_inv_pwd">Asignar contraseña</label>
+              <div class="pwd-wrap">
+                <input
+                  id="sf_inv_pwd"
+                  [type]="store.showPassword() ? 'text' : 'password'"
+                  class="input input-lg pwd-input"
+                  formControlName="password"
+                  placeholder="Mínimo 8 caracteres (letras y números)"
+                  autocomplete="new-password"
+                />
+                <button
+                  type="button"
+                  class="pwd-toggle"
+                  (click)="store.showPassword.set(!store.showPassword())"
+                  [attr.aria-label]="store.showPassword() ? 'Ocultar contraseña' : 'Ver contraseña'"
+                  [title]="store.showPassword() ? 'Ocultar contraseña' : 'Ver contraseña'"
+                >
+                  @if (store.showPassword()) {
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94" />
+                      <path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19" />
+                      <line x1="1" y1="1" x2="23" y2="23" />
+                    </svg>
+                  } @else {
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
+                      <circle cx="12" cy="12" r="3" />
+                    </svg>
+                  }
+                </button>
+              </div>
+              <div class="pwd-rules">
+                <span [class.ok]="store.invitedForm.controls.password.value.length >= 8">
+                  {{ store.invitedForm.controls.password.value.length >= 8 ? '✓' : '•' }} Mínimo 8 caracteres
+                </span>
+                <span [class.ok]="store.hasUppercase(store.invitedForm.controls.password.value)">
+                  {{ store.hasUppercase(store.invitedForm.controls.password.value) ? '✓' : '•' }} 1 mayúscula
+                </span>
+                <span [class.ok]="store.hasDigit(store.invitedForm.controls.password.value)">
+                  {{ store.hasDigit(store.invitedForm.controls.password.value) ? '✓' : '•' }} 1 número
+                </span>
+              </div>
+            </div>
+
+            <button
+              type="submit"
+              class="btn btn-primary submit-lg"
+              [disabled]="store.invitedForm.invalid || store.loading()"
+            >
+              @if (store.loading()) {
+                <span class="sf-spinner sf-spinner-xs"></span>
+              }
+              <span>{{ store.loading() ? 'Entrando...' : 'Guardar contraseña y entrar' }}</span>
+            </button>
+          </form>
+
+          <div class="alt-action">
+            <button type="button" class="alt-link" (click)="store.switchToCreateOwnWorkspace()">
+              ¿Prefieres crear tu propio espacio independiente?
+            </button>
+          </div>
+        }
+
+        <!-- ======================================================= -->
+        <!-- PASO REGISTRO NUEVO CON GOOGLE (SOLO PIDE ESPACIO)      -->
+        <!-- ======================================================= -->
+        @if (store.step() === 'google-workspace') {
+          <div class="step-head">
+            <h1>Crea tu espacio</h1>
+            <p>Hola {{ store.googleVerifiedName() }}, ponle nombre a tu espacio de trabajo</p>
+          </div>
+
+          <div class="email-chip">
+            <span class="chip-mail">✓ {{ store.activeEmail() }}</span>
+            <button type="button" class="chip-change" (click)="store.goToLogin()">Cambiar</button>
+          </div>
+
+          @if (store.errorMsg()) {
+            <div class="auth-error">{{ store.errorMsg() }}</div>
+          }
+
+          <form
+            [formGroup]="store.googleWorkspaceForm"
+            (ngSubmit)="store.onSubmitGoogleWorkspace()"
+            class="step-form"
+          >
+            <div class="form-field">
+              <label for="sf_google_ws">Nombre de tu espacio</label>
+              <input
+                id="sf_google_ws"
+                type="text"
+                class="input input-lg"
+                formControlName="store_name"
+                placeholder="Ej. Maikol o nombre de tu espacio"
+              />
+            </div>
+
+            <button
+              type="submit"
+              class="btn btn-primary submit-lg"
+              [disabled]="store.googleWorkspaceForm.invalid || store.googleLoading()"
+            >
+              @if (store.googleLoading()) {
+                <span class="sf-spinner sf-spinner-xs"></span>
+              }
+              <span>{{ store.googleLoading() ? 'Creando espacio...' : 'Crear espacio y entrar' }}</span>
+            </button>
+          </form>
+        }
+
+        <!-- ======================================================= -->
+        <!-- SELECTOR DE ESPACIO (SI PERTENECE A 2 O MÁS ESPACIOS)   -->
+        <!-- ======================================================= -->
+        @if (store.step() === 'pick-workspace') {
+          <app-login-workspace-picker
+            [workspaces]="store.workspaces()"
+            [loading]="store.loading()"
+            (selectWorkspace)="store.enterWorkspace($event)"
+          />
+        }
+      </div>
+    </div>

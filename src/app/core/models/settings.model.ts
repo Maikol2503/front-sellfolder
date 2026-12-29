@@ -17,7 +17,6 @@ export interface TenantSettings {
   ai_prompt: string;
   default_ai_prompt: string;
   is_default_ai_prompt: boolean;
-  extra_settings: Record<string, unknown>;
   updated_at: string;
 }
 
@@ -29,7 +28,6 @@ export interface UpdateTenantSettingsRequest {
   image_output_format?: ImageOutputFormat;
   ai_custom_prompt?: string | null;
   reset_ai_prompt_to_default?: boolean;
-  extra_settings?: Record<string, unknown>;
 }
 
 export interface ImageOptimizationTestResult {

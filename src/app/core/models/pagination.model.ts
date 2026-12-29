@@ -4,4 +4,5 @@ export interface PaginatedResponse<T> {
   limit: number;
   offset: number;
   has_more: boolean;
+  next_cursor?: string | null;
 }

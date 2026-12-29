@@ -25,7 +25,9 @@ import {
   LoginRequest,
   MeResponse,
   MembershipSummary,
+  PermissionIdentifier,
   PermissionKey,
+  PermissionScope,
   Permissions,
   RegisterCompleteWorkspaceRequest,
   RegisterOwnerRequest,
@@ -40,6 +42,24 @@ import {
 
 import { PhotoService } from './photo.service';
 import { ToastService } from './toast.service';
+
+const LEGACY_TO_SCOPE: Record<PermissionKey, PermissionScope> = {
+  can_view: 'catalog:view',
+  can_take: 'catalog:take',
+  can_create: 'catalog:create',
+  can_edit: 'catalog:edit',
+  can_delete: 'catalog:delete',
+  can_manage_team: 'team:manage',
+};
+
+const SCOPE_TO_LEGACY: Partial<Record<PermissionScope, PermissionKey>> = {
+  'catalog:view': 'can_view',
+  'catalog:take': 'can_take',
+  'catalog:create': 'can_create',
+  'catalog:edit': 'can_edit',
+  'catalog:delete': 'can_delete',
+  'team:manage': 'can_manage_team',
+};
 
 const ACCESS_TOKEN_KEY = 'sf_access_token';
 const REFRESH_TOKEN_KEY = 'sf_refresh_token';
@@ -94,12 +114,28 @@ export class AuthService {
     }
   }
 
-  hasPermission(permission: PermissionKey): boolean {
+  hasPermission(permission: PermissionIdentifier): boolean {
     const perms = this.permissions();
     if (!perms) {
       return false;
     }
-    return perms.is_owner || Boolean(perms[permission]);
+    if (perms.is_owner) {
+      return true;
+    }
+    const normalizedScope: PermissionScope =
+      permission in LEGACY_TO_SCOPE
+        ? LEGACY_TO_SCOPE[permission as PermissionKey]
+        : (permission as PermissionScope);
+
+    if (Array.isArray(perms.scopes)) {
+      return perms.scopes.includes(normalizedScope);
+    }
+    const legacyKey = SCOPE_TO_LEGACY[normalizedScope];
+    return legacyKey ? Boolean(perms[legacyKey]) : false;
+  }
+
+  hasScope(scope: PermissionScope): boolean {
+    return this.hasPermission(scope);
   }
 
   isDefinitiveAuthError(err: unknown): boolean {

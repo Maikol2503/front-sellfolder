@@ -1,0 +1,212 @@
+<form class="create-panel" (submit)="onSubmit($event)">
+  <div class="panel-head">
+    <h2>Nueva venta</h2>
+    <span class="panel-hint">Solo el precio es obligatorio; el SKU enlaza la portada automáticamente si existe en tu catálogo.</span>
+  </div>
+
+  <!-- SKU opcional con previsualización instantánea de producto y foto de portada -->
+  <div class="sku-row">
+    <label class="field sku-field">
+      <span>SKU del producto (opcional)</span>
+      <input
+        type="text"
+        class="field-input"
+        name="sku"
+        [(ngModel)]="sku"
+        (ngModelChange)="onSkuChanged($event)"
+        placeholder="Ej. 1234 — déjalo vacío si no está en tu catálogo"
+        autocomplete="off"
+      />
+    </label>
+
+    @if (lookingUpSku()) {
+      <div class="sku-preview sku-preview-loading">Buscando SKU...</div>
+    } @else if (skuMatch(); as match) {
+      @if (match.found) {
+        <div class="sku-preview sku-preview-found" [class.sku-preview-warn]="match.has_active_sale">
+          <div class="sku-thumb">
+            @if (match.cover_photo_id) {
+              <app-secure-img
+                [photoId]="match.cover_photo_id"
+                variant="thumb"
+                [alt]="match.product_title || match.sku"
+              />
+            } @else {
+              <span>📦</span>
+            }
+          </div>
+          <div class="sku-meta">
+            <strong>#{{ match.product_code }} · {{ match.product_title || 'Producto sin título' }}</strong>
+            @if (match.has_active_sale) {
+              <span class="sku-warn-text">Este producto ya tiene una venta activa registrada.</span>
+            } @else {
+              <span class="sku-ok-text">Se enlazará su foto de portada y se marcará como vendido.</span>
+            }
+          </div>
+        </div>
+      } @else if (sku.trim()) {
+        <div class="sku-preview sku-preview-ext">
+          <span>Sin producto #{{ sku.trim() }} en catálogo · Se guardará como venta externa para organizar etiqueta y envío.</span>
+        </div>
+      }
+    }
+  </div>
+
+  <div class="form-grid">
+    <label class="field">
+      <span>Vendedor</span>
+      <select class="field-input" name="sellerUserId" [(ngModel)]="sellerUserId">
+        @for (seller of sellers(); track seller.id) {
+          <option [value]="seller.id">{{ seller.full_name }}</option>
+        }
+      </select>
+    </label>
+
+    <label class="field">
+      <span>Lugar de venta</span>
+      <select
+        class="field-input"
+        name="channelChoice"
+        [(ngModel)]="channelChoice"
+      >
+        @for (opt of channelOptions(); track opt.value) {
+          <option [value]="opt.value">{{ opt.label }}</option>
+        }
+        <option value="__custom__">Otro lugar...</option>
+      </select>
+    </label>
+
+    @if (channelChoice === '__custom__') {
+      <label class="field field-wide">
+        <span>Nombre del lugar de venta</span>
+        <input
+          type="text"
+          class="field-input"
+          name="customMarketplace"
+          [(ngModel)]="customMarketplaceName"
+          placeholder="Ej. Depop, eBay, Feria..."
+          required
+        />
+      </label>
+    }
+
+    <label class="field">
+      <span>Precio de venta (€) *</span>
+      <input
+        type="number"
+        step="0.01"
+        min="0"
+        class="field-input"
+        name="salePrice"
+        [(ngModel)]="salePrice"
+        placeholder="0.00"
+        required
+      />
+    </label>
+
+    <label class="field">
+      <span>Fecha de venta</span>
+      <input
+        type="datetime-local"
+        class="field-input"
+        name="soldAtLocal"
+        [(ngModel)]="soldAtLocal"
+      />
+    </label>
+
+    @if (!skuMatch()?.found) {
+      <label class="field field-wide">
+        <span>Descripción corta de la prenda (opcional)</span>
+        <input
+          type="text"
+          class="field-input"
+          name="externalTitle"
+          [(ngModel)]="externalTitle"
+          placeholder="Ej. Sudadera azul talla M (para identificar qué va con esta etiqueta)"
+        />
+      </label>
+    }
+
+    <label class="field field-wide">
+      <span>URL de etiqueta de envío (opcional)</span>
+      <input
+        type="url"
+        class="field-input"
+        name="labelUrl"
+        [(ngModel)]="labelUrl"
+        placeholder="https://... (si tienes enlace directo a la etiqueta)"
+      />
+    </label>
+
+    <!-- Adjuntos opcionales en píldoras limpias -->
+    <div class="field field-wide">
+      <span>Archivos opcionales (privados)</span>
+      <div class="uploads-strip">
+        <label class="upload-pill" [class.has-file]="!!labelFile()">
+          <span>🏷️ {{ labelFile() ? labelFile()!.name : 'Foto o PDF de etiqueta' }}</span>
+          <input
+            type="file"
+            accept="application/pdf,image/jpeg,image/png,image/webp"
+            (change)="onPickFile($event, 'shipping_label')"
+            hidden
+          />
+          @if (labelFile()) {
+            <button type="button" class="clear-file" (click)="clearFile($event, 'shipping_label')">✕</button>
+          }
+        </label>
+
+        <label class="upload-pill" [class.has-file]="!!packagePhotoFile()">
+          <span>📦 {{ packagePhotoFile() ? packagePhotoFile()!.name : 'Foto del paquete (opcional)' }}</span>
+          <input
+            type="file"
+            accept="image/jpeg,image/png,image/webp"
+            (change)="onPickFile($event, 'package_evidence')"
+            hidden
+          />
+          @if (packagePhotoFile()) {
+            <button type="button" class="clear-file" (click)="clearFile($event, 'package_evidence')">✕</button>
+          }
+        </label>
+
+        @if (!skuMatch()?.cover_photo_id) {
+          <label class="upload-pill" [class.has-file]="!!itemPhotoFile()">
+            <span>👕 {{ itemPhotoFile() ? itemPhotoFile()!.name : 'Foto de la prenda (opcional)' }}</span>
+            <input
+              type="file"
+              accept="image/jpeg,image/png,image/webp"
+              (change)="onPickFile($event, 'item_reference')"
+              hidden
+            />
+            @if (itemPhotoFile()) {
+              <button type="button" class="clear-file" (click)="clearFile($event, 'item_reference')">✕</button>
+            }
+          </label>
+        }
+      </div>
+    </div>
+
+    <label class="field field-wide">
+      <span>Notas adicionales (opcional)</span>
+      <input
+        type="text"
+        class="field-input"
+        name="notes"
+        [(ngModel)]="notes"
+        placeholder="Ej. Punto de entrega, notas para el empaquetador..."
+      />
+    </label>
+  </div>
+
+  <div class="form-footer">
+    <button type="button" class="btn btn-subtle" (click)="cancel.emit()">
+      Cancelar
+    </button>
+    <button
+      type="submit"
+      class="btn btn-primary"
+      [disabled]="saving() || !!skuMatch()?.has_active_sale"
+    >
+      {{ saving() ? 'Guardando...' : 'Guardar venta' }}
+    </button>
+  </div>
+</form>

@@ -1,0 +1,315 @@
+import { Injectable, computed, inject, signal } from '@angular/core';
+import { firstValueFrom } from 'rxjs';
+
+import {
+  SaleAttachment,
+  ShipmentQueueItem,
+  ShipmentStatus,
+  TenantCarrier,
+} from '../../core/models/commerce.model';
+import { AuthService } from '../../core/services/auth.service';
+import { FulfillmentService } from '../../core/services/fulfillment.service';
+import { SalesService } from '../../core/services/sales.service';
+import { ToastService } from '../../core/services/toast.service';
+
+export interface ShipmentDraft {
+  carrier_id: string;
+  tracking_number: string;
+  packer_notes: string;
+}
+
+@Injectable()
+export class FulfillmentQueueStore {
+  private readonly auth = inject(AuthService);
+  private readonly fulfillmentService = inject(FulfillmentService);
+  private readonly salesService = inject(SalesService);
+  private readonly toast = inject(ToastService);
+
+  readonly loading = signal(true);
+  readonly items = signal<ShipmentQueueItem[]>([]);
+  readonly counts = signal<Record<string, number>>({});
+  readonly carriers = signal<TenantCarrier[]>([]);
+  readonly statusFilter = signal<ShipmentStatus | null>('pending_pack');
+  readonly searchQuery = signal('');
+  readonly busyId = signal<string | null>(null);
+  readonly seedingCarriers = signal(false);
+
+  readonly canPack = computed(
+    () => this.auth.hasPermission('fulfillment:pack') || this.auth.hasPermission('sales:manage')
+  );
+  readonly canPrintLabel = computed(
+    () =>
+      this.auth.hasPermission('fulfillment:print_label') ||
+      this.auth.hasPermission('fulfillment:pack') ||
+      this.auth.hasPermission('sales:manage')
+  );
+  readonly canSeedCarriers = computed(
+    () => this.auth.hasPermission('sales:manage') && this.carriers().length === 0
+  );
+
+  private readonly drafts = new Map<string, ShipmentDraft>();
+  private streamAbort: AbortController | null = null;
+  private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+  private destroyed = false;
+
+  init(): void {
+    this.destroyed = false;
+    this.loadCarriers();
+    this.loadQueue();
+    this.connectLiveStream();
+  }
+
+  destroy(): void {
+    this.destroyed = true;
+    this.disconnectLiveStream();
+  }
+
+  private disconnectLiveStream(): void {
+    if (this.reconnectTimer) {
+      clearTimeout(this.reconnectTimer);
+      this.reconnectTimer = null;
+    }
+    if (this.streamAbort) {
+      this.streamAbort.abort();
+      this.streamAbort = null;
+    }
+  }
+
+  private connectLiveStream(): void {
+    if (this.destroyed || typeof fetch === 'undefined') {
+      return;
+    }
+    const token = this.auth.accessToken();
+    if (!token) {
+      return;
+    }
+    this.disconnectLiveStream();
+    const controller = new AbortController();
+    this.streamAbort = controller;
+
+    void fetch(this.fulfillmentService.streamUrl, {
+      method: 'GET',
+      headers: {
+        Authorization: `Bearer ${token}`,
+        Accept: 'text/event-stream',
+      },
+      signal: controller.signal,
+    })
+      .then(async (resp) => {
+        if (!resp.ok || !resp.body) {
+          throw new Error(`SSE status ${resp.status}`);
+        }
+        const reader = resp.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = '';
+        while (!this.destroyed) {
+          const { done, value } = await reader.read();
+          if (done) {
+            break;
+          }
+          buffer += decoder.decode(value, { stream: true });
+          const frames = buffer.split('\n\n');
+          buffer = frames.pop() ?? '';
+          for (const frame of frames) {
+            if (frame.includes('event: queue_updated')) {
+              this.loadQueue();
+            }
+          }
+        }
+      })
+      .catch(() => {
+        // Reintento suave si no fue cancelado manualmente
+      })
+      .finally(() => {
+        if (!this.destroyed && this.streamAbort === controller) {
+          this.reconnectTimer = setTimeout(() => this.connectLiveStream(), 8000);
+        }
+      });
+  }
+
+  loadCarriers(): void {
+    this.salesService.listCarriers(true).subscribe({
+      next: (res) => this.carriers.set(res.items),
+      error: () => {},
+    });
+  }
+
+  seedDefaultCarriers(): void {
+    this.seedingCarriers.set(true);
+    this.salesService.seedDefaultCarriers().subscribe({
+      next: (res) => {
+        this.carriers.set(res.items);
+        this.toast.success('Transportistas habituales añadidos.');
+        this.seedingCarriers.set(false);
+      },
+      error: () => {
+        this.toast.error('No se pudieron cargar los transportistas.');
+        this.seedingCarriers.set(false);
+      },
+    });
+  }
+
+  loadQueue(): void {
+    this.loading.set(true);
+    this.fulfillmentService
+      .listShipments({
+        status: this.statusFilter(),
+        q: this.searchQuery(),
+        limit: 100,
+      })
+      .subscribe({
+        next: (res) => {
+          this.items.set(res.items);
+          this.counts.set(res.counts_by_status);
+          for (const item of res.items) {
+            this.drafts.set(item.id, {
+              carrier_id: item.carrier_id || '',
+              tracking_number: item.tracking_number || '',
+              packer_notes: item.packer_notes || '',
+            });
+          }
+          this.loading.set(false);
+        },
+        error: () => {
+          this.toast.error('Error cargando la cola de empaquetado.');
+          this.loading.set(false);
+        },
+      });
+  }
+
+  setStatusFilter(status: ShipmentStatus | null): void {
+    this.statusFilter.set(status);
+    this.loadQueue();
+  }
+
+  setSearch(q: string): void {
+    this.searchQuery.set(q);
+    this.loadQueue();
+  }
+
+  draftFor(item: ShipmentQueueItem): ShipmentDraft {
+    let draft = this.drafts.get(item.id);
+    if (!draft) {
+      draft = {
+        carrier_id: item.carrier_id || '',
+        tracking_number: item.tracking_number || '',
+        packer_notes: item.packer_notes || '',
+      };
+      this.drafts.set(item.id, draft);
+    }
+    return draft;
+  }
+
+  async printPrivateAttachment(item: ShipmentQueueItem, att: SaleAttachment): Promise<void> {
+    try {
+      const resolved = await this.salesService.resolveAttachmentViewUrl(item.sale_id, att.id, false);
+      const win = window.open(resolved.url, '_blank', 'noopener,noreferrer');
+      if (win) {
+        win.focus();
+      }
+      if (resolved.isObjectUrl) {
+        setTimeout(() => URL.revokeObjectURL(resolved.url), 60_000);
+      }
+      const updated = await firstValueFrom(this.fulfillmentService.markLabelPrinted(item.id));
+      this.replaceItem(updated);
+      this.toast.success('Etiqueta abierta y registrada como impresa.');
+    } catch {
+      this.toast.error('No se pudo abrir la etiqueta privada.');
+    }
+  }
+
+  async printExternalLabelUrl(item: ShipmentQueueItem): Promise<void> {
+    if (!item.shipping_label_url) {
+      return;
+    }
+    window.open(item.shipping_label_url, '_blank', 'noopener,noreferrer');
+    try {
+      const updated = await firstValueFrom(this.fulfillmentService.markLabelPrinted(item.id));
+      this.replaceItem(updated);
+      this.toast.success('Impresión de etiqueta registrada.');
+    } catch {
+      this.toast.error('No se pudo registrar la impresión.');
+    }
+  }
+
+  async openAttachment(saleId: string, att: SaleAttachment): Promise<void> {
+    try {
+      const resolved = await this.salesService.resolveAttachmentViewUrl(saleId, att.id, false);
+      window.open(resolved.url, '_blank', 'noopener,noreferrer');
+      if (resolved.isObjectUrl) {
+        setTimeout(() => URL.revokeObjectURL(resolved.url), 60_000);
+      }
+    } catch {
+      this.toast.error('No se pudo abrir el archivo adjunto.');
+    }
+  }
+
+  uploadPackageEvidence(item: ShipmentQueueItem, file: File): void {
+    this.busyId.set(item.id);
+    this.salesService.uploadAttachment(item.sale_id, 'package_evidence', file).subscribe({
+      next: () => {
+        this.toast.success('Foto de evidencia del paquete guardada.');
+        this.busyId.set(null);
+        this.loadQueue();
+      },
+      error: (err) => {
+        this.toast.error(err?.error?.detail || 'No se pudo subir la foto del paquete.');
+        this.busyId.set(null);
+      },
+    });
+  }
+
+  saveDetails(item: ShipmentQueueItem): void {
+    const draft = this.draftFor(item);
+    this.busyId.set(item.id);
+    this.fulfillmentService
+      .updateShipment(item.id, {
+        carrier_id: draft.carrier_id || null,
+        tracking_number: draft.tracking_number.trim() || null,
+        packer_notes: draft.packer_notes.trim() || null,
+      })
+      .subscribe({
+        next: (updated) => {
+          this.replaceItem(updated);
+          this.toast.success('Datos del envío guardados.');
+          this.busyId.set(null);
+        },
+        error: () => {
+          this.toast.error('No se pudieron guardar los datos.');
+          this.busyId.set(null);
+        },
+      });
+  }
+
+  transitionStatus(item: ShipmentQueueItem, nextStatus: ShipmentStatus): void {
+    const draft = this.draftFor(item);
+    this.busyId.set(item.id);
+    this.fulfillmentService
+      .updateShipment(item.id, {
+        status: nextStatus,
+        carrier_id: draft.carrier_id || null,
+        tracking_number: draft.tracking_number.trim() || null,
+        packer_notes: draft.packer_notes.trim() || null,
+      })
+      .subscribe({
+        next: () => {
+          this.toast.success(`Pedido ${item.sale_code} actualizado.`);
+          this.busyId.set(null);
+          this.loadQueue();
+        },
+        error: () => {
+          this.toast.error('No se pudo actualizar el estado del envío.');
+          this.busyId.set(null);
+        },
+      });
+  }
+
+  private replaceItem(updated: ShipmentQueueItem): void {
+    this.items.update((list) => list.map((it) => (it.id === updated.id ? updated : it)));
+    this.drafts.set(updated.id, {
+      carrier_id: updated.carrier_id || '',
+      tracking_number: updated.tracking_number || '',
+      packer_notes: updated.packer_notes || '',
+    });
+  }
+}

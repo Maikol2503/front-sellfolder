@@ -6,6 +6,7 @@ import { Observable } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import {
   AIGenerateFolderResponse,
+  AiPromptTemplateListResponse,
   CreateFolderRequest,
   CreateProductRequest,
   Folder,
@@ -27,6 +28,7 @@ export interface ListProductsQuery {
   only_trashed?: boolean;
   limit?: number;
   offset?: number;
+  cursor?: string | null;
 }
 
 @Injectable({ providedIn: 'root' })
@@ -70,7 +72,11 @@ export class CatalogService {
   listProducts(query: ListProductsQuery = {}): Observable<PaginatedResponse<ProductSummary>> {
     let params = new HttpParams()
       .set('limit', query.limit ?? 24)
-      .set('offset', query.offset ?? 0);
+      .set('offset', query.cursor ? 0 : (query.offset ?? 0));
+
+    if (query.cursor) {
+      params = params.set('cursor', query.cursor);
+    }
 
     if (query.q?.trim()) {
       params = params.set('q', query.q.trim());
@@ -193,14 +199,26 @@ export class CatalogService {
     return this.http.delete<void>(`${this.foldersApi}/${folderId}/permanent`);
   }
 
+  private readonly aiTemplatesApi = `${environment.apiUrl}/ai-templates`;
+
+  listAiPromptTemplates(onlyActive = true): Observable<AiPromptTemplateListResponse> {
+    const params = new HttpParams().set('only_active', String(onlyActive));
+    return this.http.get<AiPromptTemplateListResponse>(this.aiTemplatesApi, { params });
+  }
+
   generateFolderDetailsWithAi(
     folderId: string,
-    extraInstructions?: string
+    extraInstructions?: string,
+    templateId?: string
   ): Observable<AIGenerateFolderResponse> {
+    const body: { extra_instructions?: string; template_id?: string } = {};
     const cleaned = extraInstructions?.trim();
+    if (cleaned) body.extra_instructions = cleaned;
+    const cleanedTpl = templateId?.trim();
+    if (cleanedTpl) body.template_id = cleanedTpl;
     return this.http.post<AIGenerateFolderResponse>(
       `${this.foldersApi}/${folderId}/generate-ai`,
-      cleaned ? { extra_instructions: cleaned } : {}
+      body
     );
   }
 
@@ -212,6 +230,7 @@ export class CatalogService {
       productId?: string;
       folderId?: string;
       extraInstructions?: string;
+      templateId?: string;
     }
   ): Observable<AIGenerateFolderResponse> {
     const form = new FormData();
@@ -228,6 +247,9 @@ export class CatalogService {
     }
     if (opts?.extraInstructions?.trim()) {
       form.append('extra_instructions', opts.extraInstructions.trim());
+    }
+    if (opts?.templateId?.trim()) {
+      form.append('template_id', opts.templateId.trim());
     }
     return this.http.post<AIGenerateFolderResponse>(
       `${this.foldersApi}/generate-ai-preview`,

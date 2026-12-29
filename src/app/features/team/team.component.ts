@@ -3,17 +3,120 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { Component, OnInit, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 
+import { PermissionScope } from '../../core/models/auth.model';
 import {
   CreateInvitationRequest,
   Invitation,
   InvitationStatus,
   TeamMember,
+  TenantRoleTemplate,
   UpdateInvitationPermissionsRequest,
   UpdateMemberPermissionsRequest,
 } from '../../core/models/team.model';
 import { AuthService } from '../../core/services/auth.service';
 import { TeamService } from '../../core/services/team.service';
 import { ToastService } from '../../core/services/toast.service';
+
+interface ScopeOption {
+  code: PermissionScope;
+  module: 'catalog' | 'sales' | 'fulfillment' | 'team';
+  shortLabel: string;
+  fullLabel: string;
+  ownerOnly?: boolean;
+}
+
+const SCOPE_OPTIONS: ScopeOption[] = [
+  {
+    code: 'catalog:view',
+    module: 'catalog',
+    shortLabel: 'Ver catálogo',
+    fullLabel: 'Ver productos y copiar títulos/descripciones',
+  },
+  {
+    code: 'catalog:take',
+    module: 'catalog',
+    shortLabel: 'Apartar / Bajar',
+    fullLabel: 'Apartar carpetas, marcar publicado/vendido y descargar fotos',
+  },
+  {
+    code: 'catalog:create',
+    module: 'catalog',
+    shortLabel: 'Subir / Crear',
+    fullLabel: 'Subir fotos y crear productos o carpetas nuevas',
+  },
+  {
+    code: 'catalog:edit',
+    module: 'catalog',
+    shortLabel: 'Editar fichas',
+    fullLabel: 'Editar códigos, títulos, descripciones, precios y usar IA',
+  },
+  {
+    code: 'catalog:delete',
+    module: 'catalog',
+    shortLabel: 'Eliminar',
+    fullLabel: 'Eliminar fotos, carpetas o productos (papelera)',
+  },
+  {
+    code: 'sales:view',
+    module: 'sales',
+    shortLabel: 'Ver ventas',
+    fullLabel: 'Ver historial y detalle de ventas',
+  },
+  {
+    code: 'sales:create',
+    module: 'sales',
+    shortLabel: 'Registrar venta',
+    fullLabel: 'Registrar nuevas ventas internas o externas',
+  },
+  {
+    code: 'sales:manage',
+    module: 'sales',
+    shortLabel: 'Gestionar ventas',
+    fullLabel: 'Editar, cancelar y administrar ventas',
+  },
+  {
+    code: 'fulfillment:view',
+    module: 'fulfillment',
+    shortLabel: 'Ver empaquetado',
+    fullLabel: 'Ver cola de empaquetado y envíos',
+  },
+  {
+    code: 'fulfillment:pack',
+    module: 'fulfillment',
+    shortLabel: 'Empaquetar',
+    fullLabel: 'Marcar paquetes como empaquetados/enviados y añadir notas',
+  },
+  {
+    code: 'fulfillment:print_label',
+    module: 'fulfillment',
+    shortLabel: 'Etiquetas',
+    fullLabel: 'Ver e imprimir etiquetas de envío privadas',
+  },
+  {
+    code: 'team:manage',
+    module: 'team',
+    shortLabel: 'Invitados',
+    fullLabel: 'Gestionar invitados y enviar invitaciones',
+    ownerOnly: true,
+  },
+];
+
+const MODULE_VIEW_DEP: Partial<Record<PermissionScope, PermissionScope>> = {
+  'catalog:take': 'catalog:view',
+  'catalog:create': 'catalog:view',
+  'catalog:edit': 'catalog:view',
+  'catalog:delete': 'catalog:view',
+  'sales:create': 'sales:view',
+  'sales:manage': 'sales:view',
+  'fulfillment:pack': 'fulfillment:view',
+  'fulfillment:print_label': 'fulfillment:view',
+};
+
+const VIEW_TO_DEPENDENTS: Partial<Record<PermissionScope, PermissionScope[]>> = {
+  'catalog:view': ['catalog:take', 'catalog:create', 'catalog:edit', 'catalog:delete'],
+  'sales:view': ['sales:create', 'sales:manage'],
+  'fulfillment:view': ['fulfillment:pack', 'fulfillment:print_label'],
+};
 
 @Component({
   selector: 'app-team',
@@ -67,71 +170,34 @@ import { ToastService } from '../../core/services/toast.service';
             </div>
 
             <div class="checks-box">
-              <div class="checks-title">Permisos del invitado</div>
+              <div class="checks-title">Plantillas rápidas de rol (1 clic)</div>
+              @if (roleTemplates().length > 0) {
+                <div class="role-templates-row">
+                  @for (role of roleTemplates(); track role.id) {
+                    <button
+                      type="button"
+                      class="role-pill-btn"
+                      [class.role-pill-active]="matchesRole(createScopes(), role)"
+                      [title]="role.description || role.name"
+                      (click)="applyRoleToCreate(role)"
+                    >
+                      {{ role.name }}
+                    </button>
+                  }
+                </div>
+              }
 
-              <label class="check-item">
-                <input
-                  type="checkbox"
-                  name="canView"
-                  [(ngModel)]="canView"
-                  (change)="onCreateCheckChanged('can_view')"
-                />
-                <span>Ver productos y copiar títulos/descripciones</span>
-              </label>
+              <div class="checks-title checks-subhead">Permisos individuales</div>
 
-              <label class="check-item">
-                <input
-                  type="checkbox"
-                  name="canTake"
-                  [(ngModel)]="canTake"
-                  [disabled]="!canGrant('can_take')"
-                  (change)="onCreateCheckChanged('can_take')"
-                />
-                <span>Apartar carpetas, marcar publicado/vendido y descargar fotos</span>
-              </label>
-
-              <label class="check-item">
-                <input
-                  type="checkbox"
-                  name="canDelete"
-                  [(ngModel)]="canDelete"
-                  [disabled]="!canGrant('can_delete')"
-                  (change)="onCreateCheckChanged('can_delete')"
-                />
-                <span>Eliminar fotos, carpetas o productos (papelera)</span>
-              </label>
-
-              <label class="check-item">
-                <input
-                  type="checkbox"
-                  name="canCreate"
-                  [(ngModel)]="canCreate"
-                  [disabled]="!canGrant('can_create')"
-                  (change)="onCreateCheckChanged('can_create')"
-                />
-                <span>Subir fotos y crear productos o carpetas nuevas</span>
-              </label>
-
-              <label class="check-item">
-                <input
-                  type="checkbox"
-                  name="canEdit"
-                  [(ngModel)]="canEdit"
-                  [disabled]="!canGrant('can_edit')"
-                  (change)="onCreateCheckChanged('can_edit')"
-                />
-                <span>Editar códigos, títulos, descripciones, precios y usar IA</span>
-              </label>
-
-              @if (auth.isOwner()) {
+              @for (opt of visibleScopeOptions(); track opt.code) {
                 <label class="check-item">
                   <input
                     type="checkbox"
-                    name="canManageTeam"
-                    [(ngModel)]="canManageTeam"
-                    (change)="onCreateCheckChanged('can_manage_team')"
+                    [checked]="hasInSet(createScopes(), opt.code)"
+                    [disabled]="!canGrantScope(opt.code)"
+                    (change)="onToggleCreateScope(opt.code, $event)"
                   />
-                  <span>Gestionar invitados y enviar invitaciones</span>
+                  <span>{{ opt.fullLabel }}</span>
                 </label>
               }
             </div>
@@ -167,7 +233,9 @@ import { ToastService } from '../../core/services/toast.service';
             <div class="panel-head row-between">
               <div>
                 <h2>Personas con acceso al espacio</h2>
-                <p>Marca o desmarca qué puede hacer cada invitado en tiempo real.</p>
+                <p>
+                  Aplica una plantilla de rol en 1 clic o ajusta permisos individuales en tiempo real.
+                </p>
               </div>
             </div>
 
@@ -221,69 +289,46 @@ import { ToastService } from '../../core/services/toast.service';
 
                     @if (m.is_owner) {
                       <div class="owner-perms-note">
-                        Control total permanente del espacio, productos, carpetas, papelera definitiva y configuración.
+                        Control total permanente del espacio, productos, carpetas, ventas,
+                        empaquetado, papelera definitiva y configuración.
                       </div>
                     } @else {
+                      @if (canModifyMember(m) && roleTemplates().length > 0) {
+                        <div class="role-templates-row role-templates-inline">
+                          <span class="role-row-label">Rol rápido:</span>
+                          @for (role of roleTemplates(); track role.id) {
+                            <button
+                              type="button"
+                              class="role-pill-btn role-pill-sm"
+                              [class.role-pill-active]="matchesRole(memberScopes(m), role)"
+                              [disabled]="savingMemberId() === m.id"
+                              [title]="role.description || role.name"
+                              (click)="applyRoleToMember(m, role)"
+                            >
+                              {{ role.name }}
+                            </button>
+                          }
+                        </div>
+                      }
+
                       <div class="perm-pills-grid">
-                        <label class="perm-chip" [class.chip-on]="m.can_view">
-                          <input
-                            type="checkbox"
-                            [checked]="m.can_view"
-                            [disabled]="!canModifyMember(m) || savingMemberId() === m.id"
-                            (change)="onToggleMemberPerm(m, 'can_view', $event)"
-                          />
-                          <span>Ver / Copiar</span>
-                        </label>
-
-                        <label class="perm-chip" [class.chip-on]="m.can_take">
-                          <input
-                            type="checkbox"
-                            [checked]="m.can_take"
-                            [disabled]="!canModifyMember(m) || (!m.can_take && !canGrant('can_take')) || savingMemberId() === m.id"
-                            (change)="onToggleMemberPerm(m, 'can_take', $event)"
-                          />
-                          <span>Apartar / Bajar</span>
-                        </label>
-
-                        <label class="perm-chip" [class.chip-on]="m.can_delete">
-                          <input
-                            type="checkbox"
-                            [checked]="m.can_delete"
-                            [disabled]="!canModifyMember(m) || (!m.can_delete && !canGrant('can_delete')) || savingMemberId() === m.id"
-                            (change)="onToggleMemberPerm(m, 'can_delete', $event)"
-                          />
-                          <span>Eliminar</span>
-                        </label>
-
-                        <label class="perm-chip" [class.chip-on]="m.can_create">
-                          <input
-                            type="checkbox"
-                            [checked]="m.can_create"
-                            [disabled]="!canModifyMember(m) || (!m.can_create && !canGrant('can_create')) || savingMemberId() === m.id"
-                            (change)="onToggleMemberPerm(m, 'can_create', $event)"
-                          />
-                          <span>Subir / Crear</span>
-                        </label>
-
-                        <label class="perm-chip" [class.chip-on]="m.can_edit">
-                          <input
-                            type="checkbox"
-                            [checked]="m.can_edit"
-                            [disabled]="!canModifyMember(m) || (!m.can_edit && !canGrant('can_edit')) || savingMemberId() === m.id"
-                            (change)="onToggleMemberPerm(m, 'can_edit', $event)"
-                          />
-                          <span>Editar fichas</span>
-                        </label>
-
-                        @if (auth.isOwner() || m.can_manage_team) {
-                          <label class="perm-chip" [class.chip-on]="m.can_manage_team">
+                        @for (opt of scopeOptionsForMember(m); track opt.code) {
+                          <label
+                            class="perm-chip"
+                            [class.chip-on]="hasInSet(memberScopes(m), opt.code)"
+                          >
                             <input
                               type="checkbox"
-                              [checked]="m.can_manage_team"
-                              [disabled]="!auth.isOwner() || !canModifyMember(m) || savingMemberId() === m.id"
-                              (change)="onToggleMemberPerm(m, 'can_manage_team', $event)"
+                              [checked]="hasInSet(memberScopes(m), opt.code)"
+                              [disabled]="
+                                !canModifyMember(m) ||
+                                (!hasInSet(memberScopes(m), opt.code) && !canGrantScope(opt.code)) ||
+                                (opt.ownerOnly && !auth.isOwner()) ||
+                                savingMemberId() === m.id
+                              "
+                              (change)="onToggleMemberScope(m, opt.code, $event)"
                             />
-                            <span>Invitados</span>
+                            <span>{{ opt.shortLabel }}</span>
                           </label>
                         }
                       </div>
@@ -355,7 +400,7 @@ import { ToastService } from '../../core/services/toast.service';
                           >
                             Cancelar
                           </button>
-                        } @else if (auth.isOwner() || !inv.can_manage_team) {
+                        } @else if (auth.isOwner() || !hasInSet(inviteScopes(inv), 'team:manage')) {
                           @if (inv.status !== 'used' && inv.invited_email) {
                             <button
                               type="button"
@@ -379,66 +424,42 @@ import { ToastService } from '../../core/services/toast.service';
                     </div>
 
                     @if (inv.status === 'active') {
+                      @if (canModifyInvite(inv) && roleTemplates().length > 0) {
+                        <div class="role-templates-row role-templates-inline">
+                          <span class="role-row-label">Rol rápido:</span>
+                          @for (role of roleTemplates(); track role.id) {
+                            <button
+                              type="button"
+                              class="role-pill-btn role-pill-sm"
+                              [class.role-pill-active]="matchesRole(inviteScopes(inv), role)"
+                              [disabled]="savingInviteId() === inv.id"
+                              [title]="role.description || role.name"
+                              (click)="applyRoleToInvite(inv, role)"
+                            >
+                              {{ role.name }}
+                            </button>
+                          }
+                        </div>
+                      }
+
                       <div class="perm-pills-grid">
-                        <label class="perm-chip" [class.chip-on]="inv.can_view">
-                          <input
-                            type="checkbox"
-                            [checked]="inv.can_view"
-                            [disabled]="!canModifyInvite(inv) || savingInviteId() === inv.id"
-                            (change)="onToggleInvitePerm(inv, 'can_view', $event)"
-                          />
-                          <span>Ver / Copiar</span>
-                        </label>
-
-                        <label class="perm-chip" [class.chip-on]="inv.can_take">
-                          <input
-                            type="checkbox"
-                            [checked]="inv.can_take"
-                            [disabled]="!canModifyInvite(inv) || (!inv.can_take && !canGrant('can_take')) || savingInviteId() === inv.id"
-                            (change)="onToggleInvitePerm(inv, 'can_take', $event)"
-                          />
-                          <span>Apartar / Bajar</span>
-                        </label>
-
-                        <label class="perm-chip" [class.chip-on]="inv.can_delete">
-                          <input
-                            type="checkbox"
-                            [checked]="inv.can_delete"
-                            [disabled]="!canModifyInvite(inv) || (!inv.can_delete && !canGrant('can_delete')) || savingInviteId() === inv.id"
-                            (change)="onToggleInvitePerm(inv, 'can_delete', $event)"
-                          />
-                          <span>Eliminar</span>
-                        </label>
-
-                        <label class="perm-chip" [class.chip-on]="inv.can_create">
-                          <input
-                            type="checkbox"
-                            [checked]="inv.can_create"
-                            [disabled]="!canModifyInvite(inv) || (!inv.can_create && !canGrant('can_create')) || savingInviteId() === inv.id"
-                            (change)="onToggleInvitePerm(inv, 'can_create', $event)"
-                          />
-                          <span>Subir / Crear</span>
-                        </label>
-
-                        <label class="perm-chip" [class.chip-on]="inv.can_edit">
-                          <input
-                            type="checkbox"
-                            [checked]="inv.can_edit"
-                            [disabled]="!canModifyInvite(inv) || (!inv.can_edit && !canGrant('can_edit')) || savingInviteId() === inv.id"
-                            (change)="onToggleInvitePerm(inv, 'can_edit', $event)"
-                          />
-                          <span>Editar fichas</span>
-                        </label>
-
-                        @if (auth.isOwner() || inv.can_manage_team) {
-                          <label class="perm-chip" [class.chip-on]="inv.can_manage_team">
+                        @for (opt of scopeOptionsForInvite(inv); track opt.code) {
+                          <label
+                            class="perm-chip"
+                            [class.chip-on]="hasInSet(inviteScopes(inv), opt.code)"
+                          >
                             <input
                               type="checkbox"
-                              [checked]="inv.can_manage_team"
-                              [disabled]="!auth.isOwner() || savingInviteId() === inv.id"
-                              (change)="onToggleInvitePerm(inv, 'can_manage_team', $event)"
+                              [checked]="hasInSet(inviteScopes(inv), opt.code)"
+                              [disabled]="
+                                !canModifyInvite(inv) ||
+                                (!hasInSet(inviteScopes(inv), opt.code) && !canGrantScope(opt.code)) ||
+                                (opt.ownerOnly && !auth.isOwner()) ||
+                                savingInviteId() === inv.id
+                              "
+                              (change)="onToggleInviteScope(inv, opt.code, $event)"
                             />
-                            <span>Invitados</span>
+                            <span>{{ opt.shortLabel }}</span>
                           </label>
                         }
                       </div>
@@ -483,7 +504,7 @@ import { ToastService } from '../../core/services/toast.service';
       font-size: 0.78rem;
       font-weight: 600;
       padding: 0.2rem 0.6rem;
-      border-radius: 999px;
+      border-radius: var(--radius-pill);
     }
     .team-grid {
       display: grid;
@@ -544,12 +565,57 @@ import { ToastService } from '../../core/services/toast.service';
       gap: 0.55rem;
     }
     .checks-title {
-      font-size: 0.75rem;
+      font-size: 0.74rem;
       font-weight: 700;
       text-transform: uppercase;
       letter-spacing: 0.04em;
       color: var(--text-muted);
-      margin-bottom: 0.15rem;
+      margin-bottom: 0.1rem;
+    }
+    .checks-subhead {
+      margin-top: 0.35rem;
+    }
+    .role-templates-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.42rem;
+    }
+    .role-templates-inline {
+      margin-bottom: 0.1rem;
+    }
+    .role-row-label {
+      font-size: 0.74rem;
+      font-weight: 600;
+      color: var(--text-muted);
+      margin-right: 0.15rem;
+    }
+    .role-pill-btn {
+      border: none;
+      border-radius: var(--radius-pill);
+      background: var(--bg-surface);
+      color: var(--text-secondary);
+      font-size: 0.78rem;
+      font-weight: 600;
+      padding: 0.34rem 0.75rem;
+      cursor: pointer;
+      transition: background 0.14s ease, color 0.14s ease;
+    }
+    .role-pill-btn:hover:not(:disabled) {
+      background: var(--brand-soft);
+      color: var(--brand-on-soft);
+    }
+    .role-pill-btn.role-pill-active {
+      background: var(--selected-bg);
+      color: var(--selected-text);
+    }
+    .role-pill-btn:disabled {
+      opacity: 0.55;
+      cursor: not-allowed;
+    }
+    .role-pill-sm {
+      font-size: 0.74rem;
+      padding: 0.26rem 0.65rem;
     }
     .check-item {
       display: flex;
@@ -571,10 +637,10 @@ import { ToastService } from '../../core/services/toast.service';
     .mail-feedback {
       margin-top: 1rem;
       padding: 0.85rem 0.95rem;
-      background: #f0fdf4;
-      border: 1px solid #bbf7d0;
-      border-radius: var(--radius-sm);
-      color: #166534;
+      background: var(--success-soft);
+      border: 1px solid var(--success-border);
+      border-radius: var(--radius-md);
+      color: var(--success);
       font-size: 0.81rem;
       line-height: 1.42;
     }
@@ -586,9 +652,9 @@ import { ToastService } from '../../core/services/toast.service';
       margin: 0.3rem 0 0;
     }
     .mail-feedback-warn {
-      background: #fffbeb;
-      border-color: #fde68a;
-      color: #92400e;
+      background: var(--warning-soft);
+      border-color: var(--warning-border);
+      color: var(--warning);
     }
     .members-list {
       display: flex;
@@ -601,11 +667,11 @@ import { ToastService } from '../../core/services/toast.service';
       padding: 0.95rem 1rem;
       display: flex;
       flex-direction: column;
-      gap: 0.75rem;
+      gap: 0.7rem;
       background: var(--bg-card);
     }
     .member-paused {
-      background: #fafafa;
+      background: var(--bg-app);
       opacity: 0.78;
     }
     .member-top {
@@ -623,7 +689,7 @@ import { ToastService } from '../../core/services/toast.service';
     .member-avatar {
       width: 36px;
       height: 36px;
-      border-radius: 999px;
+      border-radius: var(--radius-pill);
       background: var(--bg-subtle);
       color: var(--text-primary);
       font-weight: 700;
@@ -663,7 +729,7 @@ import { ToastService } from '../../core/services/toast.service';
       color: var(--text-muted);
       background: var(--bg-surface);
       padding: 0.5rem 0.75rem;
-      border-radius: 10px;
+      border-radius: var(--radius-md);
     }
     .perm-pills-grid {
       display: flex;
@@ -691,7 +757,7 @@ import { ToastService } from '../../core/services/toast.service';
     }
     .perm-chip input {
       margin: 0;
-      accent-color: #16a34a;
+      accent-color: var(--success);
       cursor: pointer;
     }
     .invites-list {
@@ -702,14 +768,14 @@ import { ToastService } from '../../core/services/toast.service';
     .invite-card {
       display: flex;
       flex-direction: column;
-      gap: 0.7rem;
+      gap: 0.68rem;
       padding: 0.9rem 1rem;
       border: none;
       border-radius: var(--radius-lg);
       background: var(--bg-card);
     }
     .invite-inactive {
-      background: #fafafa;
+      background: var(--bg-app);
       opacity: 0.78;
     }
     .invite-row-top {
@@ -753,7 +819,7 @@ import { ToastService } from '../../core/services/toast.service';
 
     @media (max-width: 980px) {
       .team-page {
-        background: #ffffff;
+        background: var(--bg-surface);
         padding: 0.75rem 0.9rem 2.2rem;
         min-height: calc(100vh - 54px);
         gap: 1rem;
@@ -789,17 +855,17 @@ import { ToastService } from '../../core/services/toast.service';
         padding: 0.85rem;
       }
       .owner-perms-note {
-        background: #ffffff;
-        border-radius: 10px;
+        background: var(--bg-surface);
+        border-radius: var(--radius-md);
       }
       .perm-chip {
         border: none;
-        border-radius: 999px;
-        background: #ffffff;
+        border-radius: var(--radius-pill);
+        background: var(--bg-surface);
         padding: 0.34rem 0.68rem;
       }
       .perm-chip.chip-on {
-        background: #dcfce7;
+        background: var(--success-soft);
       }
     }
   `],
@@ -811,6 +877,7 @@ export class TeamComponent implements OnInit {
 
   readonly members = signal<TeamMember[]>([]);
   readonly invitations = signal<Invitation[]>([]);
+  readonly roleTemplates = signal<TenantRoleTemplate[]>([]);
   readonly loadingMembers = signal(true);
   readonly loadingInvites = signal(true);
   readonly creatingInvite = signal(false);
@@ -820,19 +887,15 @@ export class TeamComponent implements OnInit {
     null
   );
 
-  // Permisos iniciales por defecto para invitados: solo ver/copiar y apartar/publicar/vender
+  // Scopes iniciales por defecto para nuevas invitaciones: ver catálogo y apartar/publicar
+  readonly createScopes = signal<PermissionScope[]>(['catalog:view', 'catalog:take']);
+
   label = '';
   invitedEmail = '';
-  canView = true;
-  canTake = true;
-  canDelete = false;
-  canCreate = false;
-  canEdit = false;
-  canManageTeam = false;
 
   ngOnInit(): void {
-    if (!this.canGrant('can_take')) this.canTake = false;
-    if (!this.canGrant('can_delete')) this.canDelete = false;
+    const initial = this.createScopes().filter((s) => this.canGrantScope(s));
+    this.createScopes.set(initial);
     this.loadAll();
   }
 
@@ -842,6 +905,15 @@ export class TeamComponent implements OnInit {
   }
 
   loadAll(): void {
+    this.teamService.getRbacMeta().subscribe({
+      next: (meta) => {
+        this.roleTemplates.set(meta.roles || []);
+      },
+      error: () => {
+        // Mantiene controles individuales operativos incluso si falla metadata de plantillas
+      },
+    });
+
     this.loadingMembers.set(true);
     this.teamService.listMembers(100, 0).subscribe({
       next: (res) => {
@@ -866,46 +938,186 @@ export class TeamComponent implements OnInit {
     });
   }
 
-  canGrant(
-    perm: 'can_view' | 'can_take' | 'can_delete' | 'can_create' | 'can_edit' | 'can_manage_team'
-  ): boolean {
+  visibleScopeOptions(): ScopeOption[] {
+    return SCOPE_OPTIONS.filter((opt) => !opt.ownerOnly || this.auth.isOwner());
+  }
+
+  scopeOptionsForMember(member: TeamMember): ScopeOption[] {
+    const current = this.memberScopes(member);
+    return SCOPE_OPTIONS.filter(
+      (opt) => !opt.ownerOnly || this.auth.isOwner() || current.includes(opt.code)
+    );
+  }
+
+  scopeOptionsForInvite(inv: Invitation): ScopeOption[] {
+    const current = this.inviteScopes(inv);
+    return SCOPE_OPTIONS.filter(
+      (opt) => !opt.ownerOnly || this.auth.isOwner() || current.includes(opt.code)
+    );
+  }
+
+  memberScopes(member: TeamMember): PermissionScope[] {
+    if (Array.isArray(member.scopes)) {
+      return member.scopes;
+    }
+    return this.legacyFlagsToScopes(member);
+  }
+
+  inviteScopes(inv: Invitation): PermissionScope[] {
+    if (Array.isArray(inv.scopes)) {
+      return inv.scopes;
+    }
+    return this.legacyFlagsToScopes(inv);
+  }
+
+  private legacyFlagsToScopes(obj: {
+    can_view: boolean;
+    can_take: boolean;
+    can_delete: boolean;
+    can_create: boolean;
+    can_edit: boolean;
+    can_manage_team: boolean;
+  }): PermissionScope[] {
+    const list: PermissionScope[] = [];
+    if (obj.can_view) list.push('catalog:view');
+    if (obj.can_take) list.push('catalog:take');
+    if (obj.can_create) list.push('catalog:create');
+    if (obj.can_edit) list.push('catalog:edit');
+    if (obj.can_delete) list.push('catalog:delete');
+    if (obj.can_manage_team) list.push('team:manage');
+    return list;
+  }
+
+  hasInSet(scopes: PermissionScope[], code: PermissionScope): boolean {
+    return scopes.includes(code);
+  }
+
+  matchesRole(currentScopes: PermissionScope[], role: TenantRoleTemplate): boolean {
+    if (currentScopes.length !== role.scopes.length) return false;
+    const set = new Set(currentScopes);
+    return role.scopes.every((s) => set.has(s));
+  }
+
+  canGrantScope(scope: PermissionScope): boolean {
     if (this.auth.isOwner()) return true;
-    if (perm === 'can_manage_team') return false;
-    return this.auth.hasPermission(perm);
+    if (scope === 'team:manage') return false;
+    return this.auth.hasScope(scope);
   }
 
   canModifyMember(member: TeamMember): boolean {
     if (member.is_owner) return false;
     if (member.user.id === this.auth.user()?.id) return false;
-    if (!this.auth.isOwner() && member.can_manage_team) return false;
+    if (!this.auth.isOwner() && this.memberScopes(member).includes('team:manage')) return false;
     return true;
   }
 
   canModifyInvite(inv: Invitation): boolean {
     if (inv.status !== 'active') return false;
-    if (!this.auth.isOwner() && inv.can_manage_team) return false;
+    if (!this.auth.isOwner() && this.inviteScopes(inv).includes('team:manage')) return false;
     return true;
   }
 
-  onToggleInvitePerm(
-    inv: Invitation,
-    field: 'can_view' | 'can_take' | 'can_delete' | 'can_create' | 'can_edit' | 'can_manage_team',
-    event: Event
-  ): void {
+  private computeNextScopes(
+    current: PermissionScope[],
+    toggled: PermissionScope,
+    checked: boolean
+  ): PermissionScope[] {
+    const next = new Set<PermissionScope>(current);
+    if (checked) {
+      next.add(toggled);
+      const requiredView = MODULE_VIEW_DEP[toggled];
+      if (requiredView) {
+        next.add(requiredView);
+      }
+    } else {
+      next.delete(toggled);
+      const dependents = VIEW_TO_DEPENDENTS[toggled];
+      if (dependents) {
+        for (const dep of dependents) {
+          next.delete(dep);
+        }
+      }
+    }
+    return SCOPE_OPTIONS.map((o) => o.code).filter((code) => next.has(code));
+  }
+
+  applyRoleToCreate(role: TenantRoleTemplate): void {
+    const grantable = role.scopes.filter((s) => this.canGrantScope(s));
+    this.createScopes.set(grantable);
+  }
+
+  onToggleCreateScope(scope: PermissionScope, event: Event): void {
+    const input = event.target as HTMLInputElement;
+    const next = this.computeNextScopes(this.createScopes(), scope, input.checked);
+    this.createScopes.set(next);
+  }
+
+  applyRoleToMember(member: TeamMember, role: TenantRoleTemplate): void {
+    const targetScopes = role.scopes.filter(
+      (s) => this.canGrantScope(s) || this.memberScopes(member).includes(s)
+    );
+    this.saveMemberScopes(member, targetScopes, `Rol "${role.name}" aplicado a ${member.user.full_name}.`);
+  }
+
+  onToggleMemberScope(member: TeamMember, scope: PermissionScope, event: Event): void {
     const input = event.target as HTMLInputElement;
     const checked = input.checked;
+    const nextScopes = this.computeNextScopes(this.memberScopes(member), scope, checked);
+    this.saveMemberScopes(
+      member,
+      nextScopes,
+      `Permisos de ${member.user.full_name} actualizados.`,
+      () => {
+        input.checked = !checked;
+      }
+    );
+  }
 
-    const payload: UpdateInvitationPermissionsRequest = { [field]: checked };
-    if (field === 'can_view' && !checked) {
-      payload.can_take = false;
-      payload.can_delete = false;
-      payload.can_create = false;
-      payload.can_edit = false;
-      payload.can_manage_team = false;
-    } else if (field !== 'can_view' && checked && !inv.can_view) {
-      payload.can_view = true;
-    }
+  private saveMemberScopes(
+    member: TeamMember,
+    scopes: PermissionScope[],
+    successMsg: string,
+    onRevert?: () => void
+  ): void {
+    const payload: UpdateMemberPermissionsRequest = { scopes };
+    this.savingMemberId.set(member.id);
+    this.teamService.updateMemberPermissions(member.id, payload).subscribe({
+      next: (updated) => {
+        this.savingMemberId.set(null);
+        this.members.update((list) => list.map((m) => (m.id === updated.id ? updated : m)));
+        this.toast.success(successMsg);
+      },
+      error: (err: HttpErrorResponse) => {
+        this.savingMemberId.set(null);
+        onRevert?.();
+        this.toast.error(err.error?.detail || 'No se pudieron actualizar los permisos.');
+      },
+    });
+  }
 
+  applyRoleToInvite(inv: Invitation, role: TenantRoleTemplate): void {
+    const targetScopes = role.scopes.filter(
+      (s) => this.canGrantScope(s) || this.inviteScopes(inv).includes(s)
+    );
+    this.saveInviteScopes(inv, targetScopes, `Rol "${role.name}" aplicado a la invitación.`);
+  }
+
+  onToggleInviteScope(inv: Invitation, scope: PermissionScope, event: Event): void {
+    const input = event.target as HTMLInputElement;
+    const checked = input.checked;
+    const nextScopes = this.computeNextScopes(this.inviteScopes(inv), scope, checked);
+    this.saveInviteScopes(inv, nextScopes, 'Permisos de la invitación actualizados.', () => {
+      input.checked = !checked;
+    });
+  }
+
+  private saveInviteScopes(
+    inv: Invitation,
+    scopes: PermissionScope[],
+    successMsg: string,
+    onRevert?: () => void
+  ): void {
+    const payload: UpdateInvitationPermissionsRequest = { scopes };
     this.savingInviteId.set(inv.id);
     this.teamService.updateInvitationPermissions(inv.id, payload).subscribe({
       next: (updated) => {
@@ -913,31 +1125,14 @@ export class TeamComponent implements OnInit {
         this.invitations.update((list) =>
           list.map((item) => (item.id === updated.id ? updated : item))
         );
-        this.toast.success('Permisos de la invitación actualizados.');
+        this.toast.success(successMsg);
       },
       error: (err: HttpErrorResponse) => {
         this.savingInviteId.set(null);
-        input.checked = !checked;
+        onRevert?.();
         this.toast.error(err.error?.detail || 'No se pudieron actualizar los permisos.');
       },
     });
-  }
-
-  onCreateCheckChanged(changed: string): void {
-    if (changed === 'can_view' && !this.canView) {
-      this.canTake = false;
-      this.canDelete = false;
-      this.canCreate = false;
-      this.canEdit = false;
-      this.canManageTeam = false;
-      return;
-    }
-    if (
-      changed !== 'can_view' &&
-      (this.canTake || this.canDelete || this.canCreate || this.canEdit || this.canManageTeam)
-    ) {
-      this.canView = true;
-    }
   }
 
   onCreateInvitation(event: Event): void {
@@ -950,15 +1145,11 @@ export class TeamComponent implements OnInit {
       return;
     }
 
+    const scopes = this.createScopes().filter((s) => this.canGrantScope(s));
     const payload: CreateInvitationRequest = {
       label: this.label.trim() || null,
       invited_email: cleanEmail,
-      can_view: this.canView,
-      can_take: this.canTake,
-      can_delete: this.canDelete,
-      can_create: this.canCreate,
-      can_edit: this.canEdit,
-      can_manage_team: this.auth.isOwner() ? this.canManageTeam : false,
+      scopes,
     };
 
     this.creatingInvite.set(true);
@@ -1033,40 +1224,6 @@ export class TeamComponent implements OnInit {
       error: (err: HttpErrorResponse) => {
         this.savingInviteId.set(null);
         this.toast.error(err.error?.detail || 'No se pudo reenviar el correo.');
-      },
-    });
-  }
-
-  onToggleMemberPerm(
-    member: TeamMember,
-    field: 'can_view' | 'can_take' | 'can_delete' | 'can_create' | 'can_edit' | 'can_manage_team',
-    event: Event
-  ): void {
-    const input = event.target as HTMLInputElement;
-    const checked = input.checked;
-
-    const payload: UpdateMemberPermissionsRequest = { [field]: checked };
-    if (field === 'can_view' && !checked) {
-      payload.can_take = false;
-      payload.can_delete = false;
-      payload.can_create = false;
-      payload.can_edit = false;
-      payload.can_manage_team = false;
-    } else if (field !== 'can_view' && checked && !member.can_view) {
-      payload.can_view = true;
-    }
-
-    this.savingMemberId.set(member.id);
-    this.teamService.updateMemberPermissions(member.id, payload).subscribe({
-      next: (updated) => {
-        this.savingMemberId.set(null);
-        this.members.update((list) => list.map((m) => (m.id === updated.id ? updated : m)));
-        this.toast.success(`Permisos de ${updated.user.full_name} actualizados.`);
-      },
-      error: (err: HttpErrorResponse) => {
-        this.savingMemberId.set(null);
-        input.checked = !checked;
-        this.toast.error(err.error?.detail || 'No se pudieron actualizar los permisos.');
       },
     });
   }
@@ -1151,29 +1308,29 @@ export class TeamComponent implements OnInit {
       .join('');
   }
 
-  statusText(st: InvitationStatus): string {
-    switch (st) {
+  statusText(status: InvitationStatus): string {
+    switch (status) {
       case 'active':
         return 'Pendiente';
       case 'used':
         return 'Aceptada';
-      case 'revoked':
-        return 'Cancelada';
       case 'expired':
         return 'Caducada';
+      case 'revoked':
+        return 'Cancelada';
     }
   }
 
-  statusBadgeClass(st: InvitationStatus): string {
-    switch (st) {
+  statusBadgeClass(status: InvitationStatus): string {
+    switch (status) {
       case 'active':
-        return 'badge badge-success';
+        return 'badge-success';
       case 'used':
-        return 'badge badge-neutral';
-      case 'revoked':
-        return 'badge badge-danger';
+        return 'badge-neutral';
       case 'expired':
-        return 'badge badge-warning';
+        return 'badge-warning';
+      case 'revoked':
+        return 'badge-danger';
     }
   }
 }

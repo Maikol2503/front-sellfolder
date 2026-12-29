@@ -1,6 +1,7 @@
 import { Component, effect, inject, input, signal } from '@angular/core';
+import { Subscription } from 'rxjs';
 
-import { PhotoService } from '../../../core/services/photo.service';
+import { PhotoService, PhotoVariant } from '../../../core/services/photo.service';
 
 @Component({
   selector: 'app-secure-img',
@@ -9,7 +10,13 @@ import { PhotoService } from '../../../core/services/photo.service';
     @if (loading()) {
       <div class="img-skeleton" aria-hidden="true"></div>
     } @else if (objectUrl()) {
-      <img [src]="objectUrl()!" [alt]="alt()" class="secure-image" loading="lazy" />
+      <img
+        [src]="objectUrl()!"
+        [alt]="alt()"
+        class="secure-image"
+        loading="lazy"
+        (error)="onImageError()"
+      />
     } @else {
       <div class="img-empty">
         <span>📷</span>
@@ -31,7 +38,7 @@ import { PhotoService } from '../../../core/services/photo.service';
     .img-skeleton {
       width: 100%;
       height: 100%;
-      background: linear-gradient(90deg, #e2e8f0 25%, #f1f5f9 50%, #e2e8f0 75%);
+      background: linear-gradient(90deg, var(--bg-media) 25%, var(--bg-card) 50%, var(--bg-media) 75%);
       background-size: 200% 100%;
       animation: pulse 1.3s infinite;
     }
@@ -41,8 +48,8 @@ import { PhotoService } from '../../../core/services/photo.service';
       display: flex;
       align-items: center;
       justify-content: center;
-      background: #f1f5f9;
-      color: #94a3b8;
+      background: var(--bg-card);
+      color: var(--text-muted);
       font-size: 1.5rem;
     }
     @keyframes pulse {
@@ -56,32 +63,58 @@ export class SecureImgComponent {
 
   readonly photoId = input<string | null | undefined>(null);
   readonly alt = input<string>('Foto de producto');
+  readonly variant = input<PhotoVariant>('thumb');
 
   readonly loading = signal(false);
   readonly objectUrl = signal<string | null>(null);
 
+  private activeSub: Subscription | null = null;
+  private retriedExpired = false;
+
   constructor() {
     effect((onCleanup) => {
       const id = this.photoId();
+      const variant = this.variant();
+      this.retriedExpired = false;
+
       if (!id) {
         this.loading.set(false);
         this.objectUrl.set(null);
         return;
       }
 
-      this.loading.set(true);
-      const sub = this.photoService.getPhotoObjectUrl(id).subscribe({
-        next: (url) => {
-          this.objectUrl.set(url);
-          this.loading.set(false);
-        },
-        error: () => {
-          this.objectUrl.set(null);
-          this.loading.set(false);
-        },
-      });
+      this.fetchUrl(id, variant, false);
 
-      onCleanup(() => sub.unsubscribe());
+      onCleanup(() => {
+        this.activeSub?.unsubscribe();
+        this.activeSub = null;
+      });
+    });
+  }
+
+  onImageError(): void {
+    const id = this.photoId();
+    if (!id || this.retriedExpired) {
+      this.objectUrl.set(null);
+      return;
+    }
+    // Renovación transparente si la Presigned URL expiró en una pestaña inactiva
+    this.retriedExpired = true;
+    this.fetchUrl(id, this.variant(), true);
+  }
+
+  private fetchUrl(id: string, variant: PhotoVariant, forceRefresh: boolean): void {
+    this.activeSub?.unsubscribe();
+    this.loading.set(true);
+    this.activeSub = this.photoService.getPhotoUrl(id, variant, forceRefresh).subscribe({
+      next: (url) => {
+        this.objectUrl.set(url);
+        this.loading.set(false);
+      },
+      error: () => {
+        this.objectUrl.set(null);
+        this.loading.set(false);
+      },
     });
   }
 }

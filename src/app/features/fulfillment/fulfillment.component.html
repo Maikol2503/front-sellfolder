@@ -1,0 +1,105 @@
+<section class="fulfillment-page">
+  <header class="page-head">
+    <div class="head-copy">
+      <h1>Empaquetado y envíos</h1>
+      <p class="subtitle">
+        Cola operativa FIFO: imprime etiquetas privadas, añade notas y avanza estados en 1 toque.
+      </p>
+    </div>
+
+    <div class="head-actions">
+      @if (store.canSeedCarriers()) {
+        <button
+          type="button"
+          class="btn btn-subtle"
+          [disabled]="store.seedingCarriers()"
+          (click)="store.seedDefaultCarriers()"
+        >
+          {{ store.seedingCarriers() ? 'Cargando...' : 'Cargar transportistas' }}
+        </button>
+      }
+
+      <button type="button" class="btn btn-subtle" (click)="store.loadQueue()">
+        ↻ Actualizar
+      </button>
+    </div>
+  </header>
+
+  <div class="filters-bar">
+    <div class="status-tabs">
+      <button
+        type="button"
+        class="tab-chip"
+        [class.is-active]="store.statusFilter() === 'pending_pack'"
+        (click)="store.setStatusFilter('pending_pack')"
+      >
+        Pendientes ({{ store.counts()['pending_pack'] || 0 }})
+      </button>
+      <button
+        type="button"
+        class="tab-chip"
+        [class.is-active]="store.statusFilter() === 'packed'"
+        (click)="store.setStatusFilter('packed')"
+      >
+        Empaquetados ({{ store.counts()['packed'] || 0 }})
+      </button>
+      <button
+        type="button"
+        class="tab-chip"
+        [class.is-active]="store.statusFilter() === 'shipped'"
+        (click)="store.setStatusFilter('shipped')"
+      >
+        Enviados ({{ store.counts()['shipped'] || 0 }})
+      </button>
+      <button
+        type="button"
+        class="tab-chip"
+        [class.is-active]="store.statusFilter() === 'issue'"
+        (click)="store.setStatusFilter('issue')"
+      >
+        Incidencia ({{ store.counts()['issue'] || 0 }})
+      </button>
+      <button
+        type="button"
+        class="tab-chip"
+        [class.is-active]="store.statusFilter() === null"
+        (click)="store.setStatusFilter(null)"
+      >
+        Todos
+      </button>
+    </div>
+
+    <input
+      type="search"
+      class="search-input"
+      [ngModel]="store.searchQuery()"
+      (ngModelChange)="store.setSearch($event)"
+      placeholder="Buscar por pedido, SKU, tracking o nota..."
+    />
+  </div>
+
+  @if (store.loading()) {
+    <div class="state-box">Cargando cola de empaquetado...</div>
+  } @else if (store.items().length === 0) {
+    <div class="state-box">No hay pedidos en esta bandeja ahora mismo.</div>
+  } @else {
+    <div class="queue-list">
+      @for (item of store.items(); track item.id) {
+        <app-shipment-queue-card
+          [item]="item"
+          [draft]="store.draftFor(item)"
+          [carriers]="store.carriers()"
+          [canPack]="store.canPack()"
+          [canPrintLabel]="store.canPrintLabel()"
+          [busy]="store.busyId() === item.id"
+          (printPrivate)="store.printPrivateAttachment(item, $event)"
+          (printExternal)="store.printExternalLabelUrl(item)"
+          (openAttachment)="store.openAttachment(item.sale_id, $event)"
+          (uploadEvidence)="store.uploadPackageEvidence(item, $event)"
+          (saveDetails)="store.saveDetails(item)"
+          (changeStatus)="store.transitionStatus(item, $event)"
+        />
+      }
+    </div>
+  }
+</section>

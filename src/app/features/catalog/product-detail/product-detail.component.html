@@ -1,0 +1,1203 @@
+    @if (store.loading()) {
+      <div class="sf-page-loader">
+        <span class="sf-spinner sf-spinner-dark sf-spinner-lg"></span>
+      </div>
+    } @else if (!store.garment()) {
+      <div class="state-box card">
+        <p>No se encontró este producto.</p>
+        <a routerLink="/" class="btn btn-secondary">← Volver a Productos</a>
+      </div>
+    } @else {
+      <!-- BARRA SUPERIOR DEL PRODUCTO -->
+      <header class="garment-topbar">
+        <div class="topbar-left">
+          <button
+            type="button"
+            class="back-link"
+            title="Volver a Productos"
+            aria-label="Volver"
+            (click)="store.onBackClick()"
+          >
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M19 12H5" />
+              <path d="M12 19l-7-7 7-7" />
+            </svg>
+          </button>
+          <div class="garment-heading">
+            @if (store.editingInlineCode()) {
+              <form class="inline-code-form" (submit)="store.saveInlineCode($event)">
+                <input
+                  id="inline-code-input"
+                  type="text"
+                  class="inline-code-input"
+                  [(ngModel)]="store.inlineCodeDraft"
+                  name="inlineCode"
+                  placeholder="Ej. 1234"
+                  maxlength="64"
+                  (keydown.escape)="store.cancelInlineCode()"
+                />
+                <button
+                  type="submit"
+                  class="inline-code-btn is-save"
+                  [disabled]="store.savingInlineCode()"
+                  title="Guardar código"
+                >
+                  @if (store.savingInlineCode()) {
+                    <span class="sf-spinner sf-spinner-xs"></span>
+                  } @else {
+                    ✓
+                  }
+                </button>
+                <button
+                  type="button"
+                  class="inline-code-btn"
+                  [disabled]="store.savingInlineCode()"
+                  (click)="store.cancelInlineCode()"
+                  title="Cancelar"
+                >
+                  ✕
+                </button>
+              </form>
+            } @else {
+              @if (store.garment()!.code) {
+                <span
+                  class="code-heading"
+                  [class.is-clickable]="store.auth.hasPermission('can_edit')"
+                  (click)="store.auth.hasPermission('can_edit') && store.startInlineCode()"
+                  title="Clic para cambiar código"
+                >
+                  <span>#{{ store.garment()!.code }}</span>
+                  @if (store.auth.hasPermission('can_edit')) {
+                    <svg class="edit-pencil" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M12 20h9" />
+                      <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4Z" />
+                    </svg>
+                  }
+                </span>
+              } @else if (store.auth.hasPermission('can_edit')) {
+                <h1
+                  class="assign-code-hint"
+                  (click)="store.startInlineCode()"
+                  title="Clic para asignar un código al producto"
+                >
+                  <span>Asigna un código</span>
+                  <svg class="edit-pencil" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M12 20h9" />
+                    <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4Z" />
+                  </svg>
+                </h1>
+              }
+            }
+            @if (store.garment()!.status === 'sold') {
+              <span class="badge badge-danger">VENDIDO</span>
+            } @else {
+              <span class="badge badge-success desktop-only-badge">Disponible</span>
+            }
+          </div>
+        </div>
+
+        <div class="topbar-actions desktop-topbar-actions">
+          @if ((store.auth.hasPermission('can_take') || store.auth.hasPermission('can_edit')) && !store.garment()!.id.startsWith('draft-')) {
+            <button
+              type="button"
+              class="btn btn-secondary btn-sm"
+              [disabled]="store.togglingSold()"
+              (click)="store.toggleSoldStatus()"
+            >
+              @if (store.togglingSold()) {
+                <span class="sf-spinner sf-spinner-dark sf-spinner-xs"></span>
+              }
+              <span>{{ store.garment()!.status === 'sold' ? '↺ Marcar disponible' : '💰 Marcar vendido' }}</span>
+            </button>
+          }
+          @if (store.auth.hasPermission('can_delete') && !store.garment()!.id.startsWith('draft-')) {
+            <button
+              type="button"
+              class="btn btn-danger trash-icon-btn"
+              [disabled]="store.trashingGarment()"
+              title="Eliminar producto"
+              aria-label="Eliminar producto"
+              (click)="store.trashWholeGarment()"
+            >
+              @if (store.trashingGarment()) {
+                <span class="sf-spinner sf-spinner-dark sf-spinner-xs"></span>
+              } @else {
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <polyline points="3 6 5 6 21 6" />
+                  <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
+                  <path d="M10 11v6" />
+                  <path d="M14 11v6" />
+                  <path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2" />
+                </svg>
+              }
+            </button>
+          }
+        </div>
+
+        <div class="topbar-right-controls">
+          @if (store.auth.hasPermission('can_edit') || store.auth.hasPermission('can_create')) {
+            <div class="mobile-topbar-save">
+              <button
+                type="button"
+                class="btn btn-secondary btn-sm mobile-save-btn save-details-btn"
+                [class.is-unchanged]="!store.hasAnyPendingChanges() && !store.savingFicha()"
+                [disabled]="store.savingFicha() || !store.hasAnyPendingChanges()"
+                [title]="
+                  store.hasAnyPendingChanges()
+                    ? 'Guardar cambios y seguir aquí'
+                    : 'No hay fotos ni detalles pendientes por guardar'
+                "
+                (click)="store.saveFicha(undefined, false, false)"
+              >
+                @if (store.savingFicha()) {
+                  <span class="sf-spinner sf-spinner-dark sf-spinner-xs"></span>
+                }
+                <span>{{ store.savingFicha() ? 'Guardando...' : 'Guardar' }}</span>
+              </button>
+              <button
+                type="button"
+                class="btn btn-primary btn-sm mobile-save-btn save-details-btn"
+                [class.is-unchanged]="!store.hasAnyPendingChanges() && !store.savingFicha()"
+                [disabled]="store.savingFicha() || !store.hasAnyPendingChanges()"
+                [title]="
+                  store.hasAnyPendingChanges()
+                    ? 'Guardar cambios y volver al catálogo'
+                    : 'No hay fotos ni detalles pendientes por guardar'
+                "
+                (click)="store.saveFicha(undefined, false, true)"
+              >
+                @if (store.savingFicha()) {
+                  <span class="sf-spinner sf-spinner-xs"></span>
+                }
+                <span>{{ store.savingFicha() ? 'Guardando...' : 'Guardar y salir' }}</span>
+              </button>
+            </div>
+          }
+
+          <!-- Acciones (botón 3 puntos a la derecha del todo) -->
+          <div class="m-sf-top-actions" (click)="$event.stopPropagation()">
+            <button
+              type="button"
+              class="m-sf-icon-btn"
+              aria-label="Más opciones"
+              title="Más opciones"
+              (click)="store.toggleMobileActionsMenu($event)"
+            >
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                <circle cx="12" cy="5" r="1.9" />
+                <circle cx="12" cy="12" r="1.9" />
+                <circle cx="12" cy="19" r="1.9" />
+              </svg>
+            </button>
+
+            @if (store.mobileActionsMenuOpen()) {
+              <div class="m-sf-popover">
+                @if (store.auth.hasPermission('can_edit') && store.activeGroup()) {
+                  <button
+                    type="button"
+                    class="m-sf-menu-item"
+                    (click)="store.onMobileRenameActiveFolder($event)"
+                  >
+                    <span>✎ Renombrar carpeta</span>
+                  </button>
+                }
+                @if (store.canShowAutoSplit()) {
+                  <button
+                    type="button"
+                    class="m-sf-menu-item"
+                    [disabled]="store.distributing()"
+                    (click)="store.mobileActionsMenuOpen.set(false); store.autoDistributeCurrentGroupPhotos()"
+                  >
+                    <span>🪄 Repartir fotos en carpetas</span>
+                  </button>
+                }
+                @if ((store.auth.hasPermission('can_take') || store.auth.hasPermission('can_edit')) && !store.garment()!.id.startsWith('draft-')) {
+                  <button
+                    type="button"
+                    class="m-sf-menu-item"
+                    [disabled]="store.togglingSold()"
+                    (click)="store.mobileActionsMenuOpen.set(false); store.toggleSoldStatus()"
+                  >
+                    <span>{{ store.garment()!.status === 'sold' ? '↺ Marcar disponible' : '💰 Marcar vendido' }}</span>
+                  </button>
+                }
+                @if (store.activeGroup() && store.groups().length > 1 && store.auth.hasPermission('can_delete') && !store.activeGroup()!.id.startsWith('draft-')) {
+                  <button
+                    type="button"
+                    class="m-sf-menu-item is-danger"
+                    (click)="store.mobileActionsMenuOpen.set(false); store.onCloseGroupTab(store.activeGroup()!, $event)"
+                  >
+                    <span>Cerrar carpeta actual</span>
+                  </button>
+                }
+                @if (store.auth.hasPermission('can_delete') && !store.garment()!.id.startsWith('draft-')) {
+                  <button
+                    type="button"
+                    class="m-sf-menu-item is-danger"
+                    [disabled]="store.trashingGarment()"
+                    (click)="store.mobileActionsMenuOpen.set(false); store.trashWholeGarment()"
+                  >
+                    <span>🗑 Eliminar producto</span>
+                  </button>
+                }
+              </div>
+            }
+          </div>
+        </div>
+      </header>
+
+      <!-- =================================================================== -->
+      <!-- VENTANA ESTILO GOOGLE CHROME: CARPETA 1 POR DEFECTO + NUEVAS PESTAÑAS -->
+      <!-- =================================================================== -->
+      <div class="chrome-shell">
+        <!-- 1. BARRA DE VIÑETAS / PESTAÑAS ARRIBA ESTILO GOOGLE CHROME -->
+        <div class="chrome-tabstrip" role="tablist">
+          <div class="chrome-tabs-track">
+            @for (grp of store.groups(); track grp.id) {
+              <div
+                role="tab"
+                tabindex="0"
+                class="chrome-tab"
+                [class.is-active]="store.activeGroup()?.id === grp.id"
+                [class.is-drop-target]="store.hoveredDropTarget() === grp.id"
+                (click)="store.selectGroupTab(grp)"
+                (keydown.enter)="store.editingGroupId() !== grp.id && store.selectGroupTab(grp)"
+                (dragover)="store.onTabDragOver($event, grp.id)"
+                (dragleave)="store.onTabDragLeave(grp.id)"
+                (drop)="store.onDropOntoTab($event, grp)"
+                [title]="
+                  store.groupDisplayName(grp) +
+                  (grp.is_taken
+                    ? grp.is_published
+                      ? ' · Apartada y ya publicada'
+                      : ' · Apartada (pendiente por publicar)'
+                    : ' · Libre para publicar')
+                "
+              >
+                <span
+                  class="tab-dot"
+                  [class.dot-free]="!grp.is_taken"
+                  [class.dot-taken]="grp.is_taken && !grp.is_published"
+                  [class.dot-published]="grp.is_taken && grp.is_published"
+                ></span>
+
+                @if (store.editingGroupId() === grp.id) {
+                  <input
+                    [id]="'tab-rename-' + grp.id"
+                    type="text"
+                    class="tab-rename-input"
+                    [placeholder]="'Carpeta ' + grp.folder_number"
+                    [(ngModel)]="store.inlineGroupNameDraft"
+                    [disabled]="store.savingGroupName()"
+                    maxlength="60"
+                    (click)="$event.stopPropagation()"
+                    (keydown.enter)="store.saveEditingGroupName(grp, $event)"
+                    (keydown.escape)="store.cancelEditingGroupName($event)"
+                  />
+                  <button
+                    type="button"
+                    class="tab-action-btn is-save"
+                    title="Guardar nombre"
+                    [disabled]="store.savingGroupName()"
+                    (mousedown)="$event.preventDefault()"
+                    (click)="store.saveEditingGroupName(grp, $event)"
+                  >
+                    @if (store.savingGroupName()) {
+                      <span class="sf-spinner sf-spinner-dark sf-spinner-xs"></span>
+                    } @else {
+                      ✓
+                    }
+                  </button>
+                  <button
+                    type="button"
+                    class="tab-action-btn is-cancel"
+                    title="Cancelar"
+                    [disabled]="store.savingGroupName()"
+                    (mousedown)="$event.preventDefault()"
+                    (click)="store.cancelEditingGroupName($event)"
+                  >
+                    ✕
+                  </button>
+                } @else {
+                  <span class="tab-title">{{ store.groupDisplayName(grp) }}</span>
+
+                  @if (store.auth.hasPermission('can_edit')) {
+                    <button
+                      type="button"
+                      class="tab-edit-btn"
+                      title="Renombrar carpeta"
+                      (click)="store.startEditingGroupName(grp, $event)"
+                    >
+                      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M12 20h9" />
+                        <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4Z" />
+                      </svg>
+                    </button>
+                  }
+
+                  @if (store.groups().length > 1 && store.auth.hasPermission('can_delete') && !grp.id.startsWith('draft-')) {
+                    <button
+                      type="button"
+                      class="tab-close"
+                      title="Cerrar y enviar esta carpeta a la papelera"
+                      (click)="store.onCloseGroupTab(grp, $event)"
+                    >
+                      ✕
+                    </button>
+                  }
+                }
+              </div>
+            }
+
+            <!-- Fallback solo si un usuario sin permiso de crear abre un producto antiguo sin carpetas -->
+            @if (store.groups().length === 0) {
+              <div role="tab" class="chrome-tab is-active">
+                <span class="tab-dot dot-free"></span>
+                <span class="tab-title">Carpeta 1</span>
+              </div>
+            }
+
+            <!-- Botón '+' estilo Google Chrome para abrir Carpeta 2, Carpeta 3... -->
+            @if (store.auth.hasPermission('can_create')) {
+              <button
+                type="button"
+                class="chrome-new-tab"
+                [class.is-drop-target]="store.hoveredDropTarget() === 'new'"
+                [disabled]="store.creatingGroup()"
+                title="Abrir nueva carpeta (también puedes arrastrar fotos encima)"
+                (click)="store.createFolderAndActivate()"
+                (dragover)="store.onTabDragOver($event, 'new')"
+                (dragleave)="store.onTabDragLeave('new')"
+                (drop)="store.onDropOntoNewTabButton($event)"
+              >
+                @if (store.creatingGroup()) {
+                  <span class="sf-spinner sf-spinner-dark sf-spinner-xs"></span>
+                } @else {
+                  ＋
+                }
+              </button>
+            }
+          </div>
+
+          @if (store.canShowAutoSplit()) {
+            <button
+              type="button"
+              class="chrome-strip-action"
+              [disabled]="store.distributing()"
+              (click)="store.autoDistributeCurrentGroupPhotos()"
+              title="Reparte en partes iguales las fotos de esta pestaña entre las pestañas vacías"
+            >
+              @if (store.distributing()) {
+                <span class="sf-spinner sf-spinner-dark sf-spinner-xs"></span>
+              }
+              <span>{{ store.distributing() ? 'Repartiendo...' : '🪄 Repartir fotos en carpetas' }}</span>
+            </button>
+          }
+        </div>
+
+        <!-- 2. CUERPO DE LA VENTANA: FOTOS A LA IZQUIERDA + DETALLES A LA DERECHA LISTOS PARA COPIAR -->
+        <ng-template #groupTakeControls>
+          @if (store.activeGroup(); as grp) {
+            <label
+              class="group-take-pill"
+              [class.is-taken]="grp.is_taken"
+              [class.is-disabled]="!store.canToggleTaken(grp) || store.takingGroupBusy()"
+              [title]="
+                grp.is_taken && !store.canToggleTaken(grp)
+                  ? 'Solo la persona que apartó esta carpeta (o el propietario) puede liberarla'
+                  : ''
+              "
+            >
+              @if (store.takingGroupBusy()) {
+                <span class="sf-spinner sf-spinner-dark sf-spinner-xs"></span>
+              } @else {
+                <input
+                  type="checkbox"
+                  [checked]="grp.is_taken"
+                  [disabled]="!store.canToggleTaken(grp)"
+                  (change)="grp.is_taken ? store.releaseGroup(grp, $event) : store.toggleTakenGroup(grp)"
+                />
+              }
+              @if (!grp.is_taken) {
+                <span>Apartar esta carpeta</span>
+              } @else {
+                <span>
+                  Apartada por <strong>{{ grp.taken_by?.full_name || 'equipo' }}</strong>
+                </span>
+                @if (grp.taken_at) {
+                  <small class="taken-stamp">{{ grp.taken_at | date: 'dd/MM HH:mm' }}</small>
+                }
+              }
+            </label>
+
+            @if (grp.is_taken) {
+              <label
+                class="group-publish-pill"
+                [class.is-published]="grp.is_published"
+                [class.is-disabled]="!store.canTogglePublished(grp) || store.publishingGroupBusy()"
+                [title]="
+                  store.canTogglePublished(grp)
+                    ? 'Marca cuando ya hayas publicado este producto a la venta'
+                    : 'Solo la persona que apartó esta carpeta (o el propietario) puede marcarla'
+                "
+              >
+                @if (store.publishingGroupBusy()) {
+                  <span class="sf-spinner sf-spinner-dark sf-spinner-xs"></span>
+                } @else {
+                  <input
+                    type="checkbox"
+                    [checked]="grp.is_published"
+                    [disabled]="!store.canTogglePublished(grp)"
+                    (change)="store.togglePublishedGroup(grp)"
+                  />
+                }
+                @if (!grp.is_published) {
+                  <span>Ya publicado</span>
+                } @else {
+                  <span>Publicado en venta</span>
+                  @if (grp.published_at) {
+                    <small class="published-stamp">{{ grp.published_at | date: 'dd/MM HH:mm' }}</small>
+                  }
+                }
+              </label>
+            }
+          }
+        </ng-template>
+
+        <div class="chrome-window-body">
+          <!-- ================================================= -->
+          <!-- PANEL IZQUIERDO: FOTOS DE LA CARPETA ACTIVA           -->
+          <!-- ================================================= -->
+          <section
+            class="window-photos-pane"
+            [class.is-marquee-selecting]="store.marqueeBox() !== null"
+            (mousedown)="store.onPhotosPaneMouseDown($event)"
+            (dragover)="store.onWorkspaceDragOver($event)"
+            (drop)="store.onWorkspaceFileDrop($event)"
+          >
+            @if (store.activeGroup(); as mGrp) {
+              <div class="m-sf-subbar">
+                <div class="m-sf-status-chips">
+                  <button
+                    type="button"
+                    class="m-status-chip"
+                    [class.is-taken]="mGrp.is_taken"
+                    [disabled]="!store.canToggleTaken(mGrp) || store.takingGroupBusy()"
+                    (click)="mGrp.is_taken ? store.releaseGroup(mGrp, $event) : store.toggleTakenGroup(mGrp)"
+                  >
+                    @if (store.takingGroupBusy()) {
+                      <span class="sf-spinner sf-spinner-dark sf-spinner-xs"></span>
+                    } @else {
+                      <span class="m-chip-dot" [class.is-on]="mGrp.is_taken"></span>
+                    }
+                    @if (!mGrp.is_taken) {
+                      <span>Apartar</span>
+                    } @else {
+                      <span>Apartada · {{ mGrp.taken_by?.full_name || 'equipo' }}</span>
+                    }
+                  </button>
+
+                  @if (mGrp.is_taken) {
+                    <button
+                      type="button"
+                      class="m-status-chip"
+                      [class.is-published]="mGrp.is_published"
+                      [disabled]="!store.canTogglePublished(mGrp) || store.publishingGroupBusy()"
+                      (click)="store.togglePublishedGroup(mGrp)"
+                    >
+                      @if (store.publishingGroupBusy()) {
+                        <span class="sf-spinner sf-spinner-dark sf-spinner-xs"></span>
+                      } @else if (mGrp.is_published) {
+                        <span>✓ Publicado</span>
+                      } @else {
+                        <span>Marcar publicado</span>
+                      }
+                    </button>
+                  }
+                </div>
+
+                <div class="m-sf-right-chips">
+                  @if (store.auth.hasPermission('can_create') && (store.currentPhotos().length > 0 || store.activePendingUploads().length > 0)) {
+                    <label class="m-status-chip m-add-chip desktop-add-chip">
+                      <span>＋ Agregar fotos</span>
+                      <input
+                        type="file"
+                        multiple
+                        accept="image/jpeg,image/png,image/webp"
+                        (change)="store.onFilePicker($event)"
+                        hidden
+                      />
+                    </label>
+                  }
+
+                  @if (store.currentPhotos().length > 0) {
+                    <button
+                      type="button"
+                      class="m-status-chip m-download-chip"
+                      [disabled]="store.downloadingZip()"
+                      title="Descargar fotos de esta carpeta"
+                      (click)="store.downloadAllCurrentPhotos()"
+                    >
+                      @if (store.downloadingZip()) {
+                        <span class="sf-spinner sf-spinner-dark sf-spinner-xs"></span>
+                      } @else {
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                          <polyline points="7 10 12 15 17 10" />
+                          <line x1="12" y1="15" x2="12" y2="3" />
+                        </svg>
+                      }
+                      <span>{{ store.downloadingZip() ? 'Descargando...' : 'Descargar' }}</span>
+                    </button>
+                  }
+                </div>
+              </div>
+            }
+
+            <!-- Cabecera exclusiva del panel de fotos (sin robar espacio arriba de Detalles) -->
+            <div class="chrome-toolbar">
+              <div class="toolbar-left-check">
+                <div class="toolbar-take-desktop">
+                  <ng-container *ngTemplateOutlet="groupTakeControls" />
+                </div>
+
+                @if (store.auth.hasPermission('can_create') && (store.currentPhotos().length > 0 || store.activePendingUploads().length > 0)) {
+                  <label class="btn btn-secondary btn-sm upload-btn">
+                    <span>＋ Agregar más fotos</span>
+                    <input
+                      type="file"
+                      multiple
+                      accept="image/jpeg,image/png,image/webp"
+                      (change)="store.onFilePicker($event)"
+                      hidden
+                    />
+                  </label>
+                }
+
+                @if (store.currentPhotos().length > 0) {
+                  <button
+                    type="button"
+                    class="btn btn-secondary btn-sm"
+                    [disabled]="store.downloadingZip()"
+                    (click)="store.downloadAllCurrentPhotos()"
+                  >
+                    @if (store.downloadingZip()) {
+                      <span class="sf-spinner sf-spinner-dark sf-spinner-xs"></span>
+                    }
+                    <span>{{ store.downloadingZip() ? 'Descargando...' : '⬇ Descargar todo' }}</span>
+                  </button>
+                }
+              </div>
+
+              <div class="toolbar-actions">
+                @if (store.uploadingPending() && store.pendingUploads().length > 0) {
+                  <span class="uploading-tag">
+                    <span class="sf-spinner sf-spinner-dark sf-spinner-xs"></span>
+                    <span>Subiendo {{ store.pendingUploads().length }}</span>
+                  </span>
+                }
+              </div>
+            </div>
+
+            <!-- Barra superior de acciones cuando hay fotos seleccionadas -->
+            @if (store.selectedPhotoIds().length > 0) {
+              <div class="selection-bar">
+                <div class="selection-info">
+                  <strong>{{ store.selectedPhotoIds().length }}</strong>
+                  <span>{{ store.selectedPhotoIds().length === 1 ? 'foto seleccionada' : 'fotos seleccionadas' }}</span>
+                  @if (!store.allCurrentSelected()) {
+                    <button type="button" class="sel-link" (click)="store.selectAllCurrent()">
+                      Seleccionar todas ({{ store.currentPhotos().length }})
+                    </button>
+                  }
+                </div>
+
+                <div class="selection-targets">
+                  @if (store.auth.hasPermission('can_create') && store.otherGroups().length > 0) {
+                    <div class="move-dropdown-wrap">
+                      <button
+                        type="button"
+                        class="sel-chip"
+                        [disabled]="store.bulkActionBusy()"
+                        (click)="store.toggleMoveMenu($event)"
+                      >
+                        → Mover ▾
+                      </button>
+
+                      @if (store.moveMenuOpen()) {
+                        <div class="move-dropdown-menu" (click)="$event.stopPropagation()">
+                          <div class="move-menu-title">Mover a carpeta:</div>
+                          @for (grp of store.otherGroups(); track grp.id) {
+                            <button
+                              type="button"
+                              class="move-menu-item"
+                              (click)="store.onPickMoveTarget(grp.id)"
+                            >
+                              <span
+                                class="tab-dot"
+                                [class.dot-free]="!grp.is_taken"
+                                [class.dot-taken]="grp.is_taken"
+                              ></span>
+                              <span class="move-item-name">{{ store.groupDisplayName(grp) }}</span>
+                              <span class="move-item-count">{{ grp.photos.length }}</span>
+                            </button>
+                          }
+                        </div>
+                      }
+                    </div>
+                  }
+
+                  <button
+                    type="button"
+                    class="sel-chip"
+                    [disabled]="store.bulkActionBusy()"
+                    (click)="store.downloadSelectedPhotos()"
+                  >
+                    @if (store.bulkActionBusy()) {
+                      <span class="sf-spinner sf-spinner-xs"></span>
+                    }
+                    <span>⬇ Descargar</span>
+                  </button>
+
+                  @if (store.auth.hasPermission('can_delete')) {
+                    <button
+                      type="button"
+                      class="sel-chip sel-danger"
+                      [disabled]="store.bulkActionBusy()"
+                      (click)="store.trashSelectedPhotos()"
+                    >
+                      🗑 Eliminar
+                    </button>
+                  }
+
+                  <button type="button" class="sel-clear" (click)="store.clearSelection()">
+                    Cancelar
+                  </button>
+                </div>
+              </div>
+            }
+
+            @if (store.currentPhotos().length === 0 && store.activePendingUploads().length === 0) {
+              @if (store.auth.hasPermission('can_create')) {
+                <label class="window-dropzone">
+                  <div class="drop-icon">📸</div>
+                  <strong>
+                    Suelta aquí las fotos para {{ store.activeGroup() ? store.groupDisplayName(store.activeGroup()!) : 'Carpeta 1' }}
+                  </strong>
+                  <span>
+                    Haz clic o arrastra imágenes JPG, PNG o WEBP
+                  </span>
+                  <input
+                    type="file"
+                    multiple
+                    accept="image/jpeg,image/png,image/webp"
+                    (change)="store.onFilePicker($event)"
+                    hidden
+                  />
+                </label>
+              } @else {
+                <div class="window-dropzone is-readonly">
+                  <div class="drop-icon">📷</div>
+                  <strong>Esta carpeta aún no tiene fotos</strong>
+                  <span>Pide a un miembro con permiso de subida que agregue las fotos.</span>
+                </div>
+              }
+            } @else {
+              <div class="photos-grid">
+                @for (photo of store.currentPhotos(); track photo.id; let idx = $index) {
+                  <div
+                    class="photo-tile"
+                    [attr.data-photo-id]="photo.id"
+                    [class.is-selected]="store.isSelected(photo.id)"
+                    [class.has-menu-open]="store.openPhotoMenuId() === photo.id"
+                    [class.is-dragging]="store.isPhotoBeingDragged(photo.id)"
+                    [class.is-reorder-target]="store.hoveredPhotoDropId() === photo.id"
+                    [draggable]="store.auth.hasPermission('can_edit') || store.auth.hasPermission('can_create')"
+                    (dragstart)="store.onPhotoDragStart($event, photo)"
+                    (dragend)="store.onPhotoDragEnd()"
+                    (dragover)="store.onPhotoTileDragOver($event, photo)"
+                    (dragleave)="store.onPhotoTileDragLeave(photo.id)"
+                    (drop)="store.onPhotoTileDrop($event, photo)"
+                    (click)="store.onPhotoTileClick(photo, idx, $event)"
+                  >
+                    <div
+                      class="sf-card-head"
+                      title="Clic aquí para seleccionar esta foto"
+                      (click)="store.toggleSelectPhoto(photo.id, $event)"
+                    >
+                      <span class="sf-file-icon" aria-hidden="true">
+                        <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor">
+                          <path d="M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zm3.5 5.5a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3zM5 17h14l-4.5-6-3.5 4.5-2.5-3L5 17z" />
+                        </svg>
+                      </span>
+                      <span class="sf-file-label">{{ idx === 0 ? 'Portada' : 'Foto ' + (idx + 1) }}</span>
+                      @if (store.isSelected(photo.id)) {
+                        <span class="sf-selected-pill" aria-hidden="true">✓</span>
+                      }
+                      <button
+                        type="button"
+                        class="sf-card-check"
+                        title="Opciones de la foto"
+                        aria-label="Opciones de la foto"
+                        (click)="store.togglePhotoCardMenu(photo.id, $event)"
+                      >
+                        <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                          <circle cx="12" cy="5" r="1.8" />
+                          <circle cx="12" cy="12" r="1.8" />
+                          <circle cx="12" cy="19" r="1.8" />
+                        </svg>
+                      </button>
+
+                      @if (store.openPhotoMenuId() === photo.id) {
+                        <div class="photo-card-menu" (click)="$event.stopPropagation()">
+                          @if (!store.photoMenuShowMove()) {
+                            <button
+                              type="button"
+                              class="photo-menu-item"
+                              (click)="store.onPhotoMenuSelect(photo.id, $event)"
+                            >
+                              <span>{{ store.isSelected(photo.id) ? '✓ Deseleccionar' : '☐ Seleccionar' }}</span>
+                            </button>
+
+                            @if (store.auth.hasPermission('can_create') && store.otherGroups().length > 0) {
+                              <button
+                                type="button"
+                                class="photo-menu-item has-sub"
+                                (click)="store.photoMenuShowMove.set(true)"
+                              >
+                                <span>→ Mover a</span>
+                                <span class="menu-chevron">›</span>
+                              </button>
+                            }
+
+                            @if (store.auth.hasPermission('can_delete')) {
+                              <button
+                                type="button"
+                                class="photo-menu-item is-danger"
+                                (click)="store.trashSinglePhoto(photo, $event)"
+                              >
+                                <span>🗑 Eliminar</span>
+                              </button>
+                            }
+                          } @else {
+                            <button
+                              type="button"
+                              class="photo-menu-back"
+                              (click)="store.photoMenuShowMove.set(false)"
+                            >
+                              ‹ Mover a carpeta...
+                            </button>
+                            @for (grp of store.otherGroups(); track grp.id) {
+                              <button
+                                type="button"
+                                class="photo-menu-item"
+                                (click)="store.moveSinglePhotoToFolder(photo.id, grp.id, $event)"
+                              >
+                                <span
+                                  class="tab-dot"
+                                  [class.dot-free]="!grp.is_taken"
+                                  [class.dot-taken]="grp.is_taken && !grp.is_published"
+                                  [class.dot-published]="grp.is_taken && grp.is_published"
+                                ></span>
+                                <span class="photo-menu-folder-name">{{ store.groupDisplayName(grp) }}</span>
+                                <span class="photo-menu-folder-count">{{ grp.photos.length }}</span>
+                              </button>
+                            }
+                          }
+                        </div>
+                      }
+                    </div>
+
+                    <div class="photo-media-box">
+                      <app-secure-img [photoId]="photo.id" [alt]="photo.original_filename" />
+                    </div>
+
+                    @if (idx === 0) {
+                      <span class="badge-order is-cover">1 · Portada</span>
+                    } @else {
+                      <span class="badge-order">{{ idx + 1 }}</span>
+                    }
+
+                    <button
+                      type="button"
+                      class="tile-select"
+                      [class.checked]="store.isSelected(photo.id)"
+                      title="Seleccionar foto"
+                      (click)="store.toggleSelectPhoto(photo.id, $event)"
+                    >
+                      {{ store.isSelected(photo.id) ? '✓' : '' }}
+                    </button>
+                  </div>
+                }
+
+                <!-- Fotos locales pendientes hasta pulsar "Guardar" (y con spinner al subir) -->
+                @for (pending of store.activePendingUploads(); track pending.tempId) {
+                  <div
+                    class="photo-tile"
+                    [class.is-uploading]="store.uploadingPending()"
+                    [title]="store.uploadingPending() ? 'Subiendo ' + pending.filename + '...' : pending.filename + ' (pendiente de guardar)'"
+                  >
+                    <div class="sf-card-head">
+                      <span class="sf-file-icon is-draft" aria-hidden="true">
+                        <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor">
+                          <path d="M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zm3.5 5.5a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3zM5 17h14l-4.5-6-3.5 4.5-2.5-3L5 17z" />
+                        </svg>
+                      </span>
+                      <span class="sf-file-label">{{ store.uploadingPending() ? 'Subiendo...' : 'Sin guardar' }}</span>
+                      @if (!store.uploadingPending()) {
+                        <button
+                          type="button"
+                          class="sf-card-check is-remove"
+                          title="Quitar foto"
+                          (click)="store.removePendingUpload(pending.tempId, $event)"
+                        >✕</button>
+                      }
+                    </div>
+
+                    <div class="photo-media-box">
+                      <img
+                        [src]="pending.previewUrl"
+                        [alt]="pending.filename"
+                        [class]="store.uploadingPending() ? 'pending-blur-img' : 'pending-draft-img'"
+                      />
+                      @if (store.uploadingPending()) {
+                        <div class="upload-overlay">
+                          <span class="upload-spinner"></span>
+                        </div>
+                      }
+                    </div>
+                    @if (!store.uploadingPending()) {
+                      <span class="badge-order is-draft-badge">Sin guardar</span>
+                      <button
+                        type="button"
+                        class="tile-remove-pending"
+                        title="Quitar foto antes de guardar"
+                        (click)="store.removePendingUpload(pending.tempId, $event)"
+                      >
+                        ✕
+                      </button>
+                    }
+                  </div>
+                }
+              </div>
+            }
+          </section>
+
+          <!-- ================================================= -->
+          <!-- PANEL DERECHO: DETALLES EDITABLES + COPIAR        -->
+          <!-- ================================================= -->
+          <aside class="window-details-pane">
+            <div class="mobile-take-bar">
+              <ng-container *ngTemplateOutlet="groupTakeControls" />
+            </div>
+
+            <div class="details-header">
+              <div class="details-header-left">
+                @if (store.savingFicha()) {
+                  <span class="saving-status">
+                    <span class="sf-spinner sf-spinner-dark sf-spinner-xs"></span>
+                    <span>Guardando</span>
+                  </span>
+                } @else if (store.justSavedFicha()) {
+                  <span class="saved-status">✓ Guardado</span>
+                } @else if (store.hasAnyPendingChanges()) {
+                  <span class="saving-status">Sin guardar</span>
+                }
+              </div>
+
+              @if (store.auth.hasPermission('can_edit') && store.activeGroup()) {
+                <button
+                  type="button"
+                  class="ai-subtle-btn"
+                  [disabled]="store.generatingAi() || (store.currentPhotos().length === 0 && store.activePendingUploads().length === 0)"
+                  [title]="
+                    store.currentPhotos().length === 0 && store.activePendingUploads().length === 0
+                      ? 'Añade al menos una foto en esta carpeta para generar con IA'
+                      : 'Analizar las fotos de esta carpeta con IA (1 sola consulta)'
+                  "
+                  (click)="store.generateDetailsWithAi()"
+                >
+                  @if (store.generatingAi()) {
+                    <span class="sf-spinner sf-spinner-dark sf-spinner-xs"></span>
+                    <span>Generando...</span>
+                  } @else if (store.fichaDraft.title.trim() || store.fichaDraft.description.trim()) {
+                    <span>✨ Regenerar con IA</span>
+                  } @else {
+                    <span>✨ Generar título y descripción con IA</span>
+                  }
+                </button>
+              }
+            </div>
+
+            @if (store.auth.hasPermission('can_edit') && store.activeGroup()) {
+              <div class="ai-extra-row">
+                @if (store.aiTemplates().length > 1) {
+                  <select
+                    class="input ai-template-select"
+                    [(ngModel)]="store.selectedAiTemplateId"
+                    name="selectedAiTemplateId"
+                    aria-label="Plantilla de IA"
+                  >
+                    @for (tpl of store.aiTemplates(); track tpl.id) {
+                      <option [value]="tpl.id">{{ tpl.name }}</option>
+                    }
+                  </select>
+                }
+                <input
+                  type="text"
+                  class="input ai-extra-input"
+                  [(ngModel)]="store.aiExtraInstructions"
+                  name="aiExtraInstructions"
+                  maxlength="500"
+                  placeholder="Indicaciones extra para la IA (ej. pequeña mancha en manga, tejido 100% lino)..."
+                />
+              </div>
+            }
+
+            <form class="edit-form" (submit)="store.saveFicha($event)">
+              <div class="form-field">
+                <div class="label-with-copy">
+                  <label>Título</label>
+                  @if (store.fichaDraft.title.trim()) {
+                    <button
+                      type="button"
+                      class="icon-copy-btn"
+                      [class.is-copied]="store.copiedKey() === 'title'"
+                      [title]="store.copiedKey() === 'title' ? 'Título copiado' : 'Copiar título'"
+                      [attr.aria-label]="store.copiedKey() === 'title' ? 'Título copiado' : 'Copiar título'"
+                      (click)="store.copyField('title', store.fichaDraft.title.trim(), 'Título copiado')"
+                    >
+                      @if (store.copiedKey() === 'title') {
+                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                          <polyline points="20 6 9 17 4 12" />
+                        </svg>
+                      } @else {
+                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                          <rect x="9" y="9" width="13" height="13" rx="2" ry="2" />
+                          <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+                        </svg>
+                      }
+                    </button>
+                  }
+                </div>
+                <input
+                  type="text"
+                  class="input minimal-input"
+                  [class.input-dup-warn]="store.duplicateTitleGroupNumber() !== null"
+                  [(ngModel)]="store.fichaDraft.title"
+                  name="title"
+                  [readonly]="!store.auth.hasPermission('can_edit')"
+                  placeholder="Título para publicar..."
+                />
+                @if (store.duplicateTitleGroupNumber(); as dupNum) {
+                  <span class="dup-warn-msg">
+                    ⚠️ Idéntico al de la Carpeta {{ dupNum }}. Cámbialo para evitar contenido duplicado.
+                  </span>
+                }
+              </div>
+
+              <div class="form-field">
+                <div class="label-with-copy">
+                  <label>Descripción</label>
+                  @if (store.fichaDraft.description.trim()) {
+                    <button
+                      type="button"
+                      class="icon-copy-btn"
+                      [class.is-copied]="store.copiedKey() === 'desc'"
+                      [title]="store.copiedKey() === 'desc' ? 'Descripción copiada' : 'Copiar descripción'"
+                      [attr.aria-label]="store.copiedKey() === 'desc' ? 'Descripción copiada' : 'Copiar descripción'"
+                      (click)="store.copyField('desc', store.fichaDraft.description.trim(), 'Descripción copiada')"
+                    >
+                      @if (store.copiedKey() === 'desc') {
+                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                          <polyline points="20 6 9 17 4 12" />
+                        </svg>
+                      } @else {
+                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                          <rect x="9" y="9" width="13" height="13" rx="2" ry="2" />
+                          <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+                        </svg>
+                      }
+                    </button>
+                  }
+                </div>
+                <textarea
+                  rows="6"
+                  class="input minimal-input minimal-textarea"
+                  [class.input-dup-warn]="store.duplicateDescGroupNumber() !== null"
+                  [(ngModel)]="store.fichaDraft.description"
+                  name="description"
+                  [readonly]="!store.auth.hasPermission('can_edit')"
+                  placeholder="Descripción lista para copiar y pegar..."
+                ></textarea>
+                @if (store.duplicateDescGroupNumber(); as dupDescNum) {
+                  <span class="dup-warn-msg">
+                    ⚠️ Idéntica a la de la Carpeta {{ dupDescNum }}. Varía el texto para evitar contenido duplicado.
+                  </span>
+                }
+              </div>
+
+              <div class="copy-grid-2">
+                <div class="form-field">
+                  <label>Precio (€)</label>
+                  <input
+                    type="number"
+                    step="0.01"
+                    min="0"
+                    class="input minimal-input"
+                    [(ngModel)]="store.fichaDraft.price"
+                    name="price"
+                    [readonly]="!store.auth.hasPermission('can_edit')"
+                    placeholder="15.00"
+                  />
+                </div>
+
+                <div class="form-field">
+                  <label>Talla</label>
+                  <input
+                    type="text"
+                    class="input minimal-input"
+                    [(ngModel)]="store.fichaDraft.size"
+                    name="size"
+                    [readonly]="!store.auth.hasPermission('can_edit')"
+                    placeholder="Ej. M"
+                  />
+                </div>
+              </div>
+
+              <div class="copy-grid-2">
+                <div class="form-field">
+                  <label>Marca</label>
+                  <input
+                    type="text"
+                    class="input minimal-input"
+                    [(ngModel)]="store.fichaDraft.brand"
+                    name="brand"
+                    [readonly]="!store.auth.hasPermission('can_edit')"
+                    placeholder="Ej. Zara"
+                  />
+                </div>
+
+                <div class="form-field">
+                  <label>Nota interna</label>
+                  <input
+                    type="text"
+                    class="input minimal-input"
+                    [(ngModel)]="store.fichaDraft.notes"
+                    name="notes"
+                    [readonly]="!store.auth.hasPermission('can_edit')"
+                    placeholder="Ej. Estante 2"
+                  />
+                </div>
+              </div>
+            </form>
+          </aside>
+        </div>
+      </div>
+
+      <!-- FAB '+' abajo a la derecha minimalista (solo móvil) -->
+      @if (store.auth.hasPermission('can_create')) {
+        <label class="m-sf-fab" aria-label="Agregar fotos" title="Agregar fotos">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <line x1="12" y1="5" x2="12" y2="19" />
+            <line x1="5" y1="12" x2="19" y2="12" />
+          </svg>
+          <input
+            type="file"
+            multiple
+            accept="image/jpeg,image/png,image/webp"
+            (change)="store.onFilePicker($event)"
+            hidden
+          />
+        </label>
+      }
+
+      @if (store.auth.hasPermission('can_edit') || store.auth.hasPermission('can_create')) {
+        <div
+          class="chrome-footer-save"
+          [class.has-pending]="store.hasAnyPendingChanges() || store.savingFicha()"
+          [class.with-fab]="store.auth.hasPermission('can_create')"
+        >
+          @if (store.hasAnyPendingChanges() && !store.savingFicha()) {
+            <span class="footer-pending-hint">● Hay fotos o detalles sin guardar</span>
+          }
+          <button
+            type="button"
+            class="btn btn-secondary btn-sm save-details-btn"
+            [class.is-unchanged]="!store.hasAnyPendingChanges() && !store.savingFicha()"
+            [disabled]="store.savingFicha() || !store.hasAnyPendingChanges()"
+            [title]="
+              store.hasAnyPendingChanges()
+                ? 'Guardar cambios y seguir aquí'
+                : 'No hay fotos ni detalles pendientes por guardar'
+            "
+            (click)="store.saveFicha(undefined, false, false)"
+          >
+            @if (store.savingFicha()) {
+              <span class="sf-spinner sf-spinner-dark sf-spinner-xs"></span>
+            }
+            <span>{{ store.savingFicha() ? 'Guardando...' : '💾 Guardar' }}</span>
+          </button>
+
+          <button
+            type="button"
+            class="btn btn-primary btn-sm save-details-btn"
+            [class.is-unchanged]="!store.hasAnyPendingChanges() && !store.savingFicha()"
+            [disabled]="store.savingFicha() || !store.hasAnyPendingChanges()"
+            [title]="
+              store.hasAnyPendingChanges()
+                ? 'Guardar cambios y volver al catálogo'
+                : 'No hay fotos ni detalles pendientes por guardar'
+            "
+            (click)="store.saveFicha(undefined, false, true)"
+          >
+            @if (store.savingFicha()) {
+              <span class="sf-spinner sf-spinner-xs"></span>
+            }
+            <span>{{ store.savingFicha() ? 'Guardando...' : 'Guardar y salir' }}</span>
+          </button>
+        </div>
+      }
+    }
+
+    @if (store.showLeaveConfirmModal()) {
+      <app-product-leave-modal
+        [saving]="store.savingFicha()"
+        (stay)="store.showLeaveConfirmModal.set(false)"
+        (discardAndLeave)="store.confirmDiscardAndLeave()"
+        (saveAndLeave)="store.saveAndLeave()"
+      />
+    }
+
+    @if (store.showMarkSoldModal() && store.garment(); as soldTarget) {
+      <app-product-mark-sold-modal
+        [productId]="soldTarget.id"
+        [folderId]="store.activeGroup()?.id ?? null"
+        [productCode]="soldTarget.code ?? null"
+        [productTitle]="store.displayedTitle() || soldTarget.name || null"
+        [defaultPrice]="store.displayedPrice() || soldTarget.base_price || null"
+        [coverPhotoId]="store.coverPhotoIdForModal()"
+        [saving]="store.savingMarkSold()"
+        (confirmSale)="store.confirmMarkSoldWithSale($event)"
+        (markSoldOnly)="store.markSoldOnlyWithoutSale()"
+        (close)="store.showMarkSoldModal.set(false)"
+      />
+    }
+
+    @if (store.marqueeBox(); as box) {
+      <div
+        class="marquee-selection-box"
+        [style.left.px]="box.left"
+        [style.top.px]="box.top"
+        [style.width.px]="box.width"
+        [style.height.px]="box.height"
+      ></div>
+    }
+
+    @if (store.lightboxPhotos()) {
+      <app-photo-lightbox
+        [photos]="store.lightboxPhotos()!"
+        [startIndex]="store.lightboxStartIndex()"
+        (closed)="store.lightboxPhotos.set(null)"
+      />
+    }

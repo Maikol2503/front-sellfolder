@@ -114,3 +114,21 @@ export interface AIGenerateFolderResponse {
   brand: string | null;
   size: string | null;
 }
+
+export interface AiPromptTemplate {
+  id: string;
+  tenant_id: string;
+  name: string;
+  channel_type: string;
+  prompt_text: string;
+  is_default: boolean;
+  is_active: boolean;
+  updated_by_user_id: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface AiPromptTemplateListResponse {
+  items: AiPromptTemplate[];
+  total: number;
+}

@@ -142,16 +142,42 @@ import { ToastService } from '../../core/services/toast.service';
 
         <div class="nav-group-label">MENÚ</div>
         <nav class="nav-list">
-          <a
-            routerLink="/"
-            routerLinkActive="nav-active"
-            [routerLinkActiveOptions]="{ exact: true }"
-            class="nav-item"
-            (click)="layout.closeMobileSidebar()"
-          >
-            <span class="nav-icon">📦</span>
-            <span>Productos</span>
-          </a>
+          @if (auth.hasPermission('catalog:view')) {
+            <a
+              routerLink="/"
+              routerLinkActive="nav-active"
+              [routerLinkActiveOptions]="{ exact: true }"
+              class="nav-item"
+              (click)="layout.closeMobileSidebar()"
+            >
+              <span class="nav-icon">📦</span>
+              <span>Productos</span>
+            </a>
+          }
+
+          @if (auth.hasPermission('sales:view')) {
+            <a
+              routerLink="/sales"
+              routerLinkActive="nav-active"
+              class="nav-item"
+              (click)="layout.closeMobileSidebar()"
+            >
+              <span class="nav-icon">💶</span>
+              <span>Ventas</span>
+            </a>
+          }
+
+          @if (auth.hasPermission('fulfillment:view')) {
+            <a
+              routerLink="/fulfillment"
+              routerLinkActive="nav-active"
+              class="nav-item"
+              (click)="layout.closeMobileSidebar()"
+            >
+              <span class="nav-icon">📬</span>
+              <span>Empaquetado</span>
+            </a>
+          }
 
           <a
             routerLink="/notifications"

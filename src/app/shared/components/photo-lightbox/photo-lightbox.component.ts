@@ -44,7 +44,11 @@ import { SecureImgComponent } from '../secure-img/secure-img.component';
             }
 
             <div class="stage-img-wrap">
-              <app-secure-img [photoId]="currentPhoto()!.id" [alt]="currentPhoto()!.original_filename" />
+              <app-secure-img
+                [photoId]="currentPhoto()!.id"
+                [alt]="currentPhoto()!.original_filename"
+                variant="full"
+              />
             </div>
 
             @if (photos().length > 1) {

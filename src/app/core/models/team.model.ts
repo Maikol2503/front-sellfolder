@@ -1,18 +1,39 @@
-import { User } from './auth.model';
+import { PermissionScope, User } from './auth.model';
 
 export type InvitationStatus = 'active' | 'used' | 'expired' | 'revoked';
+
+export interface PermissionCatalogItem {
+  code: PermissionScope;
+  module: string;
+  description: string;
+}
+
+export interface TenantRoleTemplate {
+  id: string;
+  code: string;
+  name: string;
+  description: string | null;
+  is_system: boolean;
+  scopes: PermissionScope[];
+}
+
+export interface TeamRbacMeta {
+  permissions: PermissionCatalogItem[];
+  roles: TenantRoleTemplate[];
+}
 
 export interface CreateInvitationRequest {
   label?: string | null;
   invited_email: string;
   expires_in_days?: number | null;
   max_uses?: number | null;
-  can_view: boolean;
-  can_take: boolean;
-  can_delete: boolean;
-  can_create: boolean;
-  can_edit: boolean;
-  can_manage_team: boolean;
+  can_view?: boolean;
+  can_take?: boolean;
+  can_delete?: boolean;
+  can_create?: boolean;
+  can_edit?: boolean;
+  can_manage_team?: boolean;
+  scopes?: PermissionScope[];
 }
 
 export interface Invitation {
@@ -25,6 +46,7 @@ export interface Invitation {
   can_create: boolean;
   can_edit: boolean;
   can_manage_team: boolean;
+  scopes: PermissionScope[];
   max_uses: number | null;
   uses_count: number;
   expires_at: string | null;
@@ -80,6 +102,7 @@ export interface TeamMember {
   can_create: boolean;
   can_edit: boolean;
   can_manage_team: boolean;
+  scopes: PermissionScope[];
   created_at: string;
 }
 
@@ -91,6 +114,7 @@ export interface UpdateMemberPermissionsRequest {
   can_create?: boolean;
   can_edit?: boolean;
   can_manage_team?: boolean;
+  scopes?: PermissionScope[];
 }
 
 export interface UpdateInvitationPermissionsRequest {
@@ -101,4 +125,5 @@ export interface UpdateInvitationPermissionsRequest {
   can_create?: boolean;
   can_edit?: boolean;
   can_manage_team?: boolean;
+  scopes?: PermissionScope[];
 }

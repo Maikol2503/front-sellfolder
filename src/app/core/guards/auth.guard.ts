@@ -1,7 +1,7 @@
 import { inject } from '@angular/core';
 import { CanActivateFn, Router } from '@angular/router';
 
-import { PermissionKey } from '../models/auth.model';
+import { PermissionIdentifier } from '../models/auth.model';
 import { AuthService } from '../services/auth.service';
 import { ToastService } from '../services/toast.service';
 
@@ -25,7 +25,7 @@ export const guestGuard: CanActivateFn = () => {
   return router.createUrlTree(['/']);
 };
 
-export function permissionGuard(permission: PermissionKey): CanActivateFn {
+export function permissionGuard(permission: PermissionIdentifier): CanActivateFn {
   return () => {
     const auth = inject(AuthService);
     const router = inject(Router);
@@ -65,7 +65,7 @@ export const createOrEditGuard: CanActivateFn = () => {
   if (!auth.isAuthenticated()) {
     return router.createUrlTree(['/login']);
   }
-  if (auth.hasPermission('can_create') || auth.hasPermission('can_edit')) {
+  if (auth.hasPermission('catalog:create') || auth.hasPermission('catalog:edit')) {
     return true;
   }
   toast.error('No tienes permisos para crear o editar productos.');

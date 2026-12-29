@@ -21,6 +21,8 @@ const PUSH_BANNER_DISMISSED_KEY = 'sf_push_banner_dismissed';
       [class.is-catalog-route]="isCatalogRoute()"
       [class.is-notifications-route]="isNotificationsRoute()"
       [class.is-team-route]="isTeamRoute()"
+      [class.is-sales-route]="isSalesRoute()"
+      [class.is-fulfillment-route]="isFulfillmentRoute()"
       [class.is-audit-route]="isAuditRoute()"
       [class.is-settings-route]="isSettingsRoute()"
     >
@@ -149,6 +151,8 @@ const PUSH_BANNER_DISMISSED_KEY = 'sf_push_banner_dismissed';
       .dashboard-shell.is-catalog-route,
       .dashboard-shell.is-notifications-route,
       .dashboard-shell.is-team-route,
+      .dashboard-shell.is-sales-route,
+      .dashboard-shell.is-fulfillment-route,
       .dashboard-shell.is-audit-route,
       .dashboard-shell.is-settings-route {
         background: var(--bg-surface);
@@ -157,6 +161,8 @@ const PUSH_BANNER_DISMISSED_KEY = 'sf_push_banner_dismissed';
       .dashboard-shell.is-catalog-route .dashboard-content,
       .dashboard-shell.is-notifications-route .dashboard-content,
       .dashboard-shell.is-team-route .dashboard-content,
+      .dashboard-shell.is-sales-route .dashboard-content,
+      .dashboard-shell.is-fulfillment-route .dashboard-content,
       .dashboard-shell.is-audit-route .dashboard-content,
       .dashboard-shell.is-settings-route .dashboard-content {
         padding: 0;
@@ -182,6 +188,8 @@ export class MainLayoutComponent implements OnInit {
   readonly isCatalogRoute = signal(this.checkCatalogUrl(this.router.url));
   readonly isNotificationsRoute = signal(this.checkNotificationsUrl(this.router.url));
   readonly isTeamRoute = signal(this.checkTeamUrl(this.router.url));
+  readonly isSalesRoute = signal(this.checkSalesUrl(this.router.url));
+  readonly isFulfillmentRoute = signal(this.checkFulfillmentUrl(this.router.url));
   readonly isAuditRoute = signal(this.checkAuditUrl(this.router.url));
   readonly isSettingsRoute = signal(this.checkSettingsUrl(this.router.url));
 
@@ -198,6 +206,8 @@ export class MainLayoutComponent implements OnInit {
         this.isCatalogRoute.set(this.checkCatalogUrl(url));
         this.isNotificationsRoute.set(this.checkNotificationsUrl(url));
         this.isTeamRoute.set(this.checkTeamUrl(url));
+        this.isSalesRoute.set(this.checkSalesUrl(url));
+        this.isFulfillmentRoute.set(this.checkFulfillmentUrl(url));
         this.isAuditRoute.set(this.checkAuditUrl(url));
         this.isSettingsRoute.set(this.checkSettingsUrl(url));
       });
@@ -257,6 +267,14 @@ export class MainLayoutComponent implements OnInit {
 
   private checkTeamUrl(url: string): boolean {
     return url.startsWith('/team');
+  }
+
+  private checkSalesUrl(url: string): boolean {
+    return url.startsWith('/sales');
+  }
+
+  private checkFulfillmentUrl(url: string): boolean {
+    return url.startsWith('/fulfillment');
   }
 
   private checkAuditUrl(url: string): boolean {

@@ -1,11 +1,24 @@
-export type NotificationEventType = 'PRODUCT_SOLD' | 'PRODUCT_DELETED';
+export type NotificationEntityType = 'product' | 'sale' | 'shipment';
+
+export type NotificationEventType =
+  | 'PRODUCT_SOLD'
+  | 'PRODUCT_DELETED'
+  | 'SALE_REGISTERED'
+  | 'SHIPMENT_PACKED'
+  | 'SHIPMENT_SHIPPED';
 
 export interface NotificationItem {
   id: string;
+  entity_type?: NotificationEntityType | string;
   product_id: string | null;
+  sale_id?: string | null;
+  shipment_id?: string | null;
   event_type: NotificationEventType | string;
   title: string;
   message: string;
+  reference_code?: string | null;
+  reference_title?: string | null;
+  reference_subtitle?: string | null;
   product_code: string | null;
   product_name: string | null;
   folder_number: number | null;

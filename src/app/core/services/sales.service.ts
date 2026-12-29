@@ -1,0 +1,162 @@
+import { HttpClient, HttpParams } from '@angular/common/http';
+import { Injectable, inject } from '@angular/core';
+import { Observable, firstValueFrom } from 'rxjs';
+
+import { environment } from '../../../environments/environment';
+import {
+  CreateSaleRequest,
+  SaleAttachment,
+  SaleAttachmentKind,
+  SaleAttachmentSignedUrl,
+  SaleDetail,
+  SaleListResponse,
+  SaleSkuLookupResponse,
+  SaleStatus,
+  TenantCarrierListResponse,
+  TenantMarketplaceListResponse,
+  UpdateSaleRequest,
+} from '../models/commerce.model';
+
+export interface ListSalesQuery {
+  q?: string;
+  status?: SaleStatus | null;
+  marketplace_id?: string | null;
+  is_external_product?: boolean | null;
+  limit?: number;
+  offset?: number;
+  cursor?: string | null;
+}
+
+@Injectable({ providedIn: 'root' })
+export class SalesService {
+  private readonly http = inject(HttpClient);
+  private readonly salesApi = `${environment.apiUrl}/sales`;
+  private readonly marketplacesApi = `${environment.apiUrl}/marketplaces`;
+  private readonly carriersApi = `${environment.apiUrl}/carriers`;
+
+  listMarketplaces(onlyActive = true): Observable<TenantMarketplaceListResponse> {
+    const params = new HttpParams().set('only_active', String(onlyActive));
+    return this.http.get<TenantMarketplaceListResponse>(this.marketplacesApi, { params });
+  }
+
+  seedDefaultMarketplaces(): Observable<TenantMarketplaceListResponse> {
+    return this.http.post<TenantMarketplaceListResponse>(
+      `${this.marketplacesApi}/seed-defaults`,
+      {}
+    );
+  }
+
+  listCarriers(onlyActive = true): Observable<TenantCarrierListResponse> {
+    const params = new HttpParams().set('only_active', String(onlyActive));
+    return this.http.get<TenantCarrierListResponse>(this.carriersApi, { params });
+  }
+
+  seedDefaultCarriers(): Observable<TenantCarrierListResponse> {
+    return this.http.post<TenantCarrierListResponse>(`${this.carriersApi}/seed-defaults`, {});
+  }
+
+  listSales(query: ListSalesQuery = {}): Observable<SaleListResponse> {
+    let params = new HttpParams()
+      .set('limit', String(query.limit ?? 50))
+      .set('offset', String(query.cursor ? 0 : (query.offset ?? 0)));
+
+    if (query.cursor) {
+      params = params.set('cursor', query.cursor);
+    }
+
+    if (query.q?.trim()) {
+      params = params.set('q', query.q.trim());
+    }
+    if (query.status) {
+      params = params.set('status', query.status);
+    }
+    if (query.marketplace_id) {
+      params = params.set('marketplace_id', query.marketplace_id);
+    }
+    if (query.is_external_product !== undefined && query.is_external_product !== null) {
+      params = params.set('is_external_product', String(query.is_external_product));
+    }
+    return this.http.get<SaleListResponse>(this.salesApi, { params });
+  }
+
+  getSale(saleId: string): Observable<SaleDetail> {
+    return this.http.get<SaleDetail>(`${this.salesApi}/${saleId}`);
+  }
+
+  lookupSku(sku: string): Observable<SaleSkuLookupResponse> {
+    const params = new HttpParams().set('sku', sku.trim());
+    return this.http.get<SaleSkuLookupResponse>(`${this.salesApi}/lookup-sku`, { params });
+  }
+
+  createSale(payload: CreateSaleRequest): Observable<SaleDetail> {
+    return this.http.post<SaleDetail>(this.salesApi, payload);
+  }
+
+  updateSale(saleId: string, payload: UpdateSaleRequest): Observable<SaleDetail> {
+    return this.http.patch<SaleDetail>(`${this.salesApi}/${saleId}`, payload);
+  }
+
+  deleteSale(saleId: string): Observable<void> {
+    return this.http.delete<void>(`${this.salesApi}/${saleId}`);
+  }
+
+  uploadAttachment(
+    saleId: string,
+    kind: SaleAttachmentKind,
+    file: File
+  ): Observable<SaleAttachment> {
+    const form = new FormData();
+    form.append('kind', kind);
+    form.append('file', file, file.name);
+    return this.http.post<SaleAttachment>(`${this.salesApi}/${saleId}/attachments`, form);
+  }
+
+  deleteAttachment(saleId: string, attachmentId: string): Observable<void> {
+    return this.http.delete<void>(`${this.salesApi}/${saleId}/attachments/${attachmentId}`);
+  }
+
+  getAttachmentSignedUrl(
+    saleId: string,
+    attachmentId: string,
+    download = false
+  ): Observable<SaleAttachmentSignedUrl> {
+    const params = new HttpParams().set('download', String(download));
+    return this.http.get<SaleAttachmentSignedUrl>(
+      `${this.salesApi}/${saleId}/attachments/${attachmentId}/url`,
+      { params }
+    );
+  }
+
+  /**
+   * Resuelve la URL utilizable en el navegador (Presigned URL directa en R2 o Blob autenticado en local).
+   */
+  async resolveAttachmentViewUrl(
+    saleId: string,
+    attachmentId: string,
+    download = false
+  ): Promise<{ url: string; isObjectUrl: boolean; mimeType: string; filename: string }> {
+    const meta = await firstValueFrom(
+      this.getAttachmentSignedUrl(saleId, attachmentId, download)
+    );
+    if (meta.delivery === 'presigned' && meta.url) {
+      return {
+        url: meta.url,
+        isObjectUrl: false,
+        mimeType: meta.mime_type,
+        filename: meta.original_filename,
+      };
+    }
+    const blob = await firstValueFrom(
+      this.http.get(`${this.salesApi}/${saleId}/attachments/${attachmentId}/file`, {
+        params: download ? new HttpParams().set('download', 'true') : undefined,
+        responseType: 'blob',
+      })
+    );
+    return {
+      url: URL.createObjectURL(blob),
+      isObjectUrl: true,
+      mimeType: meta.mime_type,
+      filename: meta.original_filename,
+    };
+  }
+}
