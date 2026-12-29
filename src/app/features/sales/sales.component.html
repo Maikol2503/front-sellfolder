@@ -230,13 +230,13 @@
           <div class="editor-head-copy">
             <h2>
               @if (store.expandedDetail(); as d) {
-                {{ d.product_code_snapshot ? '#' + d.product_code_snapshot : d.sale_code }}
+                {{ d.product_code_snapshot ? '#' + d.product_code_snapshot : 'Editar venta' }}
               } @else {
                 Editar venta
               }
             </h2>
-            @if (store.expandedDetail(); as d) {
-              <p class="editor-sub">{{ d.product_title_snapshot || d.sale_code }}</p>
+            @if (store.expandedDetail()?.product_title_snapshot; as title) {
+              <p class="editor-sub">{{ title }}</p>
             }
           </div>
           <button
@@ -384,7 +384,6 @@
                         </button>
                       }
 
-                      <span class="editor-media-badge">{{ attachmentKindLabel(att.kind) }}</span>
                       @if (store.canManage()) {
                         <button
                           type="button"
