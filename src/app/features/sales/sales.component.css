@@ -289,11 +289,19 @@
 }
 .sale-top-line {
   display: flex;
-  align-items: baseline;
+  align-items: center;
+  justify-content: space-between;
   gap: 0.5rem;
 }
+.sale-top-left {
+  display: flex;
+  align-items: center;
+  gap: 0.42rem;
+  flex-wrap: wrap;
+  min-width: 0;
+}
 .sku-tag {
-  font-size: 1.08rem;
+  font-size: 1.05rem;
   font-weight: 800;
   color: var(--text-primary);
   letter-spacing: -0.01em;
@@ -314,11 +322,21 @@
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
-.sale-sub-line {
+.sale-details-grid {
   display: flex;
   align-items: center;
-  gap: 0.42rem;
+  gap: 0.34rem;
   flex-wrap: wrap;
+  font-size: 0.78rem;
+  color: var(--text-muted);
+  line-height: 1.3;
+}
+.detail-chip {
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+.detail-sep {
+  opacity: 0.6;
 }
 .pill {
   display: inline-flex;
