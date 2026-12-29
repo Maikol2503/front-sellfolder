@@ -22,6 +22,7 @@ export interface ListSalesQuery {
   status?: SaleStatus | null;
   marketplace_id?: string | null;
   is_external_product?: boolean | null;
+  is_exported_excel?: boolean | null;
   limit?: number;
   offset?: number;
   cursor?: string | null;
@@ -76,6 +77,9 @@ export class SalesService {
     if (query.is_external_product !== undefined && query.is_external_product !== null) {
       params = params.set('is_external_product', String(query.is_external_product));
     }
+    if (query.is_exported_excel !== undefined && query.is_exported_excel !== null) {
+      params = params.set('is_exported_excel', String(query.is_exported_excel));
+    }
     return this.http.get<SaleListResponse>(this.salesApi, { params });
   }
 
@@ -94,6 +98,10 @@ export class SalesService {
 
   updateSale(saleId: string, payload: UpdateSaleRequest): Observable<SaleDetail> {
     return this.http.patch<SaleDetail>(`${this.salesApi}/${saleId}`, payload);
+  }
+
+  toggleExcelExported(saleId: string): Observable<SaleDetail> {
+    return this.http.post<SaleDetail>(`${this.salesApi}/${saleId}/toggle-excel`, {});
   }
 
   deleteSale(saleId: string): Observable<void> {

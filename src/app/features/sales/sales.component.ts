@@ -78,7 +78,20 @@ export class SalesComponent implements OnInit, OnDestroy {
     { value: 'cancelled', label: 'Canceladas' },
   ];
 
+  readonly excelOptions: { value: boolean | null; label: string }[] = [
+    { value: null, label: 'Todas' },
+    { value: false, label: 'Sin registrar en Excel' },
+    { value: true, label: 'Registradas en Excel' },
+  ];
+
   readonly activeFilterLabel = computed(() => {
+    const excel = this.store.excelFilter();
+    if (excel === false) {
+      return 'Sin registrar en Excel';
+    }
+    if (excel === true) {
+      return 'Registradas en Excel';
+    }
     const current = this.store.statusFilter();
     if (current === 'confirmed') {
       return 'Ventas confirmadas';
@@ -90,7 +103,10 @@ export class SalesComponent implements OnInit, OnDestroy {
   });
 
   readonly hasCustomFilter = computed(
-    () => this.store.statusFilter() !== null || this.store.searchQuery().trim().length > 0
+    () =>
+      this.store.statusFilter() !== null ||
+      this.store.excelFilter() !== null ||
+      this.store.searchQuery().trim().length > 0
   );
 
   constructor() {
@@ -203,6 +219,11 @@ export class SalesComponent implements OnInit, OnDestroy {
 
   selectStatus(status: SaleStatus | null): void {
     this.store.setStatusFilter(status);
+    this.filterMenuOpen.set(false);
+  }
+
+  selectExcelFilter(value: boolean | null): void {
+    this.store.setExcelFilter(value);
     this.filterMenuOpen.set(false);
   }
 

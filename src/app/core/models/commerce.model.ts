@@ -76,6 +76,7 @@ export interface SaleSummary {
   shipping_label_url: string | null;
   notes: string | null;
   status: SaleStatus;
+  is_exported_excel: boolean;
   created_by_user_id: string | null;
   deleted_at: string | null;
   shipment_id: string | null;
@@ -142,6 +143,7 @@ export interface UpdateSaleRequest {
   shipping_label_url?: string | null;
   notes?: string | null;
   status?: SaleStatus;
+  is_exported_excel?: boolean;
 }
 
 export type ShipmentStatus =

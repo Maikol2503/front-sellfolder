@@ -38,6 +38,7 @@ export class SalesStore {
 
   readonly searchQuery = signal('');
   readonly statusFilter = signal<SaleStatus | null>(null);
+  readonly excelFilter = signal<boolean | null>(null);
   readonly expandedSaleId = signal<string | null>(null);
   readonly expandedDetail = signal<SaleDetail | null>(null);
   readonly savingEdit = signal(false);
@@ -95,6 +96,7 @@ export class SalesStore {
       .listSales({
         q: this.searchQuery(),
         status: this.statusFilter(),
+        is_exported_excel: this.excelFilter(),
         limit: 100,
       })
       .subscribe({
@@ -138,6 +140,11 @@ export class SalesStore {
 
   setStatusFilter(status: SaleStatus | null): void {
     this.statusFilter.set(status);
+    this.loadSales();
+  }
+
+  setExcelFilter(value: boolean | null): void {
+    this.excelFilter.set(value);
     this.loadSales();
   }
 
@@ -284,6 +291,41 @@ export class SalesStore {
         this.loadSales();
       },
       error: () => this.toast.error('No se pudo cancelar la venta.'),
+    });
+  }
+
+  toggleExcelExported(sale: SaleSummary): void {
+    const nextValue = !sale.is_exported_excel;
+    this.sales.update((list) =>
+      list.map((item) =>
+        item.id === sale.id ? { ...item, is_exported_excel: nextValue } : item
+      )
+    );
+    this.salesService.toggleExcelExported(sale.id).subscribe({
+      next: (updated) => {
+        const activeExcelFilter = this.excelFilter();
+        this.sales.update((list) => {
+          if (activeExcelFilter !== null && updated.is_exported_excel !== activeExcelFilter) {
+            return list.filter((item) => item.id !== sale.id);
+          }
+          return list.map((item) =>
+            item.id === sale.id
+              ? { ...item, is_exported_excel: updated.is_exported_excel }
+              : item
+          );
+        });
+        if (this.expandedDetail()?.id === sale.id) {
+          this.expandedDetail.set(updated);
+        }
+      },
+      error: () => {
+        this.sales.update((list) =>
+          list.map((item) =>
+            item.id === sale.id ? { ...item, is_exported_excel: sale.is_exported_excel } : item
+          )
+        );
+        this.toast.error('No se pudo actualizar el estado de Excel.');
+      },
     });
   }
 
