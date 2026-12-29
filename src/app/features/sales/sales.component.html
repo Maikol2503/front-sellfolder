@@ -155,12 +155,16 @@
             </div>
 
             <div class="sale-main">
-              <div class="sale-top-line">
-                @if (sale.product_code_snapshot) {
-                  <span class="sku-tag">#{{ sale.product_code_snapshot }}</span>
-                }
-                <span class="sale-price">{{ sale.sale_price }} {{ sale.currency }}</span>
-              </div>
+              @if (sale.product_code_snapshot || hasPrice(sale)) {
+                <div class="sale-top-line">
+                  @if (sale.product_code_snapshot) {
+                    <span class="sku-tag">#{{ sale.product_code_snapshot }}</span>
+                  }
+                  @if (hasPrice(sale)) {
+                    <span class="sale-price">{{ sale.sale_price }} {{ sale.currency }}</span>
+                  }
+                </div>
+              }
 
               @if (sale.product_title_snapshot) {
                 <div class="sale-title">

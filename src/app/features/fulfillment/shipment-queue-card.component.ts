@@ -90,41 +90,48 @@ type PreviewKind = 'none' | 'image' | 'pdf' | 'web';
               </div>
             }
 
-            <div class="item-meta">
-              <span>{{ item().sale_price }} {{ item().currency }}</span>
-              <span>·</span>
-              <span>{{ item().seller_name_snapshot }}</span>
-              @if (item().tracking_url) {
-                <span>·</span>
-                <a
-                  [href]="item().tracking_url"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  class="tracking-link"
-                >
-                  Seguir ↗
-                </a>
-              }
-            </div>
+            @if (hasPrice() || item().seller_name_snapshot || item().tracking_url) {
+              <div class="item-meta">
+                @if (hasPrice()) {
+                  <span>{{ item().sale_price }} {{ item().currency }}</span>
+                }
+                @if (hasPrice() && item().seller_name_snapshot) {
+                  <span>·</span>
+                }
+                @if (item().seller_name_snapshot) {
+                  <span>{{ item().seller_name_snapshot }}</span>
+                }
+                @if (item().tracking_url) {
+                  @if (hasPrice() || item().seller_name_snapshot) {
+                    <span>·</span>
+                  }
+                  <a
+                    [href]="item().tracking_url"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    class="tracking-link"
+                  >
+                    Seguir ↗
+                  </a>
+                }
+              </div>
+            }
 
             @if (item().sale_notes) {
               <p class="sale-note">{{ item().sale_notes }}</p>
             }
-          </div>
-        </div>
 
-        <!-- Botón Detalles en móvil -->
-        <div class="quick-status-row">
-          <button
-            type="button"
-            class="btn btn-subtle btn-sm details-toggle-btn"
-            (click)="detailsOpen.set(!detailsOpen())"
-          >
-            {{ detailsOpen() ? 'Menos ▴' : 'Detalles ▾' }}
-            @if (hasExtraDetails() && !detailsOpen()) {
-              <span class="details-alert-dot" aria-hidden="true"></span>
-            }
-          </button>
+            <button
+              type="button"
+              class="btn btn-subtle btn-sm details-toggle-btn"
+              (click)="detailsOpen.set(!detailsOpen())"
+            >
+              {{ detailsOpen() ? 'Menos ▴' : 'Detalles ▾' }}
+              @if (hasExtraDetails() && !detailsOpen()) {
+                <span class="details-alert-dot" aria-hidden="true"></span>
+              }
+            </button>
+          </div>
         </div>
 
         <!-- Detalles secundarios (plegados por defecto en móvil para no saturar) -->
@@ -312,7 +319,7 @@ type PreviewKind = 'none' | 'image' | 'pdf' | 'web';
     .details-head {
       display: flex;
       gap: 0.85rem;
-      align-items: flex-start;
+      align-items: center;
     }
     .thumbs-group {
       display: flex;
@@ -382,6 +389,8 @@ type PreviewKind = 'none' | 'image' | 'pdf' | 'web';
     .details-toggle-btn {
       display: none;
       position: relative;
+      align-self: flex-start;
+      margin-top: 0.25rem;
     }
     .details-alert-dot {
       position: absolute;
@@ -614,6 +623,7 @@ export class ShipmentQueueCardComponent implements OnDestroy {
     () => this.item().attachments.find((a) => a.kind === 'item_reference') ?? null
   );
 
+  readonly hasPrice = computed(() => Number(this.item().sale_price || 0) > 0);
   readonly hasExtraDetails = computed(
     () =>
       Boolean(this.item().packer_notes?.trim()) ||

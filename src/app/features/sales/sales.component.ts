@@ -254,6 +254,10 @@ export class SalesComponent implements OnInit, OnDestroy {
     return sale.attachments?.find((a) => a.kind === kind) ?? null;
   }
 
+  hasPrice(sale: SaleSummary): boolean {
+    return Number(sale.sale_price || 0) > 0;
+  }
+
   onUploadAttachment(saleId: string, kind: SaleAttachmentKind, event: Event): void {
     const input = event.target as HTMLInputElement;
     const file = input.files?.[0];
