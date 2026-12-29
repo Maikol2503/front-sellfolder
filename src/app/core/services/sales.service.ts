@@ -159,4 +159,10 @@ export class SalesService {
       filename: meta.original_filename,
     };
   }
+
+  getAttachmentBlob(saleId: string, attachmentId: string): Observable<Blob> {
+    return this.http.get(`${this.salesApi}/${saleId}/attachments/${attachmentId}/file`, {
+      responseType: 'blob',
+    });
+  }
 }

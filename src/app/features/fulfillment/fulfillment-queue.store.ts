@@ -210,112 +210,6 @@ export class FulfillmentQueueStore {
     return draft;
   }
 
-  private isMobileBrowser(): boolean {
-    if (typeof navigator === 'undefined') {
-      return false;
-    }
-    return /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
-  }
-
-  private printImageDirect(imageUrl: string, title: string): void {
-    const iframe = document.createElement('iframe');
-    iframe.style.position = 'fixed';
-    iframe.style.right = '0';
-    iframe.style.bottom = '0';
-    iframe.style.width = '0';
-    iframe.style.height = '0';
-    iframe.style.border = '0';
-    document.body.appendChild(iframe);
-
-    const doc = iframe.contentDocument || iframe.contentWindow?.document;
-    if (!doc || !iframe.contentWindow) {
-      iframe.remove();
-      window.open(imageUrl, '_blank', 'noopener,noreferrer');
-      return;
-    }
-
-    const safeTitle = title.replace(/[<>&"]/g, '');
-    doc.open();
-    doc.write(`<!doctype html>
-<html>
-  <head>
-    <meta charset="utf-8" />
-    <title>${safeTitle}</title>
-    <style>
-      @page { margin: 0; }
-      html, body { margin: 0; padding: 0; background: #fff; }
-      img { display: block; max-width: 100%; height: auto; margin: 0 auto; }
-    </style>
-  </head>
-  <body>
-    <img id="sf-label" src="${imageUrl}" alt="Etiqueta" />
-  </body>
-</html>`);
-    doc.close();
-
-    const img = doc.getElementById('sf-label') as HTMLImageElement | null;
-    const trigger = () => {
-      try {
-        iframe.contentWindow?.focus();
-        iframe.contentWindow?.print();
-      } catch {
-        window.open(imageUrl, '_blank', 'noopener,noreferrer');
-      } finally {
-        setTimeout(() => iframe.remove(), 60_000);
-      }
-    };
-
-    if (img && !img.complete) {
-      img.onload = trigger;
-      img.onerror = () => {
-        iframe.remove();
-        window.open(imageUrl, '_blank', 'noopener,noreferrer');
-      };
-    } else {
-      setTimeout(trigger, 120);
-    }
-  }
-
-  private printPdfDirect(pdfUrl: string): void {
-    if (this.isMobileBrowser()) {
-      const win = window.open(pdfUrl, '_blank', 'noopener,noreferrer');
-      if (win) {
-        win.focus();
-      }
-      return;
-    }
-
-    const iframe = document.createElement('iframe');
-    iframe.style.position = 'fixed';
-    iframe.style.right = '0';
-    iframe.style.bottom = '0';
-    iframe.style.width = '0';
-    iframe.style.height = '0';
-    iframe.style.border = '0';
-    iframe.src = pdfUrl;
-    iframe.onload = () => {
-      try {
-        iframe.contentWindow?.focus();
-        iframe.contentWindow?.print();
-      } catch {
-        window.open(pdfUrl, '_blank', 'noopener,noreferrer');
-      } finally {
-        setTimeout(() => iframe.remove(), 60_000);
-      }
-    };
-    document.body.appendChild(iframe);
-  }
-
-  private isStandalonePwa(): boolean {
-    if (typeof window === 'undefined') {
-      return false;
-    }
-    return (
-      window.matchMedia?.('(display-mode: standalone)').matches === true ||
-      (navigator as Navigator & { standalone?: boolean }).standalone === true
-    );
-  }
-
   closeViewer(): void {
     const v = this.viewer();
     if (v?.isObjectUrl) {
@@ -330,38 +224,10 @@ export class FulfillmentQueueStore {
       return;
     }
     if (v.kind === 'image') {
-      this.printImageDirect(v.url, v.title);
+      await this.printImagesOnTopWindow([v.url], v.title);
       return;
     }
-    try {
-      let target = v.url;
-      let temp = false;
-      if (!v.isObjectUrl) {
-        const resp = await fetch(v.url);
-        const blob = await resp.blob();
-        target = URL.createObjectURL(blob);
-        temp = true;
-      }
-      const iframe = document.createElement('iframe');
-      iframe.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0';
-      iframe.src = target;
-      iframe.onload = () => {
-        try {
-          iframe.contentWindow?.focus();
-          iframe.contentWindow?.print();
-        } finally {
-          setTimeout(() => {
-            iframe.remove();
-            if (temp) {
-              URL.revokeObjectURL(target);
-            }
-          }, 60_000);
-        }
-      };
-      document.body.appendChild(iframe);
-    } catch {
-      window.open(v.url, '_blank', 'noopener,noreferrer');
-    }
+    window.open(v.url, '_blank', 'noopener,noreferrer');
   }
 
   private showInAppViewer(
@@ -374,67 +240,61 @@ export class FulfillmentQueueStore {
     this.viewer.set({ url, kind, title, isObjectUrl });
   }
 
-  private printImagesDirect(urls: string[], title: string): Promise<void> {
-    return new Promise<void>((resolve, reject) => {
-      const iframe = document.createElement('iframe');
-      iframe.setAttribute('aria-hidden', 'true');
-      iframe.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0';
-      document.body.appendChild(iframe);
-      const doc = iframe.contentDocument || iframe.contentWindow?.document;
-      if (!doc || !iframe.contentWindow) {
-        iframe.remove();
-        reject(new Error('no-iframe'));
-        return;
-      }
-      const safeTitle = title.replace(/[<>&"]/g, '');
-      const imgs = urls
-        .map((u) => `<img class="sf-page" src="${u}" alt="Etiqueta" />`)
-        .join('');
-      doc.open();
-      doc.write(`<!doctype html><html><head><meta charset="utf-8" /><title>${safeTitle}</title>
-<style>@page{margin:0}html,body{margin:0;padding:0;background:#fff}
-.sf-page{display:block;max-width:100%;height:auto;margin:0 auto;page-break-after:always}
-.sf-page:last-child{page-break-after:auto}</style></head><body>${imgs}</body></html>`);
-      doc.close();
+  /**
+   * Imprime usando `window.print()` sobre la ventana principal con `#sf-print-sheet` (@media print):
+   * abre directamente el gestor de impresión nativo en Android PWA, iOS AirPrint y navegadores de escritorio.
+   */
+  private async printImagesOnTopWindow(urls: string[], title: string): Promise<void> {
+    document.getElementById('sf-print-sheet')?.remove();
 
-      const all = Array.from(doc.querySelectorAll('img')) as HTMLImageElement[];
-      let pending = all.filter((i) => !i.complete).length;
-      const fire = () => {
-        try {
-          iframe.contentWindow?.focus();
-          iframe.contentWindow?.print();
-          resolve();
-        } catch (err) {
-          reject(err);
-        } finally {
-          setTimeout(() => iframe.remove(), 120_000);
-        }
-      };
-      if (pending === 0) {
-        setTimeout(fire, 150);
-        return;
-      }
-      for (const img of all) {
-        if (img.complete) {
-          continue;
-        }
-        const done = () => {
-          pending -= 1;
-          if (pending <= 0) {
-            fire();
-          }
-        };
-        img.onload = done;
-        img.onerror = () => {
-          iframe.remove();
-          reject(new Error('img-error'));
-        };
-      }
+    const sheet = document.createElement('div');
+    sheet.id = 'sf-print-sheet';
+
+    const imgs = urls.map((u) => {
+      const img = document.createElement('img');
+      img.className = 'sf-print-page';
+      img.src = u;
+      img.alt = title;
+      sheet.appendChild(img);
+      return img;
     });
+
+    document.body.appendChild(sheet);
+
+    await Promise.all(
+      imgs.map(
+        (img) =>
+          new Promise<void>((resolve) => {
+            if (img.complete && img.naturalWidth > 0) {
+              resolve();
+              return;
+            }
+            img.onload = () => resolve();
+            img.onerror = () => resolve();
+          })
+      )
+    );
+
+    const prevTitle = document.title;
+    document.title = title;
+    document.body.classList.add('sf-printing-label');
+
+    const cleanup = () => {
+      document.body.classList.remove('sf-printing-label');
+      document.title = prevTitle;
+      sheet.remove();
+    };
+
+    window.addEventListener('afterprint', cleanup, { once: true });
+    // Respaldo por si el navegador móvil no dispara `afterprint`
+    setTimeout(cleanup, 60_000);
+
+    await new Promise<void>((r) => setTimeout(r, 80));
+    window.print();
   }
 
-  /** Renderiza cada página del PDF a imagen (pdf.js) para imprimir directo sin abrir visor PDF. */
-  private async pdfBlobToImages(blob: Blob): Promise<string[]> {
+  /** Renderiza páginas de un PDF a imágenes PNG vía pdf.js (sin abrir visor PDF). */
+  async pdfBlobToImages(blob: Blob, maxPages = 6, scale = 2.2): Promise<string[]> {
     const pdfjs = await import('pdfjs-dist');
     // @ts-ignore worker empaquetado para ejecutar sin CDN
     const worker = await import('pdfjs-dist/build/pdf.worker.min.mjs');
@@ -442,10 +302,10 @@ export class FulfillmentQueueStore {
     const data = new Uint8Array(await blob.arrayBuffer());
     const pdf = await pdfjs.getDocument({ data }).promise;
     const pages: string[] = [];
-    const maxPages = Math.min(pdf.numPages, 6);
-    for (let n = 1; n <= maxPages; n++) {
+    const total = Math.min(pdf.numPages, maxPages);
+    for (let n = 1; n <= total; n++) {
       const page = await pdf.getPage(n);
-      const viewport = page.getViewport({ scale: 2.2 });
+      const viewport = page.getViewport({ scale });
       const canvas = document.createElement('canvas');
       canvas.width = Math.floor(viewport.width);
       canvas.height = Math.floor(viewport.height);
@@ -461,70 +321,53 @@ export class FulfillmentQueueStore {
     return pages;
   }
 
-  /**
-   * Imprime directo: abre el diálogo de impresión del sistema/navegador (AirPrint, servicio de
-   * impresión de Android, gestor de Chrome) sin mostrar visor PDF.
-   */
-  private async printDirect(url: string, mimeType: string, title: string): Promise<void> {
-    const isImage = mimeType.startsWith('image/') || /\.(png|jpe?g|webp)(\?.*)?$/i.test(url);
-    if (isImage) {
-      await this.printImagesDirect([url], title);
-      return;
+  /** Convierte un Blob (imagen o PDF) en una imagen lista para previsualizar en la tarjeta. */
+  async renderBlobPreviewImage(blob: Blob): Promise<{ url: string; isObjectUrl: boolean } | null> {
+    if (blob.type.startsWith('image/')) {
+      return { url: URL.createObjectURL(blob), isObjectUrl: true };
     }
-    const resp = await fetch(url);
-    if (!resp.ok) {
-      throw new Error('fetch-failed');
+    const pages = await this.pdfBlobToImages(blob, 1, 1.6);
+    if (pages.length === 0) {
+      return null;
     }
-    const blob = await resp.blob();
+    return { url: pages[0], isObjectUrl: false };
+  }
+
+  private async printBlobDirect(blob: Blob, title: string): Promise<void> {
     if (blob.type.startsWith('image/')) {
       const objUrl = URL.createObjectURL(blob);
       try {
-        await this.printImagesDirect([objUrl], title);
+        await this.printImagesOnTopWindow([objUrl], title);
       } finally {
-        setTimeout(() => URL.revokeObjectURL(objUrl), 120_000);
+        setTimeout(() => URL.revokeObjectURL(objUrl), 65_000);
       }
       return;
     }
-    const pages = await this.pdfBlobToImages(blob);
+    const pages = await this.pdfBlobToImages(blob, 6, 2.2);
     if (pages.length === 0) {
       throw new Error('empty-pdf');
     }
-    await this.printImagesDirect(pages, title);
-  }
-
-  private async printWithFallback(
-    url: string,
-    mimeType: string,
-    title: string,
-    isObjectUrl: boolean
-  ): Promise<void> {
-    try {
-      await this.printDirect(url, mimeType, title);
-    } catch {
-      // Si el origen no permite lectura (CORS) mostramos el visor interno con botón imprimir
-      this.showInAppViewer(
-        url,
-        mimeType.startsWith('image/') ? 'image' : 'pdf',
-        title,
-        isObjectUrl
-      );
-      this.toast.info('Pulsa Imprimir en el visor para enviar la etiqueta.');
-    }
+    await this.printImagesOnTopWindow(pages, title);
   }
 
   async printPrivateAttachment(item: ShipmentQueueItem, att: SaleAttachment): Promise<void> {
+    this.busyId.set(item.id);
     try {
-      const resolved = await this.salesService.resolveAttachmentViewUrl(item.sale_id, att.id, false);
-      await this.printWithFallback(
-        resolved.url,
-        resolved.mimeType,
-        `Etiqueta ${item.sale_code}`,
-        resolved.isObjectUrl
+      const blob = await firstValueFrom(
+        this.salesService.getAttachmentBlob(item.sale_id, att.id)
       );
+      await this.printBlobDirect(blob, `Etiqueta ${item.sale_code}`);
       const updated = await firstValueFrom(this.fulfillmentService.markLabelPrinted(item.id));
       this.replaceItem(updated);
     } catch {
-      this.toast.error('No se pudo imprimir la etiqueta privada.');
+      try {
+        const resolved = await this.salesService.resolveAttachmentViewUrl(item.sale_id, att.id, false);
+        window.open(resolved.url, '_blank', 'noopener,noreferrer');
+      } catch {
+        this.toast.error('No se pudo imprimir la etiqueta privada.');
+      }
+    } finally {
+      this.busyId.set(null);
     }
   }
 
@@ -533,12 +376,23 @@ export class FulfillmentQueueStore {
     if (!url) {
       return;
     }
-    await this.printWithFallback(url, '', `Etiqueta ${item.sale_code}`, false);
+    this.busyId.set(item.id);
     try {
+      const blob = await firstValueFrom(this.fulfillmentService.getExternalLabelBlob(item.id));
+      await this.printBlobDirect(blob, `Etiqueta ${item.sale_code}`);
       const updated = await firstValueFrom(this.fulfillmentService.markLabelPrinted(item.id));
       this.replaceItem(updated);
     } catch {
-      this.toast.error('No se pudo registrar la impresión.');
+      // Si la URL externa no es un PDF/imagen directa, la abrimos en el navegador
+      window.open(url, '_blank', 'noopener,noreferrer');
+      try {
+        const updated = await firstValueFrom(this.fulfillmentService.markLabelPrinted(item.id));
+        this.replaceItem(updated);
+      } catch {
+        // sin bloqueo
+      }
+    } finally {
+      this.busyId.set(null);
     }
   }
 

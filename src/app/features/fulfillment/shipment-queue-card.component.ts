@@ -12,6 +12,7 @@ import {
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { DomSanitizer, SafeResourceUrl } from '@angular/platform-browser';
+import { firstValueFrom } from 'rxjs';
 
 import {
   SaleAttachment,
@@ -19,9 +20,10 @@ import {
   ShipmentStatus,
   TenantCarrier,
 } from '../../core/models/commerce.model';
+import { FulfillmentService } from '../../core/services/fulfillment.service';
 import { SalesService } from '../../core/services/sales.service';
 import { SecureImgComponent } from '../../shared/components/secure-img/secure-img.component';
-import { ShipmentDraft } from './fulfillment-queue.store';
+import { FulfillmentQueueStore, ShipmentDraft } from './fulfillment-queue.store';
 
 type PreviewKind = 'none' | 'image' | 'pdf' | 'web';
 
@@ -450,6 +452,8 @@ type PreviewKind = 'none' | 'image' | 'pdf' | 'web';
 })
 export class ShipmentQueueCardComponent implements OnDestroy {
   private readonly salesService = inject(SalesService);
+  private readonly fulfillmentService = inject(FulfillmentService);
+  private readonly store = inject(FulfillmentQueueStore);
   private readonly sanitizer = inject(DomSanitizer);
 
   readonly item = input.required<ShipmentQueueItem>();
@@ -515,23 +519,19 @@ export class ShipmentQueueCardComponent implements OnDestroy {
     if (att) {
       this.loadingPreview.set(true);
       try {
-        const resolved = await this.salesService.resolveAttachmentViewUrl(
-          current.sale_id,
-          att.id,
-          false
+        const blob = await firstValueFrom(
+          this.salesService.getAttachmentBlob(current.sale_id, att.id)
         );
-        if (resolved.isObjectUrl) {
-          this.objectUrlToRevoke = resolved.url;
-        }
-        this.externalOpenUrl.set(resolved.url);
-        if (resolved.mimeType.startsWith('image/')) {
+        const rendered = await this.store.renderBlobPreviewImage(blob);
+        if (rendered) {
+          if (rendered.isObjectUrl) {
+            this.objectUrlToRevoke = rendered.url;
+          }
+          this.externalOpenUrl.set(rendered.url);
           this.previewKind.set('image');
-          this.previewImageUrl.set(resolved.url);
+          this.previewImageUrl.set(rendered.url);
         } else {
-          this.previewKind.set('pdf');
-          this.previewFrameUrl.set(
-            this.sanitizer.bypassSecurityTrustResourceUrl(resolved.url)
-          );
+          this.previewKind.set('none');
         }
       } catch {
         this.previewKind.set('none');
@@ -547,12 +547,31 @@ export class ShipmentQueueCardComponent implements OnDestroy {
       if (/\.(png|jpe?g|webp)(\?.*)?$/i.test(extUrl)) {
         this.previewKind.set('image');
         this.previewImageUrl.set(extUrl);
-      } else {
-        this.previewKind.set('web');
-        this.previewFrameUrl.set(
-          this.sanitizer.bypassSecurityTrustResourceUrl(extUrl)
-        );
+        return;
       }
+      this.loadingPreview.set(true);
+      try {
+        const blob = await firstValueFrom(
+          this.fulfillmentService.getExternalLabelBlob(current.id)
+        );
+        const rendered = await this.store.renderBlobPreviewImage(blob);
+        if (rendered) {
+          if (rendered.isObjectUrl) {
+            this.objectUrlToRevoke = rendered.url;
+          }
+          this.previewKind.set('image');
+          this.previewImageUrl.set(rendered.url);
+          return;
+        }
+      } catch {
+        // Respaldo iframe si la URL externa es una página web y no un PDF/imagen
+      } finally {
+        this.loadingPreview.set(false);
+      }
+      this.previewKind.set('web');
+      this.previewFrameUrl.set(
+        this.sanitizer.bypassSecurityTrustResourceUrl(extUrl)
+      );
       return;
     }
 

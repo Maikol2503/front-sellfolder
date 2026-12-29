@@ -330,3 +330,44 @@ select {
     transform: rotate(360deg);
   }
 }
+
+/* Hoja de impresión directa para etiquetas (funciona en web, móvil y PWA instalada con window.print) */
+#sf-print-sheet {
+  display: none;
+}
+
+@media print {
+  @page {
+    margin: 0;
+  }
+  body.sf-printing-label > *:not(#sf-print-sheet) {
+    display: none !important;
+  }
+  body.sf-printing-label {
+    margin: 0 !important;
+    padding: 0 !important;
+    background: #ffffff !important;
+  }
+  body.sf-printing-label #sf-print-sheet {
+    display: block !important;
+    width: 100%;
+    margin: 0;
+    padding: 0;
+    background: #ffffff;
+  }
+  body.sf-printing-label #sf-print-sheet .sf-print-page {
+    display: block;
+    max-width: 100%;
+    max-height: 100vh;
+    width: auto;
+    height: auto;
+    margin: 0 auto;
+    object-fit: contain;
+    page-break-after: always;
+    break-after: page;
+  }
+  body.sf-printing-label #sf-print-sheet .sf-print-page:last-child {
+    page-break-after: auto;
+    break-after: auto;
+  }
+}

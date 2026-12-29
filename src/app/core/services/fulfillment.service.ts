@@ -64,6 +64,12 @@ export class FulfillmentService {
     return this.http.post<ShipmentQueueItem>(`${this.api}/${shipmentId}/label-printed`, {});
   }
 
+  getExternalLabelBlob(shipmentId: string): Observable<Blob> {
+    return this.http.get(`${this.api}/${shipmentId}/external-label`, {
+      responseType: 'blob',
+    });
+  }
+
   get streamUrl(): string {
     return `${this.api}/stream`;
   }
