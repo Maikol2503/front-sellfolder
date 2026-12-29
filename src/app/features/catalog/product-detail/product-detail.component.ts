@@ -913,12 +913,27 @@ interface PendingPhotoUpload {
                   @if (generatingAi()) {
                     <span class="sf-spinner sf-spinner-dark sf-spinner-xs"></span>
                     <span>Generando...</span>
+                  } @else if (fichaDraft.title.trim() || fichaDraft.description.trim()) {
+                    <span>✨ Regenerar con IA</span>
                   } @else {
                     <span>✨ Generar título y descripción con IA</span>
                   }
                 </button>
               }
             </div>
+
+            @if (auth.hasPermission('can_edit') && activeGroup()) {
+              <div class="ai-extra-row">
+                <input
+                  type="text"
+                  class="input ai-extra-input"
+                  [(ngModel)]="aiExtraInstructions"
+                  name="aiExtraInstructions"
+                  maxlength="500"
+                  placeholder="Indicaciones extra para la IA (ej. pequeña mancha en manga, tejido 100% lino)..."
+                />
+              </div>
+            }
 
             <form class="edit-form" (submit)="saveFicha($event)">
               <div class="form-field">
@@ -2984,6 +2999,7 @@ export class ProductDetailComponent implements OnInit, OnDestroy {
   readonly justSavedFicha = signal(false);
   readonly showLeaveConfirmModal = signal(false);
   readonly generatingAi = signal(false);
+  aiExtraInstructions = '';
   private bypassLeaveGuard = false;
   protected readonly String = String;
   fichaDraft = {
@@ -3609,9 +3625,12 @@ export class ProductDetailComponent implements OnInit, OnDestroy {
                 size: this.fichaDraft.size,
                 productId: g.id,
                 folderId: grp.id,
+                extraInstructions: this.aiExtraInstructions,
               })
             )
-          : await firstValueFrom(this.catalog.generateFolderDetailsWithAi(requestedGroupId));
+          : await firstValueFrom(
+              this.catalog.generateFolderDetailsWithAi(requestedGroupId, this.aiExtraInstructions)
+            );
 
       if (this.activeGroup()?.id === requestedGroupId) {
         this.fichaDraft.title = res.title || '';

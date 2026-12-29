@@ -193,16 +193,26 @@ export class CatalogService {
     return this.http.delete<void>(`${this.foldersApi}/${folderId}/permanent`);
   }
 
-  generateFolderDetailsWithAi(folderId: string): Observable<AIGenerateFolderResponse> {
+  generateFolderDetailsWithAi(
+    folderId: string,
+    extraInstructions?: string
+  ): Observable<AIGenerateFolderResponse> {
+    const cleaned = extraInstructions?.trim();
     return this.http.post<AIGenerateFolderResponse>(
       `${this.foldersApi}/${folderId}/generate-ai`,
-      {}
+      cleaned ? { extra_instructions: cleaned } : {}
     );
   }
 
   generateAiPreviewFromFiles(
     files: File[],
-    opts?: { brand?: string; size?: string; productId?: string; folderId?: string }
+    opts?: {
+      brand?: string;
+      size?: string;
+      productId?: string;
+      folderId?: string;
+      extraInstructions?: string;
+    }
   ): Observable<AIGenerateFolderResponse> {
     const form = new FormData();
     for (const file of files.slice(0, 6)) {
@@ -215,6 +225,9 @@ export class CatalogService {
     }
     if (opts?.folderId && !opts.folderId.startsWith('draft-')) {
       form.append('folder_id', opts.folderId);
+    }
+    if (opts?.extraInstructions?.trim()) {
+      form.append('extra_instructions', opts.extraInstructions.trim());
     }
     return this.http.post<AIGenerateFolderResponse>(
       `${this.foldersApi}/generate-ai-preview`,
