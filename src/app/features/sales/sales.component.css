@@ -322,21 +322,34 @@
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
-.sale-details-grid {
+.sale-kv-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.4rem;
+  padding-top: 0.38rem;
+  margin-top: 0.12rem;
+  border-top: 1px solid var(--border-color);
+}
+.kv-cell {
   display: flex;
-  align-items: center;
-  gap: 0.34rem;
-  flex-wrap: wrap;
-  font-size: 0.78rem;
+  flex-direction: column;
+  gap: 0.08rem;
+  min-width: 0;
+}
+.kv-label {
+  font-size: 0.64rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
   color: var(--text-muted);
-  line-height: 1.3;
 }
-.detail-chip {
+.kv-val {
+  font-size: 0.78rem;
   font-weight: 600;
-  color: var(--text-secondary);
-}
-.detail-sep {
-  opacity: 0.6;
+  color: var(--text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .pill {
   display: inline-flex;

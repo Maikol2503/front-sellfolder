@@ -175,12 +175,19 @@
                 </div>
               }
 
-              <div class="sale-details-grid">
-                <span class="detail-chip">{{ sale.marketplace_name_snapshot }}</span>
-                <span class="detail-sep">·</span>
-                <span>{{ sale.seller_name_snapshot }}</span>
-                <span class="detail-sep">·</span>
-                <span>{{ sale.sold_at | date: 'dd/MM/yyyy' }}</span>
+              <div class="sale-kv-grid">
+                <div class="kv-cell">
+                  <span class="kv-label">Lugar</span>
+                  <span class="kv-val">{{ sale.marketplace_name_snapshot }}</span>
+                </div>
+                <div class="kv-cell">
+                  <span class="kv-label">Vendedor</span>
+                  <span class="kv-val">{{ sale.seller_name_snapshot }}</span>
+                </div>
+                <div class="kv-cell">
+                  <span class="kv-label">Fecha</span>
+                  <span class="kv-val">{{ sale.sold_at | date: 'dd/MM/yy' }}</span>
+                </div>
               </div>
 
               @if (
