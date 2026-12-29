@@ -45,6 +45,13 @@ export class SalesStore {
     () => this.auth.hasPermission('sales:create') || this.auth.hasPermission('sales:manage')
   );
   readonly canManage = computed(() => this.auth.hasPermission('sales:manage'));
+  readonly canUploadPackagePhoto = computed(
+    () =>
+      this.auth.hasPermission('sales:create') ||
+      this.auth.hasPermission('sales:manage') ||
+      this.auth.hasPermission('fulfillment:pack')
+  );
+  readonly uploadingPackageSaleId = signal<string | null>(null);
 
   init(): void {
     this.loadSellers();
@@ -196,15 +203,26 @@ export class SalesStore {
   }
 
   uploadAttachment(saleId: string, kind: SaleAttachmentKind, file: File): void {
+    if (kind === 'package_evidence') {
+      this.uploadingPackageSaleId.set(saleId);
+    }
     this.salesService.uploadAttachment(saleId, kind, file).subscribe({
       next: () => {
-        this.toast.success('Archivo guardado.');
+        if (this.uploadingPackageSaleId() === saleId) {
+          this.uploadingPackageSaleId.set(null);
+        }
+        this.toast.success(
+          kind === 'package_evidence' ? 'Foto del paquete guardada.' : 'Archivo guardado.'
+        );
         if (this.expandedSaleId() === saleId) {
           this.salesService.getSale(saleId).subscribe((d) => this.expandedDetail.set(d));
         }
         this.loadSales();
       },
       error: (err) => {
+        if (this.uploadingPackageSaleId() === saleId) {
+          this.uploadingPackageSaleId.set(null);
+        }
         this.toast.error(err?.error?.detail || 'No se pudo subir el archivo.');
       },
     });

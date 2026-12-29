@@ -128,6 +128,25 @@
   background: var(--selected-bg);
   color: var(--selected-text);
 }
+.camera-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border-radius: var(--radius-pill);
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  cursor: pointer;
+}
+.camera-pill:hover {
+  background: var(--bg-hover);
+  color: var(--brand);
+}
+.camera-pill.has-file {
+  background: var(--selected-bg);
+  color: var(--selected-text);
+}
 .clear-file {
   border: none;
   background: transparent;

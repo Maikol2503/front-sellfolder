@@ -258,6 +258,26 @@
 .upload-trigger {
   background: var(--bg-surface);
 }
+.btn-camera-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border-radius: var(--radius-pill);
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  cursor: pointer;
+}
+.btn-camera-icon:hover {
+  background: var(--bg-hover);
+  color: var(--brand);
+}
+.btn-camera-icon.is-uploading {
+  opacity: 0.55;
+  pointer-events: none;
+}
 @media (max-width: 980px) {
   .sales-page {
     padding: 1rem 0.9rem 2rem;

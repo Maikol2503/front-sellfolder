@@ -200,29 +200,139 @@ export class FulfillmentQueueStore {
     return draft;
   }
 
-  async printPrivateAttachment(item: ShipmentQueueItem, att: SaleAttachment): Promise<void> {
-    try {
-      const resolved = await this.salesService.resolveAttachmentViewUrl(item.sale_id, att.id, false);
-      const win = window.open(resolved.url, '_blank', 'noopener,noreferrer');
+  private isMobileBrowser(): boolean {
+    if (typeof navigator === 'undefined') {
+      return false;
+    }
+    return /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
+  }
+
+  private printImageDirect(imageUrl: string, title: string): void {
+    const iframe = document.createElement('iframe');
+    iframe.style.position = 'fixed';
+    iframe.style.right = '0';
+    iframe.style.bottom = '0';
+    iframe.style.width = '0';
+    iframe.style.height = '0';
+    iframe.style.border = '0';
+    document.body.appendChild(iframe);
+
+    const doc = iframe.contentDocument || iframe.contentWindow?.document;
+    if (!doc || !iframe.contentWindow) {
+      iframe.remove();
+      window.open(imageUrl, '_blank', 'noopener,noreferrer');
+      return;
+    }
+
+    const safeTitle = title.replace(/[<>&"]/g, '');
+    doc.open();
+    doc.write(`<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <title>${safeTitle}</title>
+    <style>
+      @page { margin: 0; }
+      html, body { margin: 0; padding: 0; background: #fff; }
+      img { display: block; max-width: 100%; height: auto; margin: 0 auto; }
+    </style>
+  </head>
+  <body>
+    <img id="sf-label" src="${imageUrl}" alt="Etiqueta" />
+  </body>
+</html>`);
+    doc.close();
+
+    const img = doc.getElementById('sf-label') as HTMLImageElement | null;
+    const trigger = () => {
+      try {
+        iframe.contentWindow?.focus();
+        iframe.contentWindow?.print();
+      } catch {
+        window.open(imageUrl, '_blank', 'noopener,noreferrer');
+      } finally {
+        setTimeout(() => iframe.remove(), 60_000);
+      }
+    };
+
+    if (img && !img.complete) {
+      img.onload = trigger;
+      img.onerror = () => {
+        iframe.remove();
+        window.open(imageUrl, '_blank', 'noopener,noreferrer');
+      };
+    } else {
+      setTimeout(trigger, 120);
+    }
+  }
+
+  private printPdfDirect(pdfUrl: string): void {
+    if (this.isMobileBrowser()) {
+      const win = window.open(pdfUrl, '_blank', 'noopener,noreferrer');
       if (win) {
         win.focus();
       }
+      return;
+    }
+
+    const iframe = document.createElement('iframe');
+    iframe.style.position = 'fixed';
+    iframe.style.right = '0';
+    iframe.style.bottom = '0';
+    iframe.style.width = '0';
+    iframe.style.height = '0';
+    iframe.style.border = '0';
+    iframe.src = pdfUrl;
+    iframe.onload = () => {
+      try {
+        iframe.contentWindow?.focus();
+        iframe.contentWindow?.print();
+      } catch {
+        window.open(pdfUrl, '_blank', 'noopener,noreferrer');
+      } finally {
+        setTimeout(() => iframe.remove(), 60_000);
+      }
+    };
+    document.body.appendChild(iframe);
+  }
+
+  async printPrivateAttachment(item: ShipmentQueueItem, att: SaleAttachment): Promise<void> {
+    try {
+      const resolved = await this.salesService.resolveAttachmentViewUrl(item.sale_id, att.id, false);
+      if (resolved.mimeType.startsWith('image/')) {
+        this.printImageDirect(resolved.url, `Etiqueta ${item.sale_code}`);
+      } else if (resolved.mimeType === 'application/pdf') {
+        this.printPdfDirect(resolved.url);
+      } else {
+        const win = window.open(resolved.url, '_blank', 'noopener,noreferrer');
+        if (win) {
+          win.focus();
+        }
+      }
       if (resolved.isObjectUrl) {
-        setTimeout(() => URL.revokeObjectURL(resolved.url), 60_000);
+        setTimeout(() => URL.revokeObjectURL(resolved.url), 120_000);
       }
       const updated = await firstValueFrom(this.fulfillmentService.markLabelPrinted(item.id));
       this.replaceItem(updated);
-      this.toast.success('Etiqueta abierta y registrada como impresa.');
+      this.toast.success('Etiqueta enviada a impresión y registrada.');
     } catch {
-      this.toast.error('No se pudo abrir la etiqueta privada.');
+      this.toast.error('No se pudo imprimir la etiqueta privada.');
     }
   }
 
   async printExternalLabelUrl(item: ShipmentQueueItem): Promise<void> {
-    if (!item.shipping_label_url) {
+    const url = item.shipping_label_url?.trim();
+    if (!url) {
       return;
     }
-    window.open(item.shipping_label_url, '_blank', 'noopener,noreferrer');
+    if (/\.(png|jpe?g|webp)(\?.*)?$/i.test(url)) {
+      this.printImageDirect(url, `Etiqueta ${item.sale_code}`);
+    } else {
+      const win = window.open(url, '_blank', 'noopener,noreferrer');
+      if (win) {
+        win.focus();
+      }
+    }
     try {
       const updated = await firstValueFrom(this.fulfillmentService.markLabelPrinted(item.id));
       this.replaceItem(updated);
