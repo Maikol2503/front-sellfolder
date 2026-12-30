@@ -211,16 +211,18 @@ export class TeamComponent implements OnInit {
 
   memberSummaryLabel(member: TeamMember): string {
     if (member.is_owner) return 'Control total';
-    const scopes = this.memberScopes(member);
-    const matched = this.roleTemplates().find((r) => this.matchesRole(scopes, r));
-    if (matched) return matched.name;
-    return `${scopes.length} ${scopes.length === 1 ? 'permiso' : 'permisos'}`;
+    return this.summarizeScopes(this.memberScopes(member));
   }
 
   inviteSummaryLabel(inv: Invitation): string {
-    const scopes = this.inviteScopes(inv);
-    const matched = this.roleTemplates().find((r) => this.matchesRole(scopes, r));
-    if (matched) return matched.name;
+    return this.summarizeScopes(this.inviteScopes(inv));
+  }
+
+  private summarizeScopes(scopes: PermissionScope[]): string {
+    const matched = this.roleTemplates().filter((r) => this.matchesRole(scopes, r));
+    if (matched.length > 0) {
+      return matched.map((r) => r.name).join(' + ');
+    }
     return `${scopes.length} ${scopes.length === 1 ? 'permiso' : 'permisos'}`;
   }
 
@@ -318,7 +320,7 @@ export class TeamComponent implements OnInit {
   }
 
   matchesRole(currentScopes: PermissionScope[], role: TenantRoleTemplate): boolean {
-    if (currentScopes.length !== role.scopes.length) return false;
+    if (!role.scopes.length) return false;
     const set = new Set(currentScopes);
     return role.scopes.every((s) => set.has(s));
   }
@@ -366,9 +368,45 @@ export class TeamComponent implements OnInit {
     return SCOPE_OPTIONS.map((o) => o.code).filter((code) => next.has(code));
   }
 
+  private computeToggledRoleScopes(
+    current: PermissionScope[],
+    role: TenantRoleTemplate,
+    preserveExisting: boolean
+  ): { scopes: PermissionScope[]; added: boolean } {
+    const isActive = this.matchesRole(current, role);
+    const next = new Set<PermissionScope>(current);
+
+    if (!isActive) {
+      for (const s of role.scopes) {
+        if (this.canGrantScope(s) || (preserveExisting && current.includes(s))) {
+          next.add(s);
+        }
+      }
+    } else {
+      const keptByOtherActiveRoles = new Set<PermissionScope>();
+      for (const other of this.roleTemplates()) {
+        if (other.id !== role.id && this.matchesRole(current, other)) {
+          for (const s of other.scopes) {
+            keptByOtherActiveRoles.add(s);
+          }
+        }
+      }
+      for (const s of role.scopes) {
+        if (!keptByOtherActiveRoles.has(s)) {
+          next.delete(s);
+        }
+      }
+    }
+
+    return {
+      scopes: SCOPE_OPTIONS.map((o) => o.code).filter((code) => next.has(code)),
+      added: !isActive,
+    };
+  }
+
   applyRoleToCreate(role: TenantRoleTemplate): void {
-    const grantable = role.scopes.filter((s) => this.canGrantScope(s));
-    this.createScopes.set(grantable);
+    const { scopes } = this.computeToggledRoleScopes(this.createScopes(), role, false);
+    this.createScopes.set(scopes);
   }
 
   onToggleCreateScope(scope: PermissionScope, event: Event): void {
@@ -378,13 +416,13 @@ export class TeamComponent implements OnInit {
   }
 
   applyRoleToMember(member: TeamMember, role: TenantRoleTemplate): void {
-    const targetScopes = role.scopes.filter(
-      (s) => this.canGrantScope(s) || this.memberScopes(member).includes(s)
-    );
+    const { scopes, added } = this.computeToggledRoleScopes(this.memberScopes(member), role, true);
     this.saveMemberScopes(
       member,
-      targetScopes,
-      `Rol "${role.name}" aplicado a ${member.user.full_name}.`
+      scopes,
+      added
+        ? `Rol "${role.name}" añadido a ${member.user.full_name}.`
+        : `Rol "${role.name}" quitado de ${member.user.full_name}.`
     );
   }
 
@@ -425,10 +463,14 @@ export class TeamComponent implements OnInit {
   }
 
   applyRoleToInvite(inv: Invitation, role: TenantRoleTemplate): void {
-    const targetScopes = role.scopes.filter(
-      (s) => this.canGrantScope(s) || this.inviteScopes(inv).includes(s)
+    const { scopes, added } = this.computeToggledRoleScopes(this.inviteScopes(inv), role, true);
+    this.saveInviteScopes(
+      inv,
+      scopes,
+      added
+        ? `Rol "${role.name}" añadido a la invitación.`
+        : `Rol "${role.name}" quitado de la invitación.`
     );
-    this.saveInviteScopes(inv, targetScopes, `Rol "${role.name}" aplicado a la invitación.`);
   }
 
   onToggleInviteScope(inv: Invitation, scope: PermissionScope, event: Event): void {

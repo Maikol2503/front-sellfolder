@@ -85,17 +85,18 @@
 
         <div class="checks-box">
           @if (roleTemplates().length > 0) {
-            <div class="checks-title">Rol rápido (1 clic)</div>
+            <div class="checks-title">Roles rápidos (puedes combinar varios)</div>
             <div class="role-templates-row">
               @for (role of roleTemplates(); track role.id) {
                 <button
                   type="button"
                   class="role-pill-btn"
                   [class.role-pill-active]="matchesRole(createScopes(), role)"
+                  [attr.aria-pressed]="matchesRole(createScopes(), role)"
                   [title]="role.description || role.name"
                   (click)="applyRoleToCreate(role)"
                 >
-                  {{ role.name }}
+                  {{ matchesRole(createScopes(), role) ? '✓ ' : '' }}{{ role.name }}
                 </button>
               }
             </div>
@@ -296,17 +297,18 @@
 
                         @if (canModifyMember(m) && roleTemplates().length > 0) {
                           <div class="role-templates-row role-templates-inline">
-                            <span class="role-row-label">Rol rápido:</span>
+                            <span class="role-row-label">Roles rápidos:</span>
                             @for (role of roleTemplates(); track role.id) {
                               <button
                                 type="button"
                                 class="role-pill-btn role-pill-sm"
                                 [class.role-pill-active]="matchesRole(memberScopes(m), role)"
+                                [attr.aria-pressed]="matchesRole(memberScopes(m), role)"
                                 [disabled]="savingMemberId() === m.id"
                                 [title]="role.description || role.name"
                                 (click)="applyRoleToMember(m, role)"
                               >
-                                {{ role.name }}
+                                {{ matchesRole(memberScopes(m), role) ? '✓ ' : '' }}{{ role.name }}
                               </button>
                             }
                           </div>
@@ -533,17 +535,18 @@
                       @if (inv.status === 'active') {
                         @if (canModifyInvite(inv) && roleTemplates().length > 0) {
                           <div class="role-templates-row role-templates-inline">
-                            <span class="role-row-label">Rol rápido:</span>
+                            <span class="role-row-label">Roles rápidos:</span>
                             @for (role of roleTemplates(); track role.id) {
                               <button
                                 type="button"
                                 class="role-pill-btn role-pill-sm"
                                 [class.role-pill-active]="matchesRole(inviteScopes(inv), role)"
+                                [attr.aria-pressed]="matchesRole(inviteScopes(inv), role)"
                                 [disabled]="savingInviteId() === inv.id"
                                 [title]="role.description || role.name"
                                 (click)="applyRoleToInvite(inv, role)"
                               >
-                                {{ role.name }}
+                                {{ matchesRole(inviteScopes(inv), role) ? '✓ ' : '' }}{{ role.name }}
                               </button>
                             }
                           </div>
