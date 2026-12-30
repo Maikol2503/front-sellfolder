@@ -22,6 +22,7 @@ import {
   UpdateSaleRequest,
 } from '../../core/models/commerce.model';
 import { SalesService } from '../../core/services/sales.service';
+import { compressImageForUpload } from '../../core/utils/image-compressor';
 import { SecureImgComponent } from '../../shared/components/secure-img/secure-img.component';
 import { SalesStore } from './sales.store';
 
@@ -293,12 +294,15 @@ export class SalesComponent implements OnInit, OnDestroy {
     return Number(sale.sale_price || 0) > 0;
   }
 
-  onUploadAttachment(saleId: string, kind: SaleAttachmentKind, event: Event): void {
+  async onUploadAttachment(saleId: string, kind: SaleAttachmentKind, event: Event): Promise<void> {
     const input = event.target as HTMLInputElement;
-    const file = input.files?.[0];
+    const rawFile = input.files?.[0];
     input.value = '';
-    if (file) {
-      this.store.uploadAttachment(saleId, kind, file);
+    if (rawFile) {
+      const readyFile = rawFile.type.startsWith('image/')
+        ? await compressImageForUpload(rawFile)
+        : rawFile;
+      this.store.uploadAttachment(saleId, kind, readyFile);
     }
   }
 

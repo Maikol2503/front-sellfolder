@@ -13,19 +13,27 @@ import {
   UpdateProductRequest,
 } from '../../../core/models/catalog.model';
 import { AuthService } from '../../../core/services/auth.service';
-import { CatalogService } from '../../../core/services/catalog.service';
+import { CatalogService, IngestingPhotoDraft } from '../../../core/services/catalog.service';
 import { PhotoService } from '../../../core/services/photo.service';
 import { SalesService } from '../../../core/services/sales.service';
 import { ToastService } from '../../../core/services/toast.service';
+import { compressImageForUpload } from '../../../core/utils/image-compressor';
 import { MarkSoldSaleSubmitEvent } from './product-mark-sold-modal.component';
+
+const UPLOAD_PHOTOS_BATCH_SIZE = 8;
 
 export interface PendingPhotoUpload {
   tempId: string;
   folderId: string | null;
   previewUrl: string;
   filename: string;
-  file: File;
+  file: File | null;
+  compressing: boolean;
 }
+
+export type UnifiedPhotoTile =
+  | { kind: 'saved'; key: string; photo: Photo }
+  | { kind: 'pending'; key: string; pending: PendingPhotoUpload };
 
 @Injectable()
 export class ProductDetailStore {
@@ -103,10 +111,23 @@ export class ProductDetailStore {
   }
 
   readonly pendingUploads = signal<PendingPhotoUpload[]>([]);
+  readonly folderOrderMap = signal<Record<string, string[]>>({});
+  readonly compressingPhotos = computed(() =>
+    this.pendingUploads().some((item) => item.compressing)
+  );
   readonly activePendingUploads = computed(() => {
     const grpId = this.activeGroup()?.id ?? null;
     return this.pendingUploads().filter((item) => item.folderId === grpId);
   });
+  readonly activeUnifiedPhotos = computed<UnifiedPhotoTile[]>(() => {
+    const grpId = this.activeGroup()?.id ?? null;
+    return this.buildOrderedTiles(this.currentPhotos(), this.activePendingUploads(), grpId);
+  });
+  readonly orderedSavedPhotosForActiveGroup = computed<Photo[]>(() =>
+    this.activeUnifiedPhotos()
+      .filter((tile): tile is Extract<UnifiedPhotoTile, { kind: 'saved' }> => tile.kind === 'saved')
+      .map((tile) => tile.photo)
+  );
 
   readonly distributing = signal(false);
   readonly creatingGroup = signal(false);
@@ -118,8 +139,8 @@ export class ProductDetailStore {
   readonly savingMarkSold = signal(false);
   readonly trashingGarment = signal(false);
   readonly hoveredDropTarget = signal<string | null>(null);
-  readonly draggingPhotoId = signal<string | null>(null);
-  readonly hoveredPhotoDropId = signal<string | null>(null);
+  readonly draggingTileKey = signal<string | null>(null);
+  readonly hoveredTileDropKey = signal<string | null>(null);
   readonly marqueeBox = signal<{ left: number; top: number; width: number; height: number } | null>(null);
 
   private marqueeStart: { x: number; y: number } | null = null;
@@ -174,9 +195,16 @@ export class ProductDetailStore {
   readonly lightboxStartIndex = signal(0);
 
   private draggedPhotoIds: string[] = [];
+  private draggedPendingTempId: string | null = null;
+  private touchDragTimer: ReturnType<typeof setTimeout> | null = null;
+  private touchDragActive = false;
+  private touchDragStart: { x: number; y: number } | null = null;
+  private suppressNextClick = false;
   private copiedTimer: ReturnType<typeof setTimeout> | null = null;
   private ensuringDefaultGroup = false;
   private materializingPromise: Promise<ProductDetail | null> | null = null;
+  private readonly materializedGroupMap = new Map<string, string>();
+  private readonly activeIngestPromises = new Set<Promise<void>>();
   private routeSub: Subscription | null = null;
   private currentRouteId: string | null = null;
 
@@ -316,9 +344,17 @@ export class ProductDetailStore {
 
   private resetStateForRouteSwitch(): void {
     for (const item of this.pendingUploads()) {
-      URL.revokeObjectURL(item.previewUrl);
+      if (item.previewUrl) {
+        URL.revokeObjectURL(item.previewUrl);
+      }
     }
     this.pendingUploads.set([]);
+    this.folderOrderMap.set({});
+    this.draggingTileKey.set(null);
+    this.hoveredTileDropKey.set(null);
+    this.draggedPhotoIds = [];
+    this.draggedPendingTempId = null;
+    this.cancelTouchDragState();
     this.selectedPhotoIds.set([]);
     this.moveMenuOpen.set(false);
     this.editingInlineCode.set(false);
@@ -332,9 +368,11 @@ export class ProductDetailStore {
     this.justSavedFicha.set(false);
     this.ensuringDefaultGroup = false;
     this.materializingPromise = null;
+    this.materializedGroupMap.clear();
+    this.activeIngestPromises.clear();
   }
 
-  private openVirtualDraftImmediately(draftId: string, files: File[]): void {
+  private openVirtualDraftImmediately(draftId: string, draftEntries: IngestingPhotoDraft[]): void {
     const nowIso = new Date().toISOString();
     const draftGroupId = `${draftId}-group-1`;
 
@@ -385,34 +423,49 @@ export class ProductDetailStore {
       folders_has_more: false,
     };
 
-    const queue: PendingPhotoUpload[] = files.map((file, idx) => ({
-      tempId: `${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 8)}`,
-      folderId: draftGroupId,
-      previewUrl: URL.createObjectURL(file),
-      filename: file.name,
-      file,
-    }));
-
-    // 0 ms: muestra el producto virtual y las fotos en borrador local SIN guardar nada en el servidor todavía
+    // 0 ms: abre la ficha virtual mientras termina la compresión inmediata de las fotos en el front,
+    // y lanza la IA justo cuando las fotos ya están comprimidas.
     this.garment.set(virtualGarment);
     this.groups.set([virtualGroup]);
     this.activeGroupId.set(draftGroupId);
     this.syncFichaDraft();
-    this.pendingUploads.set(queue);
     this.loading.set(false);
-    setTimeout(() => this.maybeAutoGenerateDraftAi(draftGroupId), 0);
+    this.ingestPhotoDrafts(draftEntries, draftGroupId, true);
   }
 
   private async materializeVirtualDraft(
     draftGroupId: string
   ): Promise<ProductDetail | null> {
     try {
+      const snapshotAtCreate = this.buildFichaSnapshot();
       const initialCode = this.fichaDraft.code.trim() || null;
+      const initialSize = this.fichaDraft.size.trim() || null;
+      const initialBrand = this.fichaDraft.brand.trim() || null;
+      const initialNotes = this.fichaDraft.notes.trim() || null;
+      const initialLabel = this.fichaDraft.groupLabel.trim() || null;
+      const initialTitle = this.fichaDraft.title.trim();
+      const initialDesc = this.fichaDraft.description.trim();
+      const initialPrice =
+        this.fichaDraft.price !== '' && this.fichaDraft.price !== null
+          ? String(this.fichaDraft.price).trim() || null
+          : null;
+
       const createdGarment = await firstValueFrom(
-        this.catalog.createProduct({ code: initialCode })
+        this.catalog.createProduct({
+          code: initialCode,
+          size: initialSize,
+          brand: initialBrand,
+          base_price: initialPrice,
+          notes: initialNotes,
+        })
       );
       const realGroup = await firstValueFrom(
-        this.catalog.createFolder(createdGarment.id, {})
+        this.catalog.createFolder(createdGarment.id, {
+          label: initialLabel,
+          title: initialTitle,
+          description: initialDesc,
+          price: initialPrice ?? '0.00',
+        })
       );
 
       const materialized: ProductDetail = {
@@ -423,6 +476,7 @@ export class ProductDetailStore {
         available_folders_count: 1,
       };
 
+      this.materializedGroupMap.set(draftGroupId, realGroup.id);
       this.garment.set(materialized);
       this.groups.update((list) =>
         list.map((g) => (g.id === draftGroupId ? realGroup : g))
@@ -435,6 +489,16 @@ export class ProductDetailStore {
         prev.map((p) => (p.folderId === draftGroupId ? { ...p, folderId: realGroup.id } : p))
       );
 
+      this.folderOrderMap.update((prev) => {
+        const draftOrder = prev[draftGroupId];
+        if (!draftOrder) return prev;
+        const next = { ...prev };
+        delete next[draftGroupId];
+        next[realGroup.id] = draftOrder;
+        return next;
+      });
+
+      this.lastSavedDraftSnapshot = snapshotAtCreate;
       this.currentRouteId = createdGarment.id;
       this.location.replaceState(`/products/${createdGarment.id}`);
       return materialized;
@@ -452,8 +516,11 @@ export class ProductDetailStore {
 
   destroy(): void {
     this.routeSub?.unsubscribe();
+    this.cancelTouchDragState();
     for (const item of this.pendingUploads()) {
-      URL.revokeObjectURL(item.previewUrl);
+      if (item.previewUrl) {
+        URL.revokeObjectURL(item.previewUrl);
+      }
     }
   }
 
@@ -732,19 +799,51 @@ export class ProductDetailStore {
     return this.buildFichaSnapshot() !== this.lastSavedDraftSnapshot;
   }
 
+  hasUnsavedOrderChanges(): boolean {
+    const map = this.folderOrderMap();
+    for (const [folderKey, customKeys] of Object.entries(map)) {
+      if (folderKey === '__loose__' || folderKey.startsWith('draft-')) continue;
+      const grp = this.groups().find((g) => g.id === folderKey);
+      if (!grp || grp.photos.length < 2) continue;
+      const savedIdsInCustom = customKeys
+        .filter((k) => k.startsWith('saved:'))
+        .map((k) => k.slice(6))
+        .filter((id) => grp.photos.some((p) => p.id === id));
+      const serverIds = grp.photos.map((p) => p.id);
+      if (
+        savedIdsInCustom.length === serverIds.length &&
+        savedIdsInCustom.some((id, idx) => id !== serverIds[idx])
+      ) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   hasAnyPendingChanges(): boolean {
     const hasPendingPhotos =
       this.auth.hasPermission('can_create') && this.pendingUploads().length > 0;
-    return hasPendingPhotos || this.hasUnsavedFichaChanges();
+    return hasPendingPhotos || this.hasUnsavedOrderChanges() || this.hasUnsavedFichaChanges();
   }
 
   removePendingUpload(tempId: string, event: Event): void {
     event.stopPropagation();
     const target = this.pendingUploads().find((p) => p.tempId === tempId);
-    if (target) {
+    if (target?.previewUrl) {
       URL.revokeObjectURL(target.previewUrl);
     }
     this.pendingUploads.update((list) => list.filter((p) => p.tempId !== tempId));
+    const removedKey = `pending:${tempId}`;
+    this.folderOrderMap.update((prev) => {
+      let changed = false;
+      const next: Record<string, string[]> = {};
+      for (const [k, keys] of Object.entries(prev)) {
+        const filtered = keys.filter((entry) => entry !== removedKey);
+        if (filtered.length !== keys.length) changed = true;
+        if (filtered.length > 0) next[k] = filtered;
+      }
+      return changed ? next : prev;
+    });
   }
 
   private normalizeCompare(text: string | null | undefined): string {
@@ -771,12 +870,26 @@ export class ProductDetailStore {
     return match ? match.folder_number : null;
   }
 
+  private async waitForPendingCompressions(): Promise<void> {
+    while (this.activeIngestPromises.size > 0) {
+      await Promise.all(Array.from(this.activeIngestPromises));
+    }
+  }
+
   async generateDetailsWithAi(): Promise<void> {
     if (!this.auth.hasPermission('can_edit') || this.generatingAi()) return;
 
+    // Garantizar que todas las fotos subidas al front estén 100% comprimidas antes de enviar a la IA
+    await this.waitForPendingCompressions();
+    if (this.generatingAi()) return;
+
     const g = this.garment();
     const grp = this.activeGroup();
-    const pendingFiles = this.activePendingUploads().map((p) => p.file);
+    // Respetar el orden visual actual (drag & drop) al enviar las fotos pendientes a la IA
+    const pendingFiles = this.activeUnifiedPhotos()
+      .filter((tile): tile is Extract<UnifiedPhotoTile, { kind: 'pending' }> => tile.kind === 'pending')
+      .map((tile) => tile.pending.file)
+      .filter((f): f is File => f !== null);
     if (!g || !grp) return;
     if (this.currentPhotos().length === 0 && pendingFiles.length === 0) {
       this.toast.info('Añade primero al menos una foto en esta carpeta.');
@@ -808,7 +921,9 @@ export class ProductDetailStore {
               )
             );
 
-      if (this.activeGroup()?.id === requestedGroupId) {
+      const effectiveGroupId =
+        this.materializedGroupMap.get(requestedGroupId) || requestedGroupId;
+      if (this.activeGroup()?.id === effectiveGroupId) {
         this.fichaDraft.title = res.title || '';
         this.fichaDraft.description = res.description || '';
         if (!this.fichaDraft.brand.trim() && res.brand) {
@@ -855,7 +970,8 @@ export class ProductDetailStore {
     this.justSavedFicha.set(false);
 
     try {
-      // 1. Si era un borrador virtual nuevo, crear primero producto + Carpeta 1 en MySQL
+      // 1. Si era un borrador virtual nuevo, crear primero producto + Carpeta 1 con los campos actuales
+      let wasJustMaterialized = false;
       if (this.garment()?.id.startsWith('draft-')) {
         const draftGroupId = this.groups()[0]?.id;
         if (!draftGroupId) {
@@ -867,6 +983,7 @@ export class ProductDetailStore {
           this.savingFicha.set(false);
           return;
         }
+        wasJustMaterialized = true;
       }
 
       const g = this.garment();
@@ -875,21 +992,25 @@ export class ProductDetailStore {
         return;
       }
 
-      // 2. Subir las fotos pendientes si el usuario añadió fotos nuevas
-      let uploadedNewPhotos = false;
-      const queuedToUpload = [...this.pendingUploads()];
+      // 2. Asegurar que cualquier compresión inicial en el front haya terminado y subir los archivos ya comprimidos
+      await this.waitForPendingCompressions();
+      const queuedToUpload = this.pendingUploads().filter((item) => item.file !== null);
       if (queuedToUpload.length > 0 && this.auth.hasPermission('can_create')) {
         this.uploadingPending.set(true);
         try {
-          const uploadedCount = await this.processUploadQueue(g.id, queuedToUpload);
-          uploadedNewPhotos = uploadedCount > 0;
+          await this.processUploadQueue(g.id, queuedToUpload);
         } finally {
           this.uploadingPending.set(false);
         }
       }
 
-      // 3. Guardar detalles de la carpeta y del producto
-      if (this.auth.hasPermission('can_edit')) {
+      // 2.5. Si el usuario intercaló fotos nuevas con fotos ya guardadas o reordenó antes de guardar,
+      // persistir el orden final exacto (1..N) en una sola petición por carpeta afectada.
+      await this.persistPendingFolderOrders();
+
+      // 3. Guardar detalles de la carpeta y del producto (solo si cambiaron desde la creación/último guardado)
+      const needsFichaPatch = !wasJustMaterialized || this.hasUnsavedFichaChanges();
+      if (this.auth.hasPermission('can_edit') && needsFichaPatch) {
         const grp = this.activeGroup();
         const cleanTitle = this.fichaDraft.title.trim();
         const cleanDesc = this.fichaDraft.description.trim();
@@ -1000,18 +1121,80 @@ export class ProductDetailStore {
       return;
     }
 
-    const targetGroupId = targetGroup ? targetGroup.id : null;
-    const queue: PendingPhotoUpload[] = valid.map((file, idx) => ({
-      tempId: `${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 8)}`,
-      folderId: targetGroupId,
-      previewUrl: URL.createObjectURL(file),
-      filename: file.name,
-      file,
+    // Comprime inmediatamente en cuanto el usuario selecciona/suelta las fotos en el front
+    const entries: IngestingPhotoDraft[] = valid.map((file) => ({
+      originalName: file.name,
+      compressedPromise: compressImageForUpload(file),
     }));
 
-    // Mostrar al instante en borrador local; NO se suben al servidor hasta pulsar Guardar
-    this.pendingUploads.update((prev) => [...prev, ...queue]);
-    this.maybeAutoGenerateDraftAi(targetGroupId);
+    const targetGroupId = targetGroup ? targetGroup.id : null;
+    this.ingestPhotoDrafts(entries, targetGroupId, true);
+  }
+
+  private ingestPhotoDrafts(
+    entries: IngestingPhotoDraft[],
+    targetGroupId: string | null,
+    autoTriggerAi: boolean
+  ): void {
+    if (!entries.length) return;
+    const expectedGarmentId = this.garment()?.id ?? null;
+
+    const placeholders: PendingPhotoUpload[] = entries.map((entry, idx) => ({
+      tempId: `${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 8)}`,
+      folderId: targetGroupId,
+      previewUrl: '',
+      filename: entry.originalName,
+      file: null,
+      compressing: true,
+    }));
+
+    this.pendingUploads.update((prev) => [...prev, ...placeholders]);
+
+    const perItemTasks = entries.map(async (entry, idx) => {
+      const tempId = placeholders[idx].tempId;
+      const compressedFile = await entry.compressedPromise;
+
+      const stillExists = this.pendingUploads().some((p) => p.tempId === tempId);
+      if (!stillExists) {
+        return;
+      }
+
+      const previewUrl = URL.createObjectURL(compressedFile);
+      let applied = false;
+      this.pendingUploads.update((list) =>
+        list.map((item) => {
+          if (item.tempId !== tempId) return item;
+          applied = true;
+          return {
+            ...item,
+            filename: compressedFile.name,
+            file: compressedFile,
+            previewUrl,
+            compressing: false,
+          };
+        })
+      );
+      if (!applied) {
+        URL.revokeObjectURL(previewUrl);
+      }
+    });
+
+    const batchPromise = Promise.all(perItemTasks).then(() => void 0);
+    this.activeIngestPromises.add(batchPromise);
+    void batchPromise.finally(() => {
+      this.activeIngestPromises.delete(batchPromise);
+      const currId = this.garment()?.id ?? null;
+      const sameGarment =
+        currId !== null &&
+        (currId === expectedGarmentId ||
+          (targetGroupId !== null && this.materializedGroupMap.has(targetGroupId)));
+      if (autoTriggerAi && sameGarment) {
+        const resolvedGroupId = targetGroupId
+          ? this.materializedGroupMap.get(targetGroupId) || targetGroupId
+          : null;
+        this.maybeAutoGenerateDraftAi(resolvedGroupId);
+      }
+    });
   }
 
   private maybeAutoGenerateDraftAi(targetGroupId: string | null): void {
@@ -1028,53 +1211,226 @@ export class ProductDetailStore {
     }
   }
 
+  private applyUploadedBatchToState(
+    folderId: string | null,
+    items: PendingPhotoUpload[],
+    uploaded: Photo[]
+  ): void {
+    if (folderId) {
+      this.groups.update((list) =>
+        list.map((grp) =>
+          grp.id === folderId
+            ? {
+                ...grp,
+                photos: [...grp.photos, ...uploaded],
+                photos_count: grp.photos.length + uploaded.length,
+              }
+            : grp
+        )
+      );
+    } else {
+      this.loosePhotos.update((prev) => [...prev, ...uploaded]);
+    }
+
+    if (uploaded.length > 0) {
+      this.garment.update((curr) =>
+        curr && !curr.cover_photo_id ? { ...curr, cover_photo_id: uploaded[0].id } : curr
+      );
+    }
+
+    // Sustituir en sitio 'pending:<tempId>' por 'saved:<photoId>' dentro del orden personalizado
+    // para que no haya saltos visuales y luego persistPendingFolderOrders calcule el índice exacto.
+    const orderKey = this.folderOrderKey(folderId);
+    if (uploaded.length === items.length) {
+      const replacementByKey = new Map<string, string>();
+      for (let i = 0; i < items.length; i++) {
+        replacementByKey.set(`pending:${items[i].tempId}`, `saved:${uploaded[i].id}`);
+      }
+      this.folderOrderMap.update((prev) => {
+        const existing = prev[orderKey];
+        if (!existing) return prev;
+        return {
+          ...prev,
+          [orderKey]: existing.map((key) => replacementByKey.get(key) ?? key),
+        };
+      });
+    }
+
+    const doneIds = new Set(items.map((item) => item.tempId));
+    for (const item of items) {
+      if (item.previewUrl) {
+        URL.revokeObjectURL(item.previewUrl);
+      }
+    }
+    this.pendingUploads.update((prev) => prev.filter((pending) => !doneIds.has(pending.tempId)));
+  }
+
+  private sortPendingItemsByCustomOrder(
+    folderId: string | null,
+    items: PendingPhotoUpload[]
+  ): PendingPhotoUpload[] {
+    const customKeys = this.folderOrderMap()[this.folderOrderKey(folderId)];
+    if (!customKeys?.length) {
+      return items;
+    }
+    const orderIndex = new Map<string, number>();
+    customKeys.forEach((key, idx) => orderIndex.set(key, idx));
+    return [...items].sort((a, b) => {
+      const ia = orderIndex.get(`pending:${a.tempId}`) ?? Number.MAX_SAFE_INTEGER;
+      const ib = orderIndex.get(`pending:${b.tempId}`) ?? Number.MAX_SAFE_INTEGER;
+      return ia - ib;
+    });
+  }
+
+  private async persistPendingFolderOrders(): Promise<void> {
+    const snapshot = { ...this.folderOrderMap() };
+    for (const [folderKey, customKeys] of Object.entries(snapshot)) {
+      if (folderKey === '__loose__' || folderKey.startsWith('draft-')) {
+        continue;
+      }
+      const grp = this.groups().find((g) => g.id === folderKey);
+      if (!grp) {
+        this.folderOrderMap.update((prev) => {
+          const next = { ...prev };
+          delete next[folderKey];
+          return next;
+        });
+        continue;
+      }
+
+      const validIds = new Set(grp.photos.map((p) => p.id));
+      const orderedSavedIds: string[] = [];
+      for (const key of customKeys) {
+        if (!key.startsWith('saved:')) continue;
+        const pid = key.slice(6);
+        if (validIds.has(pid) && !orderedSavedIds.includes(pid)) {
+          orderedSavedIds.push(pid);
+        }
+      }
+      for (const photo of grp.photos) {
+        if (!orderedSavedIds.includes(photo.id)) {
+          orderedSavedIds.push(photo.id);
+        }
+      }
+
+      const currentServerIds = grp.photos.map((p) => p.id);
+      const needsServerReorder =
+        orderedSavedIds.length > 1 &&
+        orderedSavedIds.length === currentServerIds.length &&
+        orderedSavedIds.some((id, idx) => id !== currentServerIds[idx]);
+
+      if (needsServerReorder) {
+        const saved = await firstValueFrom(this.photos.reorderPhotos(grp.id, orderedSavedIds));
+        this.groups.update((all) =>
+          all.map((item) => (item.id === grp.id ? { ...item, photos: saved } : item))
+        );
+        if (this.groups()[0]?.id === grp.id && saved[0]) {
+          this.garment.update((curr) =>
+            curr ? { ...curr, cover_photo_id: saved[0].id } : curr
+          );
+        }
+      }
+
+      const stillHasPending = this.pendingUploads().some((p) => p.folderId === folderKey);
+      if (!stillHasPending) {
+        this.folderOrderMap.update((prev) => {
+          if (!(folderKey in prev)) return prev;
+          const next = { ...prev };
+          delete next[folderKey];
+          return next;
+        });
+      }
+    }
+  }
+
   private async processUploadQueue(productId: string, queue: PendingPhotoUpload[]): Promise<number> {
-    const CONCURRENCY = 3;
-    let cursor = 0;
+    if (!queue.length) return 0;
+
+    // Agrupar por destino (carpeta o sueltas) conservando el orden exacto de selección
+    const byTarget = new Map<string, { folderId: string | null; items: PendingPhotoUpload[] }>();
+    for (const item of queue) {
+      const resolvedFolderId = item.folderId
+        ? this.materializedGroupMap.get(item.folderId) || item.folderId
+        : null;
+      const key = resolvedFolderId ?? '__loose__';
+      const bucket = byTarget.get(key);
+      if (bucket) {
+        bucket.items.push(item);
+      } else {
+        byTarget.set(key, { folderId: resolvedFolderId, items: [item] });
+      }
+    }
+
     let uploadedCount = 0;
     let failedCount = 0;
     let lastErrorDetail = '';
 
-    const worker = async (): Promise<void> => {
-      while (cursor < queue.length) {
-        const item = queue[cursor++];
+    const uploadTargetBuckets = async (
+      folderId: string | null,
+      rawTargetItems: PendingPhotoUpload[]
+    ): Promise<void> => {
+      // Subir en el orden exacto elegido por el usuario (drag & drop) en lotes de hasta 8 fotos
+      const targetItems = this.sortPendingItemsByCustomOrder(folderId, rawTargetItems);
+      for (let offset = 0; offset < targetItems.length; offset += UPLOAD_PHOTOS_BATCH_SIZE) {
+        const batch = targetItems
+          .slice(offset, offset + UPLOAD_PHOTOS_BATCH_SIZE)
+          .filter((item) => item.file !== null);
+        if (!batch.length) continue;
+        // Los archivos ya fueron comprimidos al subirlos al front: envío inmediato sin recomprimir
+        const readyFiles = batch.map((item) => item.file!);
+
         try {
-          const uploaded = item.folderId
-            ? await firstValueFrom(this.photos.uploadPhotos(item.folderId, [item.file]))
-            : await firstValueFrom(this.photos.uploadLoosePhotos(productId, [item.file]));
+          const uploaded = folderId
+            ? await firstValueFrom(this.photos.uploadPhotos(folderId, readyFiles))
+            : await firstValueFrom(this.photos.uploadLoosePhotos(productId, readyFiles));
 
           uploadedCount += uploaded.length;
-
-          if (item.folderId) {
-            this.groups.update((list) =>
-              list.map((grp) =>
-                grp.id === item.folderId
-                  ? {
-                      ...grp,
-                      photos: [...grp.photos, ...uploaded],
-                      photos_count: grp.photos.length + uploaded.length,
-                    }
-                  : grp
-              )
-            );
-          } else {
-            this.loosePhotos.update((prev) => [...prev, ...uploaded]);
-          }
-          URL.revokeObjectURL(item.previewUrl);
-          this.pendingUploads.update((prev) =>
-            prev.filter((pending) => pending.tempId !== item.tempId)
-          );
+          this.applyUploadedBatchToState(folderId, batch, uploaded);
         } catch (err: unknown) {
-          failedCount += 1;
-          if (err instanceof HttpErrorResponse && err.error?.detail) {
-            lastErrorDetail = String(err.error.detail);
+          const isClientFileError =
+            err instanceof HttpErrorResponse && [400, 413, 415, 422].includes(err.status);
+
+          if (batch.length > 1 && isClientFileError) {
+            // Si 1 archivo del lote era inválido, aislar subiendo los válidos individualmente
+            for (let idx = 0; idx < batch.length; idx++) {
+              const singleItem = batch[idx];
+              const singleFile = readyFiles[idx];
+              try {
+                const singleUploaded = folderId
+                  ? await firstValueFrom(this.photos.uploadPhotos(folderId, [singleFile]))
+                  : await firstValueFrom(this.photos.uploadLoosePhotos(productId, [singleFile]));
+                uploadedCount += singleUploaded.length;
+                this.applyUploadedBatchToState(folderId, [singleItem], singleUploaded);
+              } catch (singleErr: unknown) {
+                failedCount += 1;
+                if (singleErr instanceof HttpErrorResponse && singleErr.error?.detail) {
+                  lastErrorDetail = String(singleErr.error.detail);
+                }
+              }
+            }
+          } else {
+            failedCount += batch.length;
+            if (err instanceof HttpErrorResponse && err.error?.detail) {
+              lastErrorDetail = String(err.error.detail);
+            }
           }
         }
       }
     };
 
-    const workers = Array.from({ length: Math.min(CONCURRENCY, queue.length) }, () => worker());
-    await Promise.all(workers);
+    const targets = Array.from(byTarget.values());
+    const TARGET_CONCURRENCY = 2;
+    let targetCursor = 0;
+    const targetWorkers = Array.from(
+      { length: Math.min(TARGET_CONCURRENCY, targets.length) },
+      async () => {
+        while (targetCursor < targets.length) {
+          const current = targets[targetCursor++];
+          await uploadTargetBuckets(current.folderId, current.items);
+        }
+      }
+    );
+    await Promise.all(targetWorkers);
 
     if (failedCount > 0) {
       this.toast.error(
@@ -1208,9 +1564,11 @@ export class ProductDetailStore {
       ? Array.from(event.dataTransfer.files)
       : [];
     const movedIds = [...this.draggedPhotoIds];
+    const movedPendingTempId = this.draggedPendingTempId;
     this.draggedPhotoIds = [];
+    this.draggedPendingTempId = null;
 
-    if (!droppedFiles.length && !movedIds.length) return;
+    if (!droppedFiles.length && !movedIds.length && !movedPendingTempId) return;
 
     this.catalog.createFolder(g.id, {}).subscribe({
       next: (created) => {
@@ -1218,6 +1576,8 @@ export class ProductDetailStore {
         this.selectGroupTab(created);
         if (droppedFiles.length) {
           this.uploadFilesToTarget(droppedFiles, created);
+        } else if (movedPendingTempId) {
+          this.movePendingPhotoToFolder(movedPendingTempId, created);
         } else if (movedIds.length) {
           this.executeMovePhotos(movedIds, created.id);
         }
@@ -1267,22 +1627,92 @@ export class ProductDetailStore {
     }
   }
 
-  onPhotoDragStart(event: DragEvent, photo: Photo): void {
-    const currentSel = this.selectedPhotoIds();
-    this.draggedPhotoIds = currentSel.includes(photo.id) ? [...currentSel] : [photo.id];
+  private folderOrderKey(folderId: string | null): string {
+    return folderId ?? '__loose__';
+  }
+
+  private buildOrderedTiles(
+    saved: Photo[],
+    pending: PendingPhotoUpload[],
+    folderId: string | null
+  ): UnifiedPhotoTile[] {
+    const natural: UnifiedPhotoTile[] = [
+      ...saved.map((photo): UnifiedPhotoTile => ({ kind: 'saved', key: `saved:${photo.id}`, photo })),
+      ...pending.map(
+        (item): UnifiedPhotoTile => ({ kind: 'pending', key: `pending:${item.tempId}`, pending: item })
+      ),
+    ];
+
+    const customKeys = this.folderOrderMap()[this.folderOrderKey(folderId)];
+    if (!customKeys?.length) {
+      return natural;
+    }
+
+    const byKey = new Map<string, UnifiedPhotoTile>();
+    for (const tile of natural) {
+      byKey.set(tile.key, tile);
+    }
+
+    const ordered: UnifiedPhotoTile[] = [];
+    const seen = new Set<string>();
+    for (const key of customKeys) {
+      const tile = byKey.get(key);
+      if (tile && !seen.has(key)) {
+        ordered.push(tile);
+        seen.add(key);
+      }
+    }
+    for (const tile of natural) {
+      if (!seen.has(tile.key)) {
+        ordered.push(tile);
+      }
+    }
+    return ordered;
+  }
+
+  canDragTile(tile: UnifiedPhotoTile): boolean {
+    if (!this.auth.hasPermission('can_edit') && !this.auth.hasPermission('can_create')) {
+      return false;
+    }
+    if (this.uploadingPending()) return false;
+    if (tile.kind === 'pending' && tile.pending.compressing) return false;
+    return true;
+  }
+
+  onTileDragStart(event: DragEvent, tile: UnifiedPhotoTile): void {
+    if (!this.canDragTile(tile)) {
+      event.preventDefault();
+      return;
+    }
+
+    if (tile.kind === 'saved') {
+      const currentSel = this.selectedPhotoIds();
+      this.draggedPhotoIds = currentSel.includes(tile.photo.id)
+        ? [...currentSel]
+        : [tile.photo.id];
+      this.draggedPendingTempId = null;
+    } else {
+      this.draggedPhotoIds = [];
+      this.draggedPendingTempId = tile.pending.tempId;
+    }
+
     // Diferimos el cambio visual (.is-dragging con scale/opacity) al siguiente frame
     // para que Chrome/Safari no aborte el dragstart nativo al mutar el elemento arrastrado.
     requestAnimationFrame(() => {
-      if (this.draggedPhotoIds.length > 0) {
-        this.draggingPhotoId.set(photo.id);
+      if (this.draggedPhotoIds.length > 0 || this.draggedPendingTempId) {
+        this.draggingTileKey.set(tile.key);
       }
     });
+
     if (event.dataTransfer) {
       event.dataTransfer.effectAllowed = 'copyMove';
-      event.dataTransfer.setData(
-        'application/x-sellfolder-photos',
-        JSON.stringify(this.draggedPhotoIds)
-      );
+      event.dataTransfer.setData('application/x-sellfolder-tile', tile.key);
+      if (this.draggedPhotoIds.length > 0) {
+        event.dataTransfer.setData(
+          'application/x-sellfolder-photos',
+          JSON.stringify(this.draggedPhotoIds)
+        );
+      }
 
       if (this.draggedPhotoIds.length > 1) {
         const ghost = document.createElement('div');
@@ -1296,9 +1726,258 @@ export class ProductDetailStore {
     }
   }
 
-  isPhotoBeingDragged(photoId: string): boolean {
-    if (!this.draggingPhotoId()) return false;
-    return this.draggingPhotoId() === photoId || this.draggedPhotoIds.includes(photoId);
+  isTileBeingDragged(tile: UnifiedPhotoTile): boolean {
+    const activeKey = this.draggingTileKey();
+    if (!activeKey) return false;
+    if (activeKey === tile.key) return true;
+    return tile.kind === 'saved' && this.draggedPhotoIds.includes(tile.photo.id);
+  }
+
+  onTileDragEnd(): void {
+    this.draggingTileKey.set(null);
+    this.hoveredTileDropKey.set(null);
+    this.hoveredDropTarget.set(null);
+    this.draggedPhotoIds = [];
+    this.draggedPendingTempId = null;
+  }
+
+  onTileDragOver(event: DragEvent, targetTile: UnifiedPhotoTile): void {
+    if (!this.auth.hasPermission('can_create') && !this.auth.hasPermission('can_edit')) return;
+    if (event.dataTransfer?.types.includes('Files')) return;
+    const sourceKey = this.draggingTileKey();
+    if (!sourceKey || sourceKey === targetTile.key) return;
+
+    event.preventDefault();
+    event.stopPropagation();
+    if (event.dataTransfer) {
+      event.dataTransfer.dropEffect = 'move';
+    }
+    this.hoveredTileDropKey.set(targetTile.key);
+  }
+
+  onTileDragLeave(tileKey: string): void {
+    if (this.hoveredTileDropKey() === tileKey) {
+      this.hoveredTileDropKey.set(null);
+    }
+  }
+
+  onTileDrop(event: DragEvent, targetTile: UnifiedPhotoTile): void {
+    if (!this.auth.hasPermission('can_create') && !this.auth.hasPermission('can_edit')) return;
+    if (event.dataTransfer?.files?.length) {
+      return; // Deja que onWorkspaceFileDrop gestione archivos soltados desde el sistema
+    }
+    event.preventDefault();
+    event.stopPropagation();
+
+    const sourceKey = this.draggingTileKey();
+    this.hoveredTileDropKey.set(null);
+    this.draggingTileKey.set(null);
+    this.draggedPhotoIds = [];
+    this.draggedPendingTempId = null;
+
+    if (!sourceKey || sourceKey === targetTile.key) return;
+    this.reorderUnifiedTiles(sourceKey, targetTile.key);
+  }
+
+  // Soporte táctil (pulsación larga 260ms + arrastrar) para reordenar también en móvil sin bloquear el scroll
+  onTileTouchStart(event: TouchEvent, tile: UnifiedPhotoTile): void {
+    if (event.touches.length !== 1 || !this.canDragTile(tile)) return;
+    const targetEl = event.target as HTMLElement | null;
+    if (targetEl?.closest('button, .photo-card-menu')) return;
+
+    const touch = event.touches[0];
+    this.cancelTouchDragState();
+    this.touchDragStart = { x: touch.clientX, y: touch.clientY };
+    this.touchDragTimer = setTimeout(() => {
+      this.touchDragTimer = null;
+      this.touchDragActive = true;
+      this.draggingTileKey.set(tile.key);
+      if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+        try {
+          navigator.vibrate(12);
+        } catch {
+          // Ignorar navegadores sin vibración
+        }
+      }
+    }, 260);
+  }
+
+  onTileTouchMove(event: TouchEvent): void {
+    if (event.touches.length !== 1) {
+      this.cancelTouchDragState();
+      return;
+    }
+    const touch = event.touches[0];
+
+    if (this.touchDragTimer && this.touchDragStart) {
+      const dx = Math.abs(touch.clientX - this.touchDragStart.x);
+      const dy = Math.abs(touch.clientY - this.touchDragStart.y);
+      if (dx > 8 || dy > 8) {
+        // El usuario está haciendo scroll normal: cancelar pulsación larga de inmediato
+        this.cancelTouchDragState();
+      }
+      return;
+    }
+
+    if (!this.touchDragActive) return;
+    event.preventDefault();
+
+    const sourceKey = this.draggingTileKey();
+    const els = document.elementsFromPoint(touch.clientX, touch.clientY);
+    let hitKey: string | null = null;
+    for (const el of els) {
+      const tileEl = (el as HTMLElement).closest?.<HTMLElement>('.photo-tile[data-tile-key]');
+      if (tileEl?.dataset['tileKey']) {
+        hitKey = tileEl.dataset['tileKey'];
+        break;
+      }
+    }
+    this.hoveredTileDropKey.set(hitKey && hitKey !== sourceKey ? hitKey : null);
+  }
+
+  onTileTouchEnd(): void {
+    const sourceKey = this.draggingTileKey();
+    const targetKey = this.hoveredTileDropKey();
+    const wasActive = this.touchDragActive;
+    this.cancelTouchDragState();
+
+    if (wasActive) {
+      this.suppressNextClick = true;
+      setTimeout(() => {
+        this.suppressNextClick = false;
+      }, 350);
+      if (sourceKey && targetKey && sourceKey !== targetKey) {
+        this.reorderUnifiedTiles(sourceKey, targetKey);
+      }
+    }
+  }
+
+  onTileTouchCancel(): void {
+    this.cancelTouchDragState();
+  }
+
+  onTileContextMenu(event: Event): void {
+    if (this.touchDragActive || this.draggingTileKey()) {
+      event.preventDefault();
+    }
+  }
+
+  private cancelTouchDragState(): void {
+    if (this.touchDragTimer) {
+      clearTimeout(this.touchDragTimer);
+      this.touchDragTimer = null;
+    }
+    this.touchDragActive = false;
+    this.touchDragStart = null;
+    this.draggingTileKey.set(null);
+    this.hoveredTileDropKey.set(null);
+  }
+
+  private reorderUnifiedTiles(sourceKey: string, targetKey: string): void {
+    const grp = this.activeGroup();
+    const folderId = grp?.id ?? null;
+    const tiles = [...this.activeUnifiedPhotos()];
+    const fromIndex = tiles.findIndex((t) => t.key === sourceKey);
+    const toIndex = tiles.findIndex((t) => t.key === targetKey);
+    if (fromIndex === -1 || toIndex === -1 || fromIndex === toIndex) return;
+
+    const [moved] = tiles.splice(fromIndex, 1);
+    tiles.splice(toIndex, 0, moved);
+
+    const hasPendingInFolder = this.activePendingUploads().length > 0;
+    const isRealSavedFolder = grp !== null && !grp.id.startsWith('draft-');
+
+    // Caso 1: Todas las fotos de la carpeta ya están guardadas en servidor -> persistir de inmediato
+    if (!hasPendingInFolder && isRealSavedFolder && grp) {
+      const reorderedPhotos = tiles
+        .filter((t): t is Extract<UnifiedPhotoTile, { kind: 'saved' }> => t.kind === 'saved')
+        .map((t, i) => ({ ...t.photo, position: i + 1 }));
+      const previousPhotos = grp.photos;
+
+      this.groups.update((all) =>
+        all.map((item) => (item.id === grp.id ? { ...item, photos: reorderedPhotos } : item))
+      );
+      this.folderOrderMap.update((prev) => {
+        if (!(grp.id in prev)) return prev;
+        const next = { ...prev };
+        delete next[grp.id];
+        return next;
+      });
+
+      const orderedIds = reorderedPhotos.map((p) => p.id);
+      this.photos.reorderPhotos(grp.id, orderedIds).subscribe({
+        next: (saved) => {
+          this.groups.update((all) =>
+            all.map((item) => (item.id === grp.id ? { ...item, photos: saved } : item))
+          );
+          if (this.groups()[0]?.id === grp.id && saved[0]) {
+            this.garment.update((curr) =>
+              curr ? { ...curr, cover_photo_id: saved[0].id } : curr
+            );
+          }
+          if (toIndex === 0) {
+            this.toast.success('Nueva foto de portada guardada.');
+          }
+        },
+        error: () => {
+          this.groups.update((all) =>
+            all.map((item) => (item.id === grp.id ? { ...item, photos: previousPhotos } : item))
+          );
+          this.toast.error('No se pudo guardar el nuevo orden de fotos.');
+        },
+      });
+      return;
+    }
+
+    // Caso 2: Borrador o mezcla de fotos guardadas + sin guardar -> guardar orden unificado local
+    // (se resolverá con índices exactos 1..N al pulsar Guardar)
+    const nextKeys = tiles.map((t) => t.key);
+    const orderKey = this.folderOrderKey(folderId);
+    this.folderOrderMap.update((prev) => ({
+      ...prev,
+      [orderKey]: nextKeys,
+    }));
+
+    // Sincronizar también el orden relativo en pendingUploads para esta carpeta
+    const pendingOrder = tiles
+      .filter((t): t is Extract<UnifiedPhotoTile, { kind: 'pending' }> => t.kind === 'pending')
+      .map((t) => t.pending);
+    if (pendingOrder.length > 0) {
+      this.pendingUploads.update((all) => {
+        const others = all.filter((item) => item.folderId !== folderId);
+        return [...others, ...pendingOrder];
+      });
+    }
+
+    if (toIndex === 0) {
+      this.toast.info('Nueva portada elegida. Pulsa "Guardar" para aplicarla.');
+    }
+  }
+
+  private movePendingPhotoToFolder(tempId: string, targetGroup: Folder): void {
+    const item = this.pendingUploads().find((p) => p.tempId === tempId);
+    if (!item || item.folderId === targetGroup.id) return;
+
+    const sourceOrderKey = this.folderOrderKey(item.folderId);
+    const removedKey = `pending:${tempId}`;
+
+    this.pendingUploads.update((list) =>
+      list.map((p) => (p.tempId === tempId ? { ...p, folderId: targetGroup.id } : p))
+    );
+    this.folderOrderMap.update((prev) => {
+      const next = { ...prev };
+      if (next[sourceOrderKey]) {
+        const filtered = next[sourceOrderKey].filter((k) => k !== removedKey);
+        if (filtered.length > 0) next[sourceOrderKey] = filtered;
+        else delete next[sourceOrderKey];
+      }
+      const targetOrderKey = this.folderOrderKey(targetGroup.id);
+      if (next[targetOrderKey] && !next[targetOrderKey].includes(removedKey)) {
+        next[targetOrderKey] = [...next[targetOrderKey], removedKey];
+      }
+      return next;
+    });
+    this.toast.info(`Foto movida a ${this.groupDisplayName(targetGroup)}.`);
   }
 
   onPhotosPaneMouseDown(event: MouseEvent): void {
@@ -1357,88 +2036,12 @@ export class ProductDetailStore {
     this.marqueeBox.set(null);
   }
 
-  onPhotoDragEnd(): void {
-    this.draggingPhotoId.set(null);
-    this.hoveredPhotoDropId.set(null);
-    this.hoveredDropTarget.set(null);
-    this.draggedPhotoIds = [];
-  }
-
-  onPhotoTileDragOver(event: DragEvent, targetPhoto: Photo): void {
-    if (!this.auth.hasPermission('can_create')) return;
-    if (event.dataTransfer?.types.includes('Files')) return;
-    const sourceId = this.draggingPhotoId();
-    if (!sourceId || sourceId === targetPhoto.id) return;
-
-    event.preventDefault();
-    event.stopPropagation();
-    if (event.dataTransfer) {
-      event.dataTransfer.dropEffect = 'move';
-    }
-    this.hoveredPhotoDropId.set(targetPhoto.id);
-  }
-
-  onPhotoTileDragLeave(photoId: string): void {
-    if (this.hoveredPhotoDropId() === photoId) {
-      this.hoveredPhotoDropId.set(null);
-    }
-  }
-
-  onPhotoTileDrop(event: DragEvent, targetPhoto: Photo): void {
-    if (!this.auth.hasPermission('can_create')) return;
-    if (event.dataTransfer?.files?.length) {
-      return; // Deja que onWorkspaceFileDrop gestione archivos soltados desde el sistema
-    }
-    event.preventDefault();
-    event.stopPropagation();
-
-    const sourceId = this.draggingPhotoId();
-    this.hoveredPhotoDropId.set(null);
-    this.draggingPhotoId.set(null);
-    this.draggedPhotoIds = [];
-
-    if (!sourceId || sourceId === targetPhoto.id) return;
-
-    const grp = this.activeGroup();
-    if (!grp) return;
-
-    const list = [...grp.photos];
-    const fromIndex = list.findIndex((p) => p.id === sourceId);
-    const toIndex = list.findIndex((p) => p.id === targetPhoto.id);
-    if (fromIndex === -1 || toIndex === -1) return;
-
-    const [moved] = list.splice(fromIndex, 1);
-    list.splice(toIndex, 0, moved);
-
-    const reorderedPhotos = list.map((p, i) => ({ ...p, position: i + 1 }));
-    const previousPhotos = grp.photos;
-
-    // Actualización optimista inmediata en pantalla
-    this.groups.update((all) =>
-      all.map((item) => (item.id === grp.id ? { ...item, photos: reorderedPhotos } : item))
-    );
-
-    const orderedIds = reorderedPhotos.map((p) => p.id);
-    this.photos.reorderPhotos(grp.id, orderedIds).subscribe({
-      next: (saved) => {
-        this.groups.update((all) =>
-          all.map((item) => (item.id === grp.id ? { ...item, photos: saved } : item))
-        );
-        if (toIndex === 0) {
-          this.toast.success('Nueva foto de portada guardada.');
-        }
-      },
-      error: () => {
-        this.groups.update((all) =>
-          all.map((item) => (item.id === grp.id ? { ...item, photos: previousPhotos } : item))
-        );
-        this.toast.error('No se pudo guardar el nuevo orden de fotos.');
-      },
-    });
-  }
-
   onTabDragOver(event: DragEvent, targetKey: string): void {
-    if (event.dataTransfer?.types.includes('Files') || this.draggedPhotoIds.length > 0) {
+    if (
+      event.dataTransfer?.types.includes('Files') ||
+      this.draggedPhotoIds.length > 0 ||
+      this.draggedPendingTempId !== null
+    ) {
       event.preventDefault();
       event.stopPropagation();
       if (event.dataTransfer) {
@@ -1461,6 +2064,14 @@ export class ProductDetailStore {
 
     if (event.dataTransfer?.files?.length) {
       this.uploadFilesToTarget(Array.from(event.dataTransfer.files), targetGroup);
+      return;
+    }
+
+    if (this.draggedPendingTempId) {
+      const tempId = this.draggedPendingTempId;
+      this.draggedPendingTempId = null;
+      this.draggingTileKey.set(null);
+      this.movePendingPhotoToFolder(tempId, targetGroup);
       return;
     }
 
@@ -1507,7 +2118,8 @@ export class ProductDetailStore {
     return this.selectedPhotoIds().includes(photoId);
   }
 
-  onPhotoTileClick(photo: Photo, index: number, event?: MouseEvent): void {
+  onPhotoTileClick(photo: Photo, event?: MouseEvent): void {
+    if (this.suppressNextClick) return;
     if (event && (event.shiftKey || event.metaKey || event.ctrlKey)) {
       event.preventDefault();
       this.toggleSelectPhoto(photo.id, event);
@@ -1517,7 +2129,9 @@ export class ProductDetailStore {
       this.toggleSelectPhoto(photo.id, event!);
       return;
     }
-    this.openLightbox(this.currentPhotos(), index);
+    const orderedSaved = this.orderedSavedPhotosForActiveGroup();
+    const savedIndex = orderedSaved.findIndex((p) => p.id === photo.id);
+    this.openLightbox(orderedSaved, savedIndex >= 0 ? savedIndex : 0);
   }
 
   toggleSelectPhoto(photoId: string, event: MouseEvent): void {

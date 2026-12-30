@@ -19,6 +19,7 @@ import {
 import { AuthService } from '../../../core/services/auth.service';
 import { SalesService } from '../../../core/services/sales.service';
 import { TeamService } from '../../../core/services/team.service';
+import { compressImageForUpload } from '../../../core/utils/image-compressor';
 import { SecureImgComponent } from '../../../shared/components/secure-img/secure-img.component';
 
 export interface MarkSoldSaleSubmitEvent {
@@ -472,10 +473,14 @@ export class ProductMarkSoldModalComponent implements OnInit {
     }
   }
 
-  onPickFile(event: Event, kind: SaleAttachmentKind): void {
+  async onPickFile(event: Event, kind: SaleAttachmentKind): Promise<void> {
     const input = event.target as HTMLInputElement;
-    const file = input.files?.[0] ?? null;
+    const rawFile = input.files?.[0] ?? null;
     input.value = '';
+    const file =
+      rawFile && rawFile.type.startsWith('image/')
+        ? await compressImageForUpload(rawFile)
+        : rawFile;
     if (kind === 'shipping_label') {
       this.labelFile.set(file);
     } else if (kind === 'package_evidence') {

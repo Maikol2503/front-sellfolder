@@ -704,180 +704,227 @@
               }
             } @else {
               <div class="photos-grid">
-                @for (photo of store.currentPhotos(); track photo.id; let idx = $index) {
-                  <div
-                    class="photo-tile"
-                    [attr.data-photo-id]="photo.id"
-                    [class.is-selected]="store.isSelected(photo.id)"
-                    [class.has-menu-open]="store.openPhotoMenuId() === photo.id"
-                    [class.is-dragging]="store.isPhotoBeingDragged(photo.id)"
-                    [class.is-reorder-target]="store.hoveredPhotoDropId() === photo.id"
-                    [draggable]="store.auth.hasPermission('can_edit') || store.auth.hasPermission('can_create')"
-                    (dragstart)="store.onPhotoDragStart($event, photo)"
-                    (dragend)="store.onPhotoDragEnd()"
-                    (dragover)="store.onPhotoTileDragOver($event, photo)"
-                    (dragleave)="store.onPhotoTileDragLeave(photo.id)"
-                    (drop)="store.onPhotoTileDrop($event, photo)"
-                    (click)="store.onPhotoTileClick(photo, idx, $event)"
-                  >
+                @for (tile of store.activeUnifiedPhotos(); track tile.key; let idx = $index) {
+                  @if (tile.kind === 'saved') {
+                    @let photo = tile.photo;
                     <div
-                      class="sf-card-head"
-                      title="Clic aquí para seleccionar esta foto"
-                      (click)="store.toggleSelectPhoto(photo.id, $event)"
+                      class="photo-tile"
+                      [attr.data-photo-id]="photo.id"
+                      [attr.data-tile-key]="tile.key"
+                      [class.is-selected]="store.isSelected(photo.id)"
+                      [class.has-menu-open]="store.openPhotoMenuId() === photo.id"
+                      [class.is-dragging]="store.isTileBeingDragged(tile)"
+                      [class.is-reorder-target]="store.hoveredTileDropKey() === tile.key"
+                      [draggable]="store.canDragTile(tile)"
+                      (dragstart)="store.onTileDragStart($event, tile)"
+                      (dragend)="store.onTileDragEnd()"
+                      (dragover)="store.onTileDragOver($event, tile)"
+                      (dragleave)="store.onTileDragLeave(tile.key)"
+                      (drop)="store.onTileDrop($event, tile)"
+                      (touchstart)="store.onTileTouchStart($event, tile)"
+                      (touchmove)="store.onTileTouchMove($event)"
+                      (touchend)="store.onTileTouchEnd()"
+                      (touchcancel)="store.onTileTouchCancel()"
+                      (contextmenu)="store.onTileContextMenu($event)"
+                      (click)="store.onPhotoTileClick(photo, $event)"
                     >
-                      <span class="sf-file-icon" aria-hidden="true">
-                        <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor">
-                          <path d="M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zm3.5 5.5a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3zM5 17h14l-4.5-6-3.5 4.5-2.5-3L5 17z" />
-                        </svg>
-                      </span>
-                      <span class="sf-file-label">{{ idx === 0 ? 'Portada' : 'Foto ' + (idx + 1) }}</span>
-                      @if (store.isSelected(photo.id)) {
-                        <span class="sf-selected-pill" aria-hidden="true">✓</span>
-                      }
-                      <button
-                        type="button"
-                        class="sf-card-check"
-                        title="Opciones de la foto"
-                        aria-label="Opciones de la foto"
-                        (click)="store.togglePhotoCardMenu(photo.id, $event)"
+                      <div
+                        class="sf-card-head"
+                        title="Clic aquí para seleccionar esta foto"
+                        (click)="store.toggleSelectPhoto(photo.id, $event)"
                       >
-                        <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-                          <circle cx="12" cy="5" r="1.8" />
-                          <circle cx="12" cy="12" r="1.8" />
-                          <circle cx="12" cy="19" r="1.8" />
-                        </svg>
-                      </button>
+                        <span class="sf-file-icon" aria-hidden="true">
+                          <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor">
+                            <path d="M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zm3.5 5.5a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3zM5 17h14l-4.5-6-3.5 4.5-2.5-3L5 17z" />
+                          </svg>
+                        </span>
+                        <span class="sf-file-label">{{ idx === 0 ? 'Portada' : 'Foto ' + (idx + 1) }}</span>
+                        @if (store.isSelected(photo.id)) {
+                          <span class="sf-selected-pill" aria-hidden="true">✓</span>
+                        }
+                        <button
+                          type="button"
+                          class="sf-card-check"
+                          title="Opciones de la foto"
+                          aria-label="Opciones de la foto"
+                          (click)="store.togglePhotoCardMenu(photo.id, $event)"
+                        >
+                          <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                            <circle cx="12" cy="5" r="1.8" />
+                            <circle cx="12" cy="12" r="1.8" />
+                            <circle cx="12" cy="19" r="1.8" />
+                          </svg>
+                        </button>
 
-                      @if (store.openPhotoMenuId() === photo.id) {
-                        <div class="photo-card-menu" (click)="$event.stopPropagation()">
-                          @if (!store.photoMenuShowMove()) {
-                            <button
-                              type="button"
-                              class="photo-menu-item"
-                              (click)="store.onPhotoMenuSelect(photo.id, $event)"
-                            >
-                              <span>{{ store.isSelected(photo.id) ? '✓ Deseleccionar' : '☐ Seleccionar' }}</span>
-                            </button>
-
-                            @if (store.auth.hasPermission('can_create') && store.otherGroups().length > 0) {
-                              <button
-                                type="button"
-                                class="photo-menu-item has-sub"
-                                (click)="store.photoMenuShowMove.set(true)"
-                              >
-                                <span>→ Mover a</span>
-                                <span class="menu-chevron">›</span>
-                              </button>
-                            }
-
-                            @if (store.auth.hasPermission('can_delete')) {
-                              <button
-                                type="button"
-                                class="photo-menu-item is-danger"
-                                (click)="store.trashSinglePhoto(photo, $event)"
-                              >
-                                <span>🗑 Eliminar</span>
-                              </button>
-                            }
-                          } @else {
-                            <button
-                              type="button"
-                              class="photo-menu-back"
-                              (click)="store.photoMenuShowMove.set(false)"
-                            >
-                              ‹ Mover a carpeta...
-                            </button>
-                            @for (grp of store.otherGroups(); track grp.id) {
+                        @if (store.openPhotoMenuId() === photo.id) {
+                          <div class="photo-card-menu" (click)="$event.stopPropagation()">
+                            @if (!store.photoMenuShowMove()) {
                               <button
                                 type="button"
                                 class="photo-menu-item"
-                                (click)="store.moveSinglePhotoToFolder(photo.id, grp.id, $event)"
+                                (click)="store.onPhotoMenuSelect(photo.id, $event)"
                               >
-                                <span
-                                  class="tab-dot"
-                                  [class.dot-free]="!grp.is_taken"
-                                  [class.dot-taken]="grp.is_taken && !grp.is_published"
-                                  [class.dot-published]="grp.is_taken && grp.is_published"
-                                ></span>
-                                <span class="photo-menu-folder-name">{{ store.groupDisplayName(grp) }}</span>
-                                <span class="photo-menu-folder-count">{{ grp.photos.length }}</span>
+                                <span>{{ store.isSelected(photo.id) ? '✓ Deseleccionar' : '☐ Seleccionar' }}</span>
                               </button>
+
+                              @if (store.auth.hasPermission('can_create') && store.otherGroups().length > 0) {
+                                <button
+                                  type="button"
+                                  class="photo-menu-item has-sub"
+                                  (click)="store.photoMenuShowMove.set(true)"
+                                >
+                                  <span>→ Mover a</span>
+                                  <span class="menu-chevron">›</span>
+                                </button>
+                              }
+
+                              @if (store.auth.hasPermission('can_delete')) {
+                                <button
+                                  type="button"
+                                  class="photo-menu-item is-danger"
+                                  (click)="store.trashSinglePhoto(photo, $event)"
+                                >
+                                  <span>🗑 Eliminar</span>
+                                </button>
+                              }
+                            } @else {
+                              <button
+                                type="button"
+                                class="photo-menu-back"
+                                (click)="store.photoMenuShowMove.set(false)"
+                              >
+                                ‹ Mover a carpeta...
+                              </button>
+                              @for (grp of store.otherGroups(); track grp.id) {
+                                <button
+                                  type="button"
+                                  class="photo-menu-item"
+                                  (click)="store.moveSinglePhotoToFolder(photo.id, grp.id, $event)"
+                                >
+                                  <span
+                                    class="tab-dot"
+                                    [class.dot-free]="!grp.is_taken"
+                                    [class.dot-taken]="grp.is_taken && !grp.is_published"
+                                    [class.dot-published]="grp.is_taken && grp.is_published"
+                                  ></span>
+                                  <span class="photo-menu-folder-name">{{ store.groupDisplayName(grp) }}</span>
+                                  <span class="photo-menu-folder-count">{{ grp.photos.length }}</span>
+                                </button>
+                              }
                             }
-                          }
-                        </div>
+                          </div>
+                        }
+                      </div>
+
+                      <div class="photo-media-box">
+                        <app-secure-img [photoId]="photo.id" [alt]="photo.original_filename" />
+                      </div>
+
+                      @if (idx === 0) {
+                        <span class="badge-order is-cover">1 · Portada</span>
+                      } @else {
+                        <span class="badge-order">{{ idx + 1 }}</span>
                       }
-                    </div>
 
-                    <div class="photo-media-box">
-                      <app-secure-img [photoId]="photo.id" [alt]="photo.original_filename" />
-                    </div>
-
-                    @if (idx === 0) {
-                      <span class="badge-order is-cover">1 · Portada</span>
-                    } @else {
-                      <span class="badge-order">{{ idx + 1 }}</span>
-                    }
-
-                    <button
-                      type="button"
-                      class="tile-select"
-                      [class.checked]="store.isSelected(photo.id)"
-                      title="Seleccionar foto"
-                      (click)="store.toggleSelectPhoto(photo.id, $event)"
-                    >
-                      {{ store.isSelected(photo.id) ? '✓' : '' }}
-                    </button>
-                  </div>
-                }
-
-                <!-- Fotos locales pendientes hasta pulsar "Guardar" (y con spinner al subir) -->
-                @for (pending of store.activePendingUploads(); track pending.tempId) {
-                  <div
-                    class="photo-tile"
-                    [class.is-uploading]="store.uploadingPending()"
-                    [title]="store.uploadingPending() ? 'Subiendo ' + pending.filename + '...' : pending.filename + ' (pendiente de guardar)'"
-                  >
-                    <div class="sf-card-head">
-                      <span class="sf-file-icon is-draft" aria-hidden="true">
-                        <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor">
-                          <path d="M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zm3.5 5.5a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3zM5 17h14l-4.5-6-3.5 4.5-2.5-3L5 17z" />
-                        </svg>
-                      </span>
-                      <span class="sf-file-label">{{ store.uploadingPending() ? 'Subiendo...' : 'Sin guardar' }}</span>
-                      @if (!store.uploadingPending()) {
-                        <button
-                          type="button"
-                          class="sf-card-check is-remove"
-                          title="Quitar foto"
-                          (click)="store.removePendingUpload(pending.tempId, $event)"
-                        >✕</button>
-                      }
-                    </div>
-
-                    <div class="photo-media-box">
-                      <img
-                        [src]="pending.previewUrl"
-                        [alt]="pending.filename"
-                        [class]="store.uploadingPending() ? 'pending-blur-img' : 'pending-draft-img'"
-                      />
-                      @if (store.uploadingPending()) {
-                        <div class="upload-overlay">
-                          <span class="upload-spinner"></span>
-                        </div>
-                      }
-                    </div>
-                    @if (!store.uploadingPending()) {
-                      <span class="badge-order is-draft-badge">Sin guardar</span>
                       <button
                         type="button"
-                        class="tile-remove-pending"
-                        title="Quitar foto antes de guardar"
-                        (click)="store.removePendingUpload(pending.tempId, $event)"
+                        class="tile-select"
+                        [class.checked]="store.isSelected(photo.id)"
+                        title="Seleccionar foto"
+                        (click)="store.toggleSelectPhoto(photo.id, $event)"
                       >
-                        ✕
+                        {{ store.isSelected(photo.id) ? '✓' : '' }}
                       </button>
-                    }
-                  </div>
+                    </div>
+                  } @else {
+                    @let pending = tile.pending;
+                    <div
+                      class="photo-tile"
+                      [attr.data-tile-key]="tile.key"
+                      [class.is-uploading]="pending.compressing || store.uploadingPending()"
+                      [class.is-dragging]="store.isTileBeingDragged(tile)"
+                      [class.is-reorder-target]="store.hoveredTileDropKey() === tile.key"
+                      [draggable]="store.canDragTile(tile)"
+                      (dragstart)="store.onTileDragStart($event, tile)"
+                      (dragend)="store.onTileDragEnd()"
+                      (dragover)="store.onTileDragOver($event, tile)"
+                      (dragleave)="store.onTileDragLeave(tile.key)"
+                      (drop)="store.onTileDrop($event, tile)"
+                      (touchstart)="store.onTileTouchStart($event, tile)"
+                      (touchmove)="store.onTileTouchMove($event)"
+                      (touchend)="store.onTileTouchEnd()"
+                      (touchcancel)="store.onTileTouchCancel()"
+                      (contextmenu)="store.onTileContextMenu($event)"
+                      [title]="
+                        pending.compressing
+                          ? 'Comprimiendo ' + pending.filename + '...'
+                          : store.uploadingPending()
+                            ? 'Subiendo ' + pending.filename + '...'
+                            : pending.filename + ' (arrastra para reordenar antes de guardar)'
+                      "
+                    >
+                      <div class="sf-card-head">
+                        <span class="sf-file-icon is-draft" aria-hidden="true">
+                          <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor">
+                            <path d="M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zm3.5 5.5a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3zM5 17h14l-4.5-6-3.5 4.5-2.5-3L5 17z" />
+                          </svg>
+                        </span>
+                        <span class="sf-file-label">
+                          {{
+                            pending.compressing
+                              ? 'Comprimiendo...'
+                              : store.uploadingPending()
+                                ? 'Subiendo...'
+                                : idx === 0
+                                  ? 'Portada · Sin guardar'
+                                  : 'Foto ' + (idx + 1) + ' · Sin guardar'
+                          }}
+                        </span>
+                        @if (!store.uploadingPending()) {
+                          <button
+                            type="button"
+                            class="sf-card-check is-remove"
+                            title="Quitar foto"
+                            (click)="store.removePendingUpload(pending.tempId, $event)"
+                          >✕</button>
+                        }
+                      </div>
+
+                      <div class="photo-media-box">
+                        @if (pending.previewUrl) {
+                          <img
+                            [src]="pending.previewUrl"
+                            [alt]="pending.filename"
+                            [class]="store.uploadingPending() ? 'pending-blur-img' : 'pending-draft-img'"
+                          />
+                        }
+                        @if (pending.compressing || store.uploadingPending()) {
+                          <div class="upload-overlay">
+                            <span class="upload-spinner"></span>
+                          </div>
+                        }
+                      </div>
+                      @if (!store.uploadingPending()) {
+                        <span class="badge-order" [class.is-cover]="idx === 0" [class.is-draft-badge]="idx !== 0">
+                          {{
+                            pending.compressing
+                              ? 'Comprimiendo'
+                              : idx === 0
+                                ? '1 · Portada'
+                                : (idx + 1) + ' · Sin guardar'
+                          }}
+                        </span>
+                        <button
+                          type="button"
+                          class="tile-remove-pending"
+                          title="Quitar foto antes de guardar"
+                          (click)="store.removePendingUpload(pending.tempId, $event)"
+                        >
+                          ✕
+                        </button>
+                      }
+                    </div>
+                  }
                 }
               </div>
             }
@@ -909,7 +956,7 @@
                 <button
                   type="button"
                   class="ai-subtle-btn"
-                  [disabled]="store.generatingAi() || (store.currentPhotos().length === 0 && store.activePendingUploads().length === 0)"
+                  [disabled]="store.generatingAi() || store.compressingPhotos() || (store.currentPhotos().length === 0 && store.activePendingUploads().length === 0)"
                   [title]="
                     store.currentPhotos().length === 0 && store.activePendingUploads().length === 0
                       ? 'Añade al menos una foto en esta carpeta para generar con IA'
@@ -917,7 +964,10 @@
                   "
                   (click)="store.generateDetailsWithAi()"
                 >
-                  @if (store.generatingAi()) {
+                  @if (store.compressingPhotos()) {
+                    <span class="sf-spinner sf-spinner-dark sf-spinner-xs"></span>
+                    <span>Comprimiendo fotos...</span>
+                  } @else if (store.generatingAi()) {
                     <span class="sf-spinner sf-spinner-dark sf-spinner-xs"></span>
                     <span>Generando...</span>
                   } @else if (store.fichaDraft.title.trim() || store.fichaDraft.description.trim()) {

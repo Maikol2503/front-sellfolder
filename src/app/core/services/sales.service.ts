@@ -1,8 +1,9 @@
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
-import { Observable, firstValueFrom } from 'rxjs';
+import { Observable, firstValueFrom, from, of, switchMap } from 'rxjs';
 
 import { environment } from '../../../environments/environment';
+import { compressImageForUpload } from '../utils/image-compressor';
 import {
   CreateSaleRequest,
   SaleAttachment,
@@ -113,10 +114,17 @@ export class SalesService {
     kind: SaleAttachmentKind,
     file: File
   ): Observable<SaleAttachment> {
-    const form = new FormData();
-    form.append('kind', kind);
-    form.append('file', file, file.name);
-    return this.http.post<SaleAttachment>(`${this.salesApi}/${saleId}/attachments`, form);
+    const prep$ = file.type.startsWith('image/')
+      ? from(compressImageForUpload(file))
+      : of(file);
+    return prep$.pipe(
+      switchMap((readyFile) => {
+        const form = new FormData();
+        form.append('kind', kind);
+        form.append('file', readyFile, readyFile.name);
+        return this.http.post<SaleAttachment>(`${this.salesApi}/${saleId}/attachments`, form);
+      })
+    );
   }
 
   deleteAttachment(saleId: string, attachmentId: string): Observable<void> {

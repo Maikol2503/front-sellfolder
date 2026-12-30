@@ -18,6 +18,7 @@ import {
   SaleSkuLookupResponse,
   TenantMarketplace,
 } from '../../core/models/commerce.model';
+import { compressImageForUpload } from '../../core/utils/image-compressor';
 import { SecureImgComponent } from '../../shared/components/secure-img/secure-img.component';
 import { SalesStore, SellerOption } from './sales.store';
 
@@ -171,11 +172,16 @@ export class SaleCreateFormComponent implements OnDestroy {
     }, 260);
   }
 
-  onPickFile(event: Event, kind: SaleAttachmentKind): void {
+  async onPickFile(event: Event, kind: SaleAttachmentKind): Promise<void> {
     const input = event.target as HTMLInputElement;
-    const file = input.files?.[0] ?? null;
+    const rawFile = input.files?.[0] ?? null;
     input.value = '';
     this.revokePreview(kind);
+
+    const file =
+      rawFile && rawFile.type.startsWith('image/')
+        ? await compressImageForUpload(rawFile)
+        : rawFile;
 
     if (kind === 'shipping_label') {
       this.labelFile.set(file);

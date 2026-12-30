@@ -1,9 +1,10 @@
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Injectable, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
-import { Observable } from 'rxjs';
+import { Observable, from, switchMap } from 'rxjs';
 
 import { environment } from '../../../environments/environment';
+import { compressImageForAi, compressImageForUpload } from '../utils/image-compressor';
 import {
   AIGenerateFolderResponse,
   AiPromptTemplateListResponse,
@@ -31,6 +32,11 @@ export interface ListProductsQuery {
   cursor?: string | null;
 }
 
+export interface IngestingPhotoDraft {
+  originalName: string;
+  compressedPromise: Promise<File>;
+}
+
 @Injectable({ providedIn: 'root' })
 export class CatalogService {
   private readonly http = inject(HttpClient);
@@ -41,7 +47,7 @@ export class CatalogService {
 
   readonly creatingQuickProduct = signal(false);
   private readonly pendingFilesByProduct = new Map<string, File[]>();
-  private readonly virtualDrafts = new Map<string, File[]>();
+  private readonly virtualDrafts = new Map<string, IngestingPhotoDraft[]>();
 
   startVirtualProductFromFiles(rawFiles: File[]): void {
     const images = rawFiles.filter((f) =>
@@ -52,15 +58,22 @@ export class CatalogService {
       return;
     }
 
+    // Comprime inmediatamente en cuanto el usuario sube/selecciona las fotos en el front,
+    // sin esperar al momento de guardar en el servidor.
+    const entries: IngestingPhotoDraft[] = images.map((file) => ({
+      originalName: file.name,
+      compressedPromise: compressImageForUpload(file),
+    }));
+
     const draftId = `draft-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-    this.virtualDrafts.set(draftId, images);
+    this.virtualDrafts.set(draftId, entries);
     void this.router.navigate(['/products', draftId]);
   }
 
-  consumeVirtualDraft(draftId: string): File[] | null {
-    const files = this.virtualDrafts.get(draftId) || null;
+  consumeVirtualDraft(draftId: string): IngestingPhotoDraft[] | null {
+    const entries = this.virtualDrafts.get(draftId) || null;
     this.virtualDrafts.delete(draftId);
-    return files;
+    return entries;
   }
 
   takePendingUploadFiles(productId: string): File[] {
@@ -233,27 +246,32 @@ export class CatalogService {
       templateId?: string;
     }
   ): Observable<AIGenerateFolderResponse> {
-    const form = new FormData();
-    for (const file of files.slice(0, 6)) {
-      form.append('files', file, file.name);
-    }
-    if (opts?.brand?.trim()) form.append('brand', opts.brand.trim());
-    if (opts?.size?.trim()) form.append('size', opts.size.trim());
-    if (opts?.productId && !opts.productId.startsWith('draft-')) {
-      form.append('product_id', opts.productId);
-    }
-    if (opts?.folderId && !opts.folderId.startsWith('draft-')) {
-      form.append('folder_id', opts.folderId);
-    }
-    if (opts?.extraInstructions?.trim()) {
-      form.append('extra_instructions', opts.extraInstructions.trim());
-    }
-    if (opts?.templateId?.trim()) {
-      form.append('template_id', opts.templateId.trim());
-    }
-    return this.http.post<AIGenerateFolderResponse>(
-      `${this.foldersApi}/generate-ai-preview`,
-      form
+    const selected = files.slice(0, 6);
+    return from(Promise.all(selected.map((file) => compressImageForAi(file)))).pipe(
+      switchMap((preparedFiles) => {
+        const form = new FormData();
+        for (const file of preparedFiles) {
+          form.append('files', file, file.name);
+        }
+        if (opts?.brand?.trim()) form.append('brand', opts.brand.trim());
+        if (opts?.size?.trim()) form.append('size', opts.size.trim());
+        if (opts?.productId && !opts.productId.startsWith('draft-')) {
+          form.append('product_id', opts.productId);
+        }
+        if (opts?.folderId && !opts.folderId.startsWith('draft-')) {
+          form.append('folder_id', opts.folderId);
+        }
+        if (opts?.extraInstructions?.trim()) {
+          form.append('extra_instructions', opts.extraInstructions.trim());
+        }
+        if (opts?.templateId?.trim()) {
+          form.append('template_id', opts.templateId.trim());
+        }
+        return this.http.post<AIGenerateFolderResponse>(
+          `${this.foldersApi}/generate-ai-preview`,
+          form
+        );
+      })
     );
   }
 }
