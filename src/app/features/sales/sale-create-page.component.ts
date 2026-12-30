@@ -67,7 +67,7 @@ import { SalesStore } from './sales.store';
     }
     @media (max-width: 980px) {
       .sale-new-page {
-        padding: 0.75rem 0.75rem 2rem;
+        padding: 0.75rem 0.9rem calc(5.5rem + env(safe-area-inset-bottom));
       }
       .new-head h1 {
         font-size: 1.12rem;

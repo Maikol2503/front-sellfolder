@@ -1,260 +1,255 @@
 <form class="create-panel" (submit)="onSubmit($event)">
-  <div class="panel-head">
-    <h2>Nueva venta</h2>
-    <span class="panel-hint">Todos los campos son opcionales; el SKU enlaza la portada automáticamente si existe en tu catálogo.</span>
-  </div>
-
-  <!-- SKU opcional con previsualización instantánea de producto y foto de portada -->
-  <div class="sku-row">
-    <label class="field sku-field">
-      <span>SKU del producto (opcional)</span>
-      <input
-        type="text"
-        class="field-input"
-        name="sku"
-        [(ngModel)]="sku"
-        (ngModelChange)="onSkuChanged($event)"
-        placeholder="Ej. 1234 — déjalo vacío si no está en tu catálogo"
-        autocomplete="off"
-      />
-    </label>
+  <!-- 1. SKU -->
+  <section class="form-section">
+    <span class="section-title">SKU</span>
+    <input
+      type="text"
+      class="field-input sku-input"
+      name="sku"
+      [(ngModel)]="sku"
+      (ngModelChange)="onSkuChanged($event)"
+      placeholder="Ej. 1234"
+      autocomplete="off"
+    />
 
     @if (lookingUpSku()) {
-      <div class="sku-preview sku-preview-loading">Buscando SKU...</div>
+      <p class="sku-status">Buscando en catálogo...</p>
     } @else if (skuMatch(); as match) {
-      @if (match.found) {
-        <div class="sku-preview sku-preview-found" [class.sku-preview-warn]="match.has_active_sale">
-          <div class="sku-thumb">
-            @if (match.cover_photo_id) {
-              <app-secure-img
-                [photoId]="match.cover_photo_id"
-                variant="thumb"
-                [alt]="match.product_title || match.sku"
-              />
-            } @else {
-              <span>📦</span>
-            }
-          </div>
-          <div class="sku-meta">
-            <strong>#{{ match.product_code }} · {{ match.product_title || 'Producto sin título' }}</strong>
-            @if (match.has_active_sale) {
-              <span class="sku-warn-text">Este producto ya tiene una venta activa registrada.</span>
-            } @else {
-              <span class="sku-ok-text">Se enlazará su foto de portada y se marcará como vendido.</span>
-            }
-          </div>
-        </div>
-      } @else if (sku.trim()) {
-        <div class="sku-preview sku-preview-ext">
-          <span>Sin producto #{{ sku.trim() }} en catálogo · Se guardará como venta externa para organizar etiqueta y envío.</span>
-        </div>
+      @if (match.found && match.has_active_sale) {
+        <p class="sku-status is-warn">Este producto ya tiene una venta activa.</p>
+      } @else if (match.found) {
+        <p class="sku-status is-ok">
+          #{{ match.product_code }} · {{ match.product_title || 'Producto en catálogo' }}
+        </p>
       }
     }
-  </div>
+  </section>
 
-  <div class="form-grid">
-    <label class="field">
-      <span>Vendedor (opcional)</span>
-      <select class="field-input" name="sellerUserId" [(ngModel)]="sellerUserId">
-        <option value="">Sin especificar</option>
-        @for (seller of sellers(); track seller.id) {
-          <option [value]="seller.id">{{ seller.full_name }}</option>
-        }
-      </select>
-    </label>
+  <!-- 2. Foto del producto (extraída del SKU o cámara / galería) -->
+  <section class="form-section">
+    <span class="section-title">Foto</span>
 
-    <label class="field">
-      <span>Lugar de venta (opcional)</span>
-      <select
-        class="field-input"
-        name="channelChoice"
-        [(ngModel)]="channelChoice"
-      >
-        <option value="">Sin especificar</option>
-        @for (opt of channelOptions(); track opt.value) {
-          <option [value]="opt.value">{{ opt.label }}</option>
-        }
-        <option value="__custom__">Otro lugar...</option>
-      </select>
-    </label>
-
-    @if (channelChoice === '__custom__') {
-      <label class="field field-wide">
-        <span>Nombre del lugar de venta</span>
-        <input
-          type="text"
-          class="field-input"
-          name="customMarketplace"
-          [(ngModel)]="customMarketplaceName"
-          placeholder="Ej. Depop, eBay, Feria..."
-        />
-      </label>
-    }
-
-    <label class="field">
-      <span>Precio de venta (€) (opcional)</span>
-      <input
-        type="number"
-        step="0.01"
-        min="0"
-        class="field-input"
-        name="salePrice"
-        [(ngModel)]="salePrice"
-        placeholder="0.00"
-      />
-    </label>
-
-    <label class="field">
-      <span>Fecha de venta</span>
-      <input
-        type="datetime-local"
-        class="field-input"
-        name="soldAtLocal"
-        [(ngModel)]="soldAtLocal"
-      />
-    </label>
-
-    @if (!skuMatch()?.found) {
-      <label class="field field-wide">
-        <span>Descripción corta de la prenda (opcional)</span>
-        <input
-          type="text"
-          class="field-input"
-          name="externalTitle"
-          [(ngModel)]="externalTitle"
-          placeholder="Ej. Sudadera azul talla M (para identificar qué va con esta etiqueta)"
-        />
-      </label>
-    }
-
-    <label class="field field-wide">
-      <span>URL de etiqueta de envío (opcional)</span>
-      <input
-        type="url"
-        class="field-input"
-        name="labelUrl"
-        [(ngModel)]="labelUrl"
-        placeholder="https://... (si tienes enlace directo a la etiqueta)"
-      />
-    </label>
-
-    <!-- Adjuntos visuales con miniatura real (sin nombres de archivo largos) -->
-    <div class="field field-wide">
-      <span>Etiqueta y fotos (opcional)</span>
-      <div class="media-slots-grid">
-        <!-- Slot 1: Etiqueta -->
-        <div class="media-slot" [class.has-media]="!!labelFile()">
-          @if (labelPreviewUrl(); as url) {
-            <img [src]="url" class="slot-img" alt="Etiqueta" />
-            <span class="slot-badge">Etiqueta</span>
-            <button type="button" class="slot-remove" (click)="clearFile($event, 'shipping_label')" aria-label="Quitar etiqueta">✕</button>
-          } @else if (labelFile() && labelIsPdf()) {
-            <div class="slot-pdf-ready">
-              <span class="slot-pdf-icon">PDF</span>
-              <span class="slot-pdf-text">Etiqueta lista</span>
-            </div>
-            <button type="button" class="slot-remove" (click)="clearFile($event, 'shipping_label')" aria-label="Quitar etiqueta">✕</button>
-          } @else {
-            <label class="slot-empty-trigger">
-              <span class="slot-icon">🏷️</span>
-              <span class="slot-title">Etiqueta</span>
-              <span class="slot-sub">PDF o foto</span>
-              <input
-                type="file"
-                accept="application/pdf,image/jpeg,image/png,image/webp"
-                (change)="onPickFile($event, 'shipping_label')"
-                hidden
-              />
-            </label>
-          }
+    <div class="photo-block">
+      @if (photoPreviewUrl(); as customUrl) {
+        <div class="photo-frame has-media">
+          <img [src]="customUrl" class="photo-img" alt="Foto del producto" />
+          <button
+            type="button"
+            class="media-remove-btn"
+            (click)="clearProductPhoto($event)"
+            aria-label="Quitar foto"
+          >
+            ✕
+          </button>
         </div>
-
-        <!-- Slot 2: Foto del paquete -->
-        <div class="media-slot" [class.has-media]="!!packagePhotoFile()">
-          @if (packagePreviewUrl(); as url) {
-            <img [src]="url" class="slot-img" alt="Foto del paquete" />
-            <span class="slot-badge">Paquete</span>
-            <button type="button" class="slot-remove" (click)="clearFile($event, 'package_evidence')" aria-label="Quitar foto del paquete">✕</button>
-          } @else {
-            <div class="slot-empty-dual">
-              <span class="slot-icon">📦</span>
-              <span class="slot-title">Paquete</span>
-              <div class="slot-btn-row">
-                <label class="slot-mini-btn" title="Elegir de galería">
-                  Galería
-                  <input
-                    type="file"
-                    accept="image/jpeg,image/png,image/webp"
-                    (change)="onPickFile($event, 'package_evidence')"
-                    hidden
-                  />
-                </label>
-                <label class="slot-mini-btn slot-cam-btn" title="Abrir cámara">
-                  📷
-                  <input
-                    type="file"
-                    accept="image/*"
-                    capture="environment"
-                    (change)="onPickFile($event, 'package_evidence')"
-                    hidden
-                  />
-                </label>
-              </div>
-            </div>
-          }
+      } @else if (skuMatch()?.cover_photo_id; as coverId) {
+        <div class="photo-frame has-media">
+          <app-secure-img
+            [photoId]="coverId"
+            variant="thumb"
+            [alt]="skuMatch()?.product_title || sku"
+          />
         </div>
+      }
 
-        <!-- Slot 3: Foto de la prenda (solo si no hay portada en catálogo) -->
-        @if (!skuMatch()?.cover_photo_id) {
-          <div class="media-slot" [class.has-media]="!!itemPhotoFile()">
-            @if (itemPreviewUrl(); as url) {
-              <img [src]="url" class="slot-img" alt="Foto de la prenda" />
-              <span class="slot-badge">Prenda</span>
-              <button type="button" class="slot-remove" (click)="clearFile($event, 'item_reference')" aria-label="Quitar foto de la prenda">✕</button>
-            } @else {
-              <div class="slot-empty-dual">
-                <span class="slot-icon">👕</span>
-                <span class="slot-title">Prenda</span>
-                <div class="slot-btn-row">
-                  <label class="slot-mini-btn" title="Elegir de galería">
-                    Galería
-                    <input
-                      type="file"
-                      accept="image/jpeg,image/png,image/webp"
-                      (change)="onPickFile($event, 'item_reference')"
-                      hidden
-                    />
-                  </label>
-                  <label class="slot-mini-btn slot-cam-btn" title="Abrir cámara">
-                    📷
-                    <input
-                      type="file"
-                      accept="image/*"
-                      capture="environment"
-                      (change)="onPickFile($event, 'item_reference')"
-                      hidden
-                    />
-                  </label>
-                </div>
-              </div>
-            }
-          </div>
-        }
+      <div class="photo-actions">
+        <label class="media-action-btn" title="Hacer foto con la cámara">
+          <svg
+            width="18"
+            height="18"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z" />
+            <circle cx="12" cy="13" r="4" />
+          </svg>
+          <span>Cámara</span>
+          <input
+            type="file"
+            accept="image/*"
+            capture="environment"
+            (change)="onPickProductPhoto($event)"
+            hidden
+          />
+        </label>
+
+        <label class="media-action-btn" title="Elegir de la galería">
+          <svg
+            width="18"
+            height="18"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <rect x="3" y="3" width="18" height="18" rx="2" ry="2" />
+            <circle cx="8.5" cy="8.5" r="1.5" />
+            <polyline points="21 15 16 10 5 21" />
+          </svg>
+          <span>Galería</span>
+          <input
+            type="file"
+            accept="image/jpeg,image/png,image/webp"
+            (change)="onPickProductPhoto($event)"
+            hidden
+          />
+        </label>
       </div>
     </div>
+  </section>
 
-    <label class="field field-wide">
-      <span>Notas adicionales (opcional)</span>
-      <input
-        type="text"
-        class="field-input"
-        name="notes"
-        [(ngModel)]="notes"
-        placeholder="Ej. Punto de entrega, notas para el empaquetador..."
-      />
-    </label>
-  </div>
+  <!-- 3. Detalles -->
+  <section class="form-section">
+    <span class="section-title">Detalles</span>
 
+    <div class="details-grid">
+      <label class="field">
+        <span>Vendedor</span>
+        <select class="field-input" name="sellerUserId" [(ngModel)]="sellerUserId">
+          <option value="">Sin especificar</option>
+          @for (seller of sellers(); track seller.id) {
+            <option [value]="seller.id">{{ seller.full_name }}</option>
+          }
+        </select>
+      </label>
+
+      <label class="field">
+        <span>Dónde se vendió</span>
+        <select class="field-input" name="channelChoice" [(ngModel)]="channelChoice">
+          <option value="">Sin especificar</option>
+          @for (opt of channelOptions(); track opt.value) {
+            <option [value]="opt.value">{{ opt.label }}</option>
+          }
+          <option value="__custom__">Otro...</option>
+        </select>
+      </label>
+
+      @if (channelChoice === '__custom__') {
+        <label class="field field-wide">
+          <span>Nombre del lugar</span>
+          <input
+            type="text"
+            class="field-input"
+            name="customMarketplace"
+            [(ngModel)]="customMarketplaceName"
+            placeholder="Ej. Depop, eBay, Feria..."
+          />
+        </label>
+      }
+
+      <label class="field">
+        <span>Precio (€)</span>
+        <input
+          type="number"
+          step="0.01"
+          min="0"
+          class="field-input"
+          name="salePrice"
+          [(ngModel)]="salePrice"
+          placeholder="0.00"
+        />
+      </label>
+
+      <label class="field">
+        <span>Fecha</span>
+        <input
+          type="datetime-local"
+          class="field-input"
+          name="soldAtLocal"
+          [(ngModel)]="soldAtLocal"
+        />
+      </label>
+    </div>
+  </section>
+
+  <!-- 4. Etiqueta (foto/PDF o URL) -->
+  <section class="form-section">
+    <span class="section-title">Etiqueta</span>
+
+    <input
+      type="url"
+      class="field-input"
+      name="labelUrl"
+      [(ngModel)]="labelUrl"
+      placeholder="URL de etiqueta (https://...)"
+    />
+
+    <div class="label-upload-row">
+      @if (labelPreviewUrl(); as url) {
+        <div class="label-thumb-wrap">
+          <img [src]="url" class="photo-img" alt="Etiqueta" />
+          <button
+            type="button"
+            class="media-remove-btn"
+            (click)="clearLabelFile($event)"
+            aria-label="Quitar etiqueta"
+          >
+            ✕
+          </button>
+        </div>
+      } @else if (labelFile() && labelIsPdf()) {
+        <div class="label-pdf-pill">
+          <span class="pdf-tag">PDF</span>
+          <span>Etiqueta adjunta</span>
+          <button
+            type="button"
+            class="pdf-remove-btn"
+            (click)="clearLabelFile($event)"
+            aria-label="Quitar etiqueta"
+          >
+            ✕
+          </button>
+        </div>
+      } @else {
+        <label class="media-action-btn label-file-btn">
+          <svg
+            width="17"
+            height="17"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+            <polyline points="17 8 12 3 7 8" />
+            <line x1="12" y1="3" x2="12" y2="15" />
+          </svg>
+          <span>Subir foto o PDF de etiqueta</span>
+          <input
+            type="file"
+            accept="application/pdf,image/jpeg,image/png,image/webp"
+            (change)="onPickLabelFile($event)"
+            hidden
+          />
+        </label>
+      }
+    </div>
+  </section>
+
+  <!-- 5. Nota -->
+  <section class="form-section">
+    <span class="section-title">Nota</span>
+    <textarea
+      class="field-input note-input"
+      name="notes"
+      rows="2"
+      [(ngModel)]="notes"
+      placeholder="Nota opcional..."
+    ></textarea>
+  </section>
+
+  <!-- 6. Guardar -->
   <div class="form-footer">
     <button type="button" class="btn btn-subtle" (click)="cancel.emit()">
       Cancelar
@@ -264,7 +259,7 @@
       class="btn btn-primary"
       [disabled]="saving() || !!skuMatch()?.has_active_sale"
     >
-      {{ saving() ? 'Guardando...' : 'Guardar venta' }}
+      {{ saving() ? 'Guardando...' : 'Guardar' }}
     </button>
   </div>
 </form>

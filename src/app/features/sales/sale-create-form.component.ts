@@ -14,7 +14,6 @@ import { FormsModule } from '@angular/forms';
 
 import {
   CreateSaleRequest,
-  SaleAttachmentKind,
   SaleSkuLookupResponse,
   TenantMarketplace,
 } from '../../core/models/commerce.model';
@@ -77,13 +76,11 @@ export class SaleCreateFormComponent implements OnDestroy {
 
   readonly lookingUpSku = signal(false);
   readonly skuMatch = signal<SaleSkuLookupResponse | null>(null);
+  readonly photoFile = signal<File | null>(null);
+  readonly photoPreviewUrl = signal<string | null>(null);
   readonly labelFile = signal<File | null>(null);
-  readonly itemPhotoFile = signal<File | null>(null);
-  readonly packagePhotoFile = signal<File | null>(null);
   readonly labelPreviewUrl = signal<string | null>(null);
   readonly labelIsPdf = signal(false);
-  readonly itemPreviewUrl = signal<string | null>(null);
-  readonly packagePreviewUrl = signal<string | null>(null);
 
   sku = '';
   sellerUserId = '';
@@ -91,7 +88,6 @@ export class SaleCreateFormComponent implements OnDestroy {
   customMarketplaceName = '';
   salePrice = '';
   soldAtLocal = currentLocalDateTimeInput();
-  externalTitle = '';
   labelUrl = '';
   notes = '';
 
@@ -125,22 +121,23 @@ export class SaleCreateFormComponent implements OnDestroy {
     if (this.skuTimer) {
       clearTimeout(this.skuTimer);
     }
-    this.revokePreview('shipping_label');
-    this.revokePreview('item_reference');
-    this.revokePreview('package_evidence');
+    this.revokePhotoPreview();
+    this.revokeLabelPreview();
   }
 
-  private revokePreview(kind: SaleAttachmentKind): void {
-    const sig =
-      kind === 'shipping_label'
-        ? this.labelPreviewUrl
-        : kind === 'item_reference'
-          ? this.itemPreviewUrl
-          : this.packagePreviewUrl;
-    const prev = sig();
+  private revokePhotoPreview(): void {
+    const prev = this.photoPreviewUrl();
     if (prev) {
       URL.revokeObjectURL(prev);
-      sig.set(null);
+      this.photoPreviewUrl.set(null);
+    }
+  }
+
+  private revokeLabelPreview(): void {
+    const prev = this.labelPreviewUrl();
+    if (prev) {
+      URL.revokeObjectURL(prev);
+      this.labelPreviewUrl.set(null);
     }
   }
 
@@ -172,49 +169,52 @@ export class SaleCreateFormComponent implements OnDestroy {
     }, 260);
   }
 
-  async onPickFile(event: Event, kind: SaleAttachmentKind): Promise<void> {
+  async onPickProductPhoto(event: Event): Promise<void> {
     const input = event.target as HTMLInputElement;
     const rawFile = input.files?.[0] ?? null;
     input.value = '';
-    this.revokePreview(kind);
+    if (!rawFile) return;
 
-    const file =
-      rawFile && rawFile.type.startsWith('image/')
-        ? await compressImageForUpload(rawFile)
-        : rawFile;
+    this.revokePhotoPreview();
+    const file = rawFile.type.startsWith('image/')
+      ? await compressImageForUpload(rawFile)
+      : rawFile;
+    this.photoFile.set(file);
+    this.photoPreviewUrl.set(URL.createObjectURL(file));
+  }
 
-    if (kind === 'shipping_label') {
-      this.labelFile.set(file);
-      const isPdf = Boolean(file && (file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf')));
-      this.labelIsPdf.set(isPdf);
-      if (file && !isPdf) {
-        this.labelPreviewUrl.set(URL.createObjectURL(file));
-      }
-    } else if (kind === 'item_reference') {
-      this.itemPhotoFile.set(file);
-      if (file) {
-        this.itemPreviewUrl.set(URL.createObjectURL(file));
-      }
-    } else if (kind === 'package_evidence') {
-      this.packagePhotoFile.set(file);
-      if (file) {
-        this.packagePreviewUrl.set(URL.createObjectURL(file));
-      }
+  clearProductPhoto(event: Event): void {
+    event.preventDefault();
+    event.stopPropagation();
+    this.revokePhotoPreview();
+    this.photoFile.set(null);
+  }
+
+  async onPickLabelFile(event: Event): Promise<void> {
+    const input = event.target as HTMLInputElement;
+    const rawFile = input.files?.[0] ?? null;
+    input.value = '';
+    if (!rawFile) return;
+
+    this.revokeLabelPreview();
+    const file = rawFile.type.startsWith('image/')
+      ? await compressImageForUpload(rawFile)
+      : rawFile;
+    this.labelFile.set(file);
+    const isPdf =
+      file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf');
+    this.labelIsPdf.set(isPdf);
+    if (!isPdf) {
+      this.labelPreviewUrl.set(URL.createObjectURL(file));
     }
   }
 
-  clearFile(event: Event, kind: SaleAttachmentKind): void {
+  clearLabelFile(event: Event): void {
     event.preventDefault();
     event.stopPropagation();
-    this.revokePreview(kind);
-    if (kind === 'shipping_label') {
-      this.labelFile.set(null);
-      this.labelIsPdf.set(false);
-    } else if (kind === 'item_reference') {
-      this.itemPhotoFile.set(null);
-    } else if (kind === 'package_evidence') {
-      this.packagePhotoFile.set(null);
-    }
+    this.revokeLabelPreview();
+    this.labelFile.set(null);
+    this.labelIsPdf.set(false);
   }
 
   onSubmit(event: Event): void {
@@ -238,7 +238,7 @@ export class SaleCreateFormComponent implements OnDestroy {
       payload: {
         sku: this.sku.trim() || null,
         product_id: match?.found ? match.product_id : null,
-        product_title_snapshot: !match?.found ? this.externalTitle.trim() || null : null,
+        product_title_snapshot: null,
         marketplace_id: marketplaceId,
         marketplace_name: marketplaceName,
         seller_user_id: this.sellerUserId || null,
@@ -249,8 +249,8 @@ export class SaleCreateFormComponent implements OnDestroy {
         notes: this.notes.trim() || null,
       },
       labelFile: this.labelFile(),
-      itemPhotoFile: this.itemPhotoFile(),
-      packagePhotoFile: this.packagePhotoFile(),
+      itemPhotoFile: null,
+      packagePhotoFile: this.photoFile(),
     });
   }
 }
