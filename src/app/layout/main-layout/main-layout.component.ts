@@ -125,6 +125,14 @@ const PUSH_BANNER_DISMISSED_KEY = 'sf_push_banner_dismissed';
       width: 100%;
       background: var(--bg-app);
     }
+    app-topbar {
+      view-transition-name: sf-topbar;
+    }
+    @media (min-width: 981px) {
+      app-sidebar {
+        view-transition-name: sf-sidebar;
+      }
+    }
     .dashboard-main {
       flex: 1;
       min-width: 0;
@@ -197,6 +205,7 @@ const PUSH_BANNER_DISMISSED_KEY = 'sf_push_banner_dismissed';
         right: 0;
         bottom: 0;
         z-index: 60;
+        view-transition-name: sf-bottom-nav;
         display: flex;
         align-items: center;
         justify-content: space-around;
@@ -250,6 +259,7 @@ const PUSH_BANNER_DISMISSED_KEY = 'sf_push_banner_dismissed';
       }
       .dashboard-shell.is-product-route app-topbar {
         display: none;
+        view-transition-name: none;
       }
       .dashboard-shell.is-product-route .dashboard-content {
         padding: 0;
