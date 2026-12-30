@@ -1302,14 +1302,23 @@
         flex: 1;
         width: 100%;
         min-width: 0;
+        gap: 0.45rem;
       }
       .garment-topbar.is-editing-code .inline-code-input {
         flex: 1;
         min-width: 0;
         width: auto;
+        height: 40px;
+        padding: 0.45rem 0.78rem;
+        font-size: 0.96rem;
+        border-radius: var(--radius-sm);
       }
       .garment-topbar.is-editing-code .inline-code-btn {
         flex-shrink: 0;
+        width: 40px;
+        height: 40px;
+        font-size: 1.05rem;
+        border-radius: var(--radius-sm);
       }
       .code-heading,
       .garment-heading h1 {

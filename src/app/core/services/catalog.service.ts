@@ -247,7 +247,7 @@ export class CatalogService {
     }
   ): Observable<AIGenerateFolderResponse> {
     // Las fotos ya llegan comprimidas desde el momento en que el usuario las agregó al front
-    const selected = files.slice(0, 6);
+    const selected = files.slice(0, 20);
     const form = new FormData();
     for (const file of selected) {
       form.append('files', file, file.name);

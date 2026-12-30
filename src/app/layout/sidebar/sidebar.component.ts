@@ -711,12 +711,13 @@ import { ToastService } from '../../core/services/toast.service';
         left: 0;
         top: 0;
         bottom: 0;
+        z-index: 80;
         width: 280px;
         max-width: 84vw;
         background: var(--bg-surface);
         border-right: none;
         border-radius: 0 var(--radius-xl) var(--radius-xl) 0;
-        padding: 1.1rem 0.95rem;
+        padding: 1.1rem 0.95rem calc(1.1rem + env(safe-area-inset-bottom, 0px));
         transform: translateX(-100%);
         transition: transform 0.2s ease;
         box-shadow: var(--shadow-md);
@@ -729,7 +730,7 @@ import { ToastService } from '../../core/services/toast.service';
         position: fixed;
         inset: 0;
         background: rgba(31, 31, 31, 0.36);
-        z-index: 40;
+        z-index: 75;
       }
       .ws-trigger {
         background: var(--bg-card);

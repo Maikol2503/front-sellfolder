@@ -2233,53 +2233,8 @@ export class ProductDetailStore {
     const [moved] = tiles.splice(fromIndex, 1);
     tiles.splice(toIndex, 0, moved);
 
-    const hasPendingInFolder = this.activePendingUploads().length > 0;
-    const isRealSavedFolder = grp !== null && !grp.id.startsWith('draft-');
-
-    // Caso 1: Todas las fotos de la carpeta ya están guardadas en servidor -> persistir de inmediato
-    if (!hasPendingInFolder && isRealSavedFolder && grp) {
-      const reorderedPhotos = tiles
-        .filter((t): t is Extract<UnifiedPhotoTile, { kind: 'saved' }> => t.kind === 'saved')
-        .map((t, i) => ({ ...t.photo, position: i + 1 }));
-      const previousPhotos = grp.photos;
-
-      this.groups.update((all) =>
-        all.map((item) => (item.id === grp.id ? { ...item, photos: reorderedPhotos } : item))
-      );
-      this.folderOrderMap.update((prev) => {
-        if (!(grp.id in prev)) return prev;
-        const next = { ...prev };
-        delete next[grp.id];
-        return next;
-      });
-
-      const orderedIds = reorderedPhotos.map((p) => p.id);
-      this.photos.reorderPhotos(grp.id, orderedIds).subscribe({
-        next: (saved) => {
-          this.groups.update((all) =>
-            all.map((item) => (item.id === grp.id ? { ...item, photos: saved } : item))
-          );
-          if (this.groups()[0]?.id === grp.id && saved[0]) {
-            this.garment.update((curr) =>
-              curr ? { ...curr, cover_photo_id: saved[0].id } : curr
-            );
-          }
-          if (toIndex === 0) {
-            this.toast.success('Nueva foto de portada guardada.');
-          }
-        },
-        error: () => {
-          this.groups.update((all) =>
-            all.map((item) => (item.id === grp.id ? { ...item, photos: previousPhotos } : item))
-          );
-          this.toast.error('No se pudo guardar el nuevo orden de fotos.');
-        },
-      });
-      return;
-    }
-
-    // Caso 2: Borrador o mezcla de fotos guardadas + sin guardar -> guardar orden unificado local
-    // (se resolverá con índices exactos 1..N al pulsar Guardar)
+    // Reordenamiento 100% instantáneo en memoria (sin llamadas al backend mientras arrastras);
+    // el orden final exacto (1..N) se persiste una sola vez al pulsar Guardar.
     const nextKeys = tiles.map((t) => t.key);
     const orderKey = this.folderOrderKey(folderId);
     this.folderOrderMap.update((prev) => ({
@@ -2297,10 +2252,7 @@ export class ProductDetailStore {
         return [...others, ...pendingOrder];
       });
     }
-
-    if (toIndex === 0) {
-      this.toast.info('Nueva portada elegida. Pulsa "Guardar" para aplicarla.');
-    }
+    this.justSavedFicha.set(false);
   }
 
   private movePendingPhotoToFolder(tempId: string, targetGroup: Folder): void {
