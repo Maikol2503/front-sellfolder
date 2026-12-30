@@ -823,6 +823,15 @@
                                 <span>{{ store.isSelected(photo.id) ? '✓ Deseleccionar' : '☐ Seleccionar' }}</span>
                               </button>
 
+                              <button
+                                type="button"
+                                class="photo-menu-item"
+                                [disabled]="!store.canDownloadActiveFolder() || store.bulkActionBusy()"
+                                (click)="store.downloadSinglePhotoFromMenu(photo, $event)"
+                              >
+                                <span>{{ store.canDownloadActiveFolder() ? '⬇ Descargar' : '🔒 Descarga bloqueada' }}</span>
+                              </button>
+
                               @if (store.auth.hasPermission('can_create') || (store.auth.hasPermission('can_edit') && store.otherGroups().length > 0)) {
                                 <button
                                   type="button"

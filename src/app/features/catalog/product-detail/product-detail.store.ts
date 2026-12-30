@@ -2508,6 +2508,27 @@ export class ProductDetailStore {
     );
   }
 
+  async downloadSinglePhotoFromMenu(photo: Photo, event: Event): Promise<void> {
+    event.stopPropagation();
+    this.openPhotoMenuId.set(null);
+    this.photoMenuShowMove.set(false);
+    if (this.bulkActionBusy()) return;
+    if (!this.confirmOwnerOverrideIfTakenByOther('descargar esta foto')) return;
+
+    const g = this.garment();
+    const grp = this.activeGroup();
+    const prefix = `${g?.code || 'producto'}_g${grp?.folder_number ?? 1}`;
+
+    this.bulkActionBusy.set(true);
+    try {
+      await this.executePhotoDownloadOrIosShare([photo], prefix);
+    } catch {
+      this.toast.error('No se pudo descargar la foto.');
+    } finally {
+      this.bulkActionBusy.set(false);
+    }
+  }
+
   async downloadSelectedPhotos(): Promise<void> {
     const ids = this.selectedPhotoIds();
     if (!ids.length || this.bulkActionBusy()) return;
