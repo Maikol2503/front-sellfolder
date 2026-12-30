@@ -273,8 +273,14 @@
                 Editar venta
               }
             </h2>
-            @if (store.expandedDetail()?.product_title_snapshot; as title) {
-              <p class="editor-sub">{{ title }}</p>
+            @if (store.expandedDetail()?.product_id; as pid) {
+              <a
+                [routerLink]="['/products', pid]"
+                class="meta-link editor-product-link"
+                (click)="store.closeEditor()"
+              >
+                Ver ficha del producto ↗
+              </a>
             }
           </div>
           <button
@@ -289,97 +295,219 @@
 
         @if (store.expandedDetail(); as detail) {
           <form class="editor-body" (submit)="saveSaleEdits($event)">
-            @if (detail.product_id) {
-              <a
-                [routerLink]="['/products', detail.product_id]"
-                class="meta-link"
-                (click)="store.closeEditor()"
-              >
-                Ver ficha del producto ↗
-              </a>
-            }
+            <!-- 1. SKU -->
+            <section class="editor-section">
+              <span class="editor-section-title">SKU</span>
+              <input
+                type="text"
+                class="field-input editor-sku-input"
+                name="editSku"
+                [(ngModel)]="editSku"
+                [disabled]="!store.canManage()"
+                placeholder="Ej. 1234"
+                autocomplete="off"
+              />
+            </section>
 
-            <div class="editor-grid">
-              <label class="field">
-                <span>Precio (€)</span>
-                <input
-                  type="number"
-                  step="0.01"
-                  min="0"
-                  class="field-input"
-                  name="editPrice"
-                  [(ngModel)]="editPrice"
-                  [disabled]="!store.canManage()"
-                  placeholder="0.00"
-                />
-              </label>
+            <!-- 2. Foto -->
+            <section class="editor-section">
+              <span class="editor-section-title">Foto</span>
 
-              <label class="field">
-                <span>Lugar de venta (opcional)</span>
-                <input
-                  type="text"
-                  class="field-input"
-                  name="editMarketplaceName"
-                  [(ngModel)]="editMarketplaceName"
-                  [disabled]="!store.canManage()"
-                />
-              </label>
+              @if (store.canCreate()) {
+                <div class="editor-photo-actions">
+                  <label class="editor-action-btn" title="Hacer foto con la cámara">
+                    <svg
+                      width="17"
+                      height="17"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="2"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                      aria-hidden="true"
+                    >
+                      <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z" />
+                      <circle cx="12" cy="13" r="4" />
+                    </svg>
+                    <span>Cámara</span>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      capture="environment"
+                      (change)="onUploadAttachment(detail.id, 'package_evidence', $event)"
+                      hidden
+                    />
+                  </label>
 
-              <label class="field">
-                <span>Vendedor (opcional)</span>
-                <select
-                  class="field-input"
-                  name="editSellerUserId"
-                  [(ngModel)]="editSellerUserId"
-                  [disabled]="!store.canManage()"
-                >
-                  <option value="">Sin especificar</option>
-                  @for (s of store.sellers(); track s.id) {
-                    <option [value]="s.id">{{ s.full_name }}</option>
+                  <label class="editor-action-btn" title="Elegir de la galería">
+                    <svg
+                      width="17"
+                      height="17"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="2"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                      aria-hidden="true"
+                    >
+                      <rect x="3" y="3" width="18" height="18" rx="2" ry="2" />
+                      <circle cx="8.5" cy="8.5" r="1.5" />
+                      <polyline points="21 15 16 10 5 21" />
+                    </svg>
+                    <span>Galería</span>
+                    <input
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp"
+                      (change)="onUploadAttachment(detail.id, 'package_evidence', $event)"
+                      hidden
+                    />
+                  </label>
+                </div>
+              }
+
+              @if (detail.product_cover_photo_id || productPhotoAttachments(detail).length > 0) {
+                <div class="editor-media-strip">
+                  @if (detail.product_cover_photo_id; as coverId) {
+                    <div class="editor-media-card">
+                      <app-secure-img
+                        [photoId]="coverId"
+                        variant="thumb"
+                        [alt]="detail.product_title_snapshot || 'Foto del producto'"
+                      />
+                    </div>
                   }
-                </select>
-              </label>
 
-              <label class="field">
-                <span>Fecha de venta</span>
-                <input
-                  type="datetime-local"
-                  class="field-input"
-                  name="editSoldAtLocal"
-                  [(ngModel)]="editSoldAtLocal"
-                  [disabled]="!store.canManage()"
-                />
-              </label>
+                  @for (att of productPhotoAttachments(detail); track att.id) {
+                    <div class="editor-media-card">
+                      @if (editorAttachmentUrls()[att.id]; as imgUrl) {
+                        <img
+                          [src]="imgUrl"
+                          class="editor-media-img"
+                          alt="Foto"
+                          (click)="store.openAttachment(detail.id, att)"
+                        />
+                      } @else {
+                        <button
+                          type="button"
+                          class="editor-media-pdf"
+                          (click)="store.openAttachment(detail.id, att)"
+                        >
+                          <span class="editor-pdf-label">Cargando...</span>
+                        </button>
+                      }
 
-              <label class="field field-wide">
-                <span>URL de etiqueta de envío</span>
-                <input
-                  type="url"
-                  class="field-input"
-                  name="editLabelUrl"
-                  [(ngModel)]="editLabelUrl"
-                  [disabled]="!store.canManage()"
-                  placeholder="https://..."
-                />
-              </label>
+                      @if (store.canManage()) {
+                        <button
+                          type="button"
+                          class="editor-media-del"
+                          (click)="store.deleteAttachment(detail.id, att)"
+                          title="Eliminar foto"
+                          aria-label="Eliminar foto"
+                        >
+                          ✕
+                        </button>
+                      }
+                    </div>
+                  }
+                </div>
+              }
+            </section>
 
-              <label class="field field-wide">
-                <span>Notas</span>
-                <input
-                  type="text"
-                  class="field-input"
-                  name="editNotes"
-                  [(ngModel)]="editNotes"
-                  [disabled]="!store.canManage()"
-                  placeholder="Notas adicionales..."
-                />
-              </label>
-            </div>
+            <!-- 3. Detalle de la prenda / producto -->
+            <section class="editor-section">
+              <span class="editor-section-title">Detalle de la prenda / producto</span>
+              <input
+                type="text"
+                class="field-input"
+                name="editProductDetail"
+                [(ngModel)]="editProductDetail"
+                [disabled]="!store.canManage()"
+                placeholder="Ej. Sudadera azul talla M"
+              />
+            </section>
 
-            <!-- Fotos y archivos privados de la venta en cuadrícula visual 4:5 -->
-            <div class="editor-section">
+            <!-- 4. Datos de la venta -->
+            <section class="editor-section">
+              <span class="editor-section-title">Datos de la venta</span>
+              <div class="editor-grid">
+                <label class="field">
+                  <span>Vendedor</span>
+                  <select
+                    class="field-input"
+                    name="editSellerUserId"
+                    [(ngModel)]="editSellerUserId"
+                    [disabled]="!store.canManage()"
+                  >
+                    <option value="">Sin especificar</option>
+                    @for (s of store.sellers(); track s.id) {
+                      <option [value]="s.id">{{ s.full_name }}</option>
+                    }
+                  </select>
+                </label>
+
+                <label class="field">
+                  <span>Dónde se vendió</span>
+                  <select
+                    class="field-input"
+                    name="editChannelChoice"
+                    [(ngModel)]="editChannelChoice"
+                    [disabled]="!store.canManage()"
+                  >
+                    <option value="">Sin especificar</option>
+                    @for (opt of editChannelOptions(); track opt.value) {
+                      <option [value]="opt.value">{{ opt.label }}</option>
+                    }
+                    <option value="__custom__">Otro...</option>
+                  </select>
+                </label>
+
+                @if (editChannelChoice === '__custom__') {
+                  <label class="field field-wide">
+                    <span>Nombre del lugar</span>
+                    <input
+                      type="text"
+                      class="field-input"
+                      name="editCustomMarketplace"
+                      [(ngModel)]="editCustomMarketplace"
+                      [disabled]="!store.canManage()"
+                      placeholder="Ej. Depop, eBay, Feria..."
+                    />
+                  </label>
+                }
+
+                <label class="field">
+                  <span>Precio (€)</span>
+                  <input
+                    type="number"
+                    step="0.01"
+                    min="0"
+                    class="field-input"
+                    name="editPrice"
+                    [(ngModel)]="editPrice"
+                    [disabled]="!store.canManage()"
+                    placeholder="0.00"
+                  />
+                </label>
+
+                <label class="field">
+                  <span>Fecha</span>
+                  <input
+                    type="datetime-local"
+                    class="field-input"
+                    name="editSoldAtLocal"
+                    [(ngModel)]="editSoldAtLocal"
+                    [disabled]="!store.canManage()"
+                  />
+                </label>
+              </div>
+            </section>
+
+            <!-- 5. Etiqueta (URL o archivo foto/PDF) -->
+            <section class="editor-section">
               <div class="editor-section-head">
-                <span class="editor-section-title">Fotos y archivos</span>
+                <span class="editor-section-title">Etiqueta</span>
                 @if (detail.shipping_label_url) {
                   <a
                     [href]="detail.shipping_label_url"
@@ -387,20 +515,29 @@
                     rel="external noopener noreferrer"
                     class="meta-link"
                   >
-                    Abrir enlace etiqueta ↗
+                    Abrir ↗
                   </a>
                 }
               </div>
 
-              @if (detail.attachments.length > 0) {
-                <div class="editor-media-grid">
-                  @for (att of detail.attachments; track att.id) {
+              <input
+                type="url"
+                class="field-input"
+                name="editLabelUrl"
+                [(ngModel)]="editLabelUrl"
+                [disabled]="!store.canManage()"
+                placeholder="URL de etiqueta (https://...)"
+              />
+
+              @if (labelAttachments(detail).length > 0) {
+                <div class="editor-media-strip">
+                  @for (att of labelAttachments(detail); track att.id) {
                     <div class="editor-media-card">
                       @if (att.mime_type.startsWith('image/') && editorAttachmentUrls()[att.id]; as imgUrl) {
                         <img
                           [src]="imgUrl"
                           class="editor-media-img"
-                          [alt]="attachmentKindLabel(att.kind)"
+                          alt="Etiqueta"
                           (click)="store.openAttachment(detail.id, att)"
                         />
                       } @else if (att.mime_type === 'application/pdf') {
@@ -427,8 +564,8 @@
                           type="button"
                           class="editor-media-del"
                           (click)="store.deleteAttachment(detail.id, att)"
-                          title="Eliminar"
-                          aria-label="Eliminar archivo"
+                          title="Eliminar etiqueta"
+                          aria-label="Eliminar etiqueta"
                         >
                           ✕
                         </button>
@@ -436,43 +573,48 @@
                     </div>
                   }
                 </div>
-              } @else if (!detail.shipping_label_url) {
-                <span class="att-empty">Sin fotos ni archivos todavía.</span>
               }
 
               @if (store.canCreate()) {
-                <div class="att-upload-row">
-                  <label class="btn btn-subtle btn-sm upload-trigger">
-                    ＋ Etiqueta
-                    <input
-                      type="file"
-                      accept="application/pdf,image/jpeg,image/png,image/webp"
-                      (change)="onUploadAttachment(detail.id, 'shipping_label', $event)"
-                      hidden
-                    />
-                  </label>
-                  <label class="btn btn-subtle btn-sm upload-trigger">
-                    📷 Foto paquete
-                    <input
-                      type="file"
-                      accept="image/*"
-                      capture="environment"
-                      (change)="onUploadAttachment(detail.id, 'package_evidence', $event)"
-                      hidden
-                    />
-                  </label>
-                  <label class="btn btn-subtle btn-sm upload-trigger">
-                    ＋ Foto prenda
-                    <input
-                      type="file"
-                      accept="image/jpeg,image/png,image/webp"
-                      (change)="onUploadAttachment(detail.id, 'item_reference', $event)"
-                      hidden
-                    />
-                  </label>
-                </div>
+                <label class="editor-action-btn editor-label-upload-btn">
+                  <svg
+                    width="17"
+                    height="17"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                  >
+                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                    <polyline points="17 8 12 3 7 8" />
+                    <line x1="12" y1="3" x2="12" y2="15" />
+                  </svg>
+                  <span>Subir foto o PDF de etiqueta</span>
+                  <input
+                    type="file"
+                    accept="application/pdf,image/jpeg,image/png,image/webp"
+                    (change)="onUploadAttachment(detail.id, 'shipping_label', $event)"
+                    hidden
+                  />
+                </label>
               }
-            </div>
+            </section>
+
+            <!-- 6. Nota -->
+            <section class="editor-section">
+              <span class="editor-section-title">Nota</span>
+              <textarea
+                class="field-input editor-note-input"
+                name="editNotes"
+                rows="2"
+                [(ngModel)]="editNotes"
+                [disabled]="!store.canManage()"
+                placeholder="Nota opcional..."
+              ></textarea>
+            </section>
 
             <footer class="editor-footer">
               @if (store.canManage()) {
@@ -497,10 +639,10 @@
 
                 <button
                   type="submit"
-                  class="btn btn-primary btn-sm"
+                  class="btn btn-primary"
                   [disabled]="store.savingEdit()"
                 >
-                  {{ store.savingEdit() ? 'Guardando...' : 'Guardar cambios' }}
+                  {{ store.savingEdit() ? 'Guardando...' : 'Guardar' }}
                 </button>
               }
             </footer>

@@ -134,6 +134,8 @@ export interface CreateSaleRequest {
 
 export interface UpdateSaleRequest {
   sale_code?: string;
+  product_code_snapshot?: string | null;
+  product_title_snapshot?: string | null;
   marketplace_id?: string | null;
   marketplace_name?: string | null;
   sale_price?: string;

@@ -31,6 +31,15 @@ interface SaleStatusOption {
   label: string;
 }
 
+const FALLBACK_CHANNELS = [
+  'Vinted',
+  'Wallapop',
+  'Milanuncios',
+  'Vestiaire Collective',
+  'Instagram',
+  'Tienda física',
+];
+
 function isoToLocalInput(iso: string): string {
   const dt = new Date(iso);
   if (Number.isNaN(dt.getTime())) {
@@ -60,12 +69,27 @@ export class SalesComponent implements OnInit, OnDestroy {
   readonly editorAttachmentUrls = signal<Record<string, string>>({});
 
   // Borrador del modal editor de venta
+  editSku = '';
+  editProductDetail = '';
   editPrice = '';
-  editMarketplaceName = '';
+  editChannelChoice = '';
+  editCustomMarketplace = '';
   editSellerUserId = '';
   editSoldAtLocal = '';
   editLabelUrl = '';
   editNotes = '';
+
+  readonly editChannelOptions = computed(() => {
+    const mps = this.store.marketplaces();
+    if (mps.length > 0) {
+      return mps.map((m) => ({ value: `id:${m.id}`, label: m.name, code: m.code }));
+    }
+    return FALLBACK_CHANNELS.map((name) => ({
+      value: `name:${name}`,
+      label: name,
+      code: name.toLowerCase(),
+    }));
+  });
 
   private touchStartY: number | null = null;
   private readonly pullThreshold = 64;
@@ -121,12 +145,32 @@ export class SalesComponent implements OnInit, OnDestroy {
         return;
       }
       this.lastLoadedEditId = detail.id;
+      this.editSku = detail.product_code_snapshot || '';
+      this.editProductDetail = detail.product_title_snapshot || '';
       this.editPrice = detail.sale_price;
-      this.editMarketplaceName = detail.marketplace_name_snapshot;
       this.editSellerUserId = detail.seller_user_id || '';
       this.editSoldAtLocal = isoToLocalInput(detail.sold_at);
       this.editLabelUrl = detail.shipping_label_url || '';
       this.editNotes = detail.notes || '';
+
+      const opts = this.editChannelOptions();
+      const rawName = (detail.marketplace_name_snapshot || '').trim();
+      if (detail.marketplace_id && opts.some((o) => o.value === `id:${detail.marketplace_id}`)) {
+        this.editChannelChoice = `id:${detail.marketplace_id}`;
+        this.editCustomMarketplace = '';
+      } else if (!rawName || rawName.toLowerCase() === 'sin especificar') {
+        this.editChannelChoice = '';
+        this.editCustomMarketplace = '';
+      } else {
+        const matched = opts.find((o) => o.label.toLowerCase() === rawName.toLowerCase());
+        if (matched) {
+          this.editChannelChoice = matched.value;
+          this.editCustomMarketplace = '';
+        } else {
+          this.editChannelChoice = '__custom__';
+          this.editCustomMarketplace = rawName;
+        }
+      }
     });
 
     effect(() => {
@@ -238,9 +282,23 @@ export class SalesComponent implements OnInit, OnDestroy {
     if (!detail || !this.store.canManage()) {
       return;
     }
+
+    let marketplaceId: string | null = null;
+    let marketplaceName: string | null = null;
+    if (this.editChannelChoice.startsWith('id:')) {
+      marketplaceId = this.editChannelChoice.slice(3);
+    } else if (this.editChannelChoice === '__custom__') {
+      marketplaceName = this.editCustomMarketplace.trim() || null;
+    } else if (this.editChannelChoice.startsWith('name:')) {
+      marketplaceName = this.editChannelChoice.slice(5);
+    }
+
     const payload: UpdateSaleRequest = {
+      product_code_snapshot: this.editSku.trim() || null,
+      product_title_snapshot: this.editProductDetail.trim() || null,
       sale_price: String(this.editPrice ?? '').trim() || '0.00',
-      marketplace_name: this.editMarketplaceName.trim() || undefined,
+      marketplace_id: marketplaceId,
+      marketplace_name: marketplaceName,
       seller_user_id: this.editSellerUserId || undefined,
       sold_at: this.editSoldAtLocal ? new Date(this.editSoldAtLocal).toISOString() : undefined,
       shipping_label_url: this.editLabelUrl.trim() || null,
@@ -250,6 +308,16 @@ export class SalesComponent implements OnInit, OnDestroy {
     if (ok) {
       this.store.closeEditor();
     }
+  }
+
+  productPhotoAttachments(detail: { attachments: SaleAttachment[] }): SaleAttachment[] {
+    return detail.attachments.filter(
+      (a) => a.kind === 'package_evidence' || a.kind === 'item_reference'
+    );
+  }
+
+  labelAttachments(detail: { attachments: SaleAttachment[] }): SaleAttachment[] {
+    return detail.attachments.filter((a) => a.kind === 'shipping_label');
   }
 
   onTouchStart(ev: TouchEvent): void {
