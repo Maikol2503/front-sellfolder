@@ -349,15 +349,15 @@ type PreviewKind = 'none' | 'image' | 'pdf' | 'web';
       flex-shrink: 0;
     }
     .thumb-box, .thumb-placeholder {
-      width: 120px;
-      height: 150px;
+      width: 200px;
+      height: 250px;
       border-radius: var(--radius-md);
       overflow: hidden;
       background: var(--bg-media);
       display: flex;
       align-items: center;
       justify-content: center;
-      font-size: 0.9rem;
+      font-size: 1.4rem;
       font-weight: 700;
       color: var(--text-muted);
     }
@@ -560,6 +560,17 @@ type PreviewKind = 'none' | 'image' | 'pdf' | 'web';
     .btn-print-full {
       width: 100%;
       justify-content: center;
+    }
+
+    @media (max-width: 1180px) and (min-width: 981px) {
+      .card-main {
+        grid-template-columns: minmax(0, 1fr) 320px;
+        gap: 1rem;
+      }
+      .thumb-box, .thumb-placeholder {
+        width: 164px;
+        height: 205px;
+      }
     }
 
     @media (max-width: 980px) {
