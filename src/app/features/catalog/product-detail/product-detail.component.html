@@ -258,6 +258,7 @@
                 role="tab"
                 tabindex="0"
                 class="chrome-tab"
+                [attr.data-folder-id]="grp.id"
                 [class.is-active]="store.activeGroup()?.id === grp.id"
                 [class.is-drop-target]="store.hoveredDropTarget() === grp.id"
                 (click)="store.selectGroupTab(grp)"
@@ -362,6 +363,7 @@
               <button
                 type="button"
                 class="chrome-new-tab"
+                data-drop-new="true"
                 [class.is-drop-target]="store.hoveredDropTarget() === 'new'"
                 [disabled]="store.creatingGroup()"
                 title="Abrir nueva carpeta (también puedes arrastrar fotos encima)"
@@ -613,7 +615,7 @@
                 </div>
 
                 <div class="selection-targets">
-                  @if (store.auth.hasPermission('can_create') && store.otherGroups().length > 0) {
+                  @if ((store.auth.hasPermission('can_create') || store.auth.hasPermission('can_edit')) && store.otherGroups().length > 0) {
                     <div class="move-dropdown-wrap">
                       <button
                         type="button"
@@ -767,7 +769,7 @@
                                 <span>{{ store.isSelected(photo.id) ? '✓ Deseleccionar' : '☐ Seleccionar' }}</span>
                               </button>
 
-                              @if (store.auth.hasPermission('can_create') && store.otherGroups().length > 0) {
+                              @if ((store.auth.hasPermission('can_create') || store.auth.hasPermission('can_edit')) && store.otherGroups().length > 0) {
                                 <button
                                   type="button"
                                   class="photo-menu-item has-sub"
@@ -841,6 +843,7 @@
                     <div
                       class="photo-tile"
                       [attr.data-tile-key]="tile.key"
+                      [class.has-menu-open]="store.openPhotoMenuId() === tile.key"
                       [class.is-uploading]="pending.compressing || store.uploadingPending()"
                       [class.is-dragging]="store.isTileBeingDragged(tile)"
                       [class.is-reorder-target]="store.hoveredTileDropKey() === tile.key"
@@ -881,12 +884,74 @@
                           }}
                         </span>
                         @if (!store.uploadingPending()) {
-                          <button
-                            type="button"
-                            class="sf-card-check is-remove"
-                            title="Quitar foto"
-                            (click)="store.removePendingUpload(pending.tempId, $event)"
-                          >✕</button>
+                          @if (store.otherGroups().length > 0) {
+                            <button
+                              type="button"
+                              class="sf-card-check"
+                              title="Opciones de la foto"
+                              aria-label="Opciones de la foto"
+                              (click)="store.togglePhotoCardMenu(tile.key, $event)"
+                            >
+                              <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                                <circle cx="12" cy="5" r="1.8" />
+                                <circle cx="12" cy="12" r="1.8" />
+                                <circle cx="12" cy="19" r="1.8" />
+                              </svg>
+                            </button>
+
+                            @if (store.openPhotoMenuId() === tile.key) {
+                              <div class="photo-card-menu" (click)="$event.stopPropagation()">
+                                @if (!store.photoMenuShowMove()) {
+                                  <button
+                                    type="button"
+                                    class="photo-menu-item has-sub"
+                                    (click)="store.photoMenuShowMove.set(true)"
+                                  >
+                                    <span>→ Mover a</span>
+                                    <span class="menu-chevron">›</span>
+                                  </button>
+                                  <button
+                                    type="button"
+                                    class="photo-menu-item is-danger"
+                                    (click)="store.removePendingUpload(pending.tempId, $event)"
+                                  >
+                                    <span>✕ Quitar foto</span>
+                                  </button>
+                                } @else {
+                                  <button
+                                    type="button"
+                                    class="photo-menu-back"
+                                    (click)="store.photoMenuShowMove.set(false)"
+                                  >
+                                    ‹ Mover a carpeta...
+                                  </button>
+                                  @for (grp of store.otherGroups(); track grp.id) {
+                                    <button
+                                      type="button"
+                                      class="photo-menu-item"
+                                      (click)="store.movePendingPhotoToFolderById(pending.tempId, grp.id, $event)"
+                                    >
+                                      <span
+                                        class="tab-dot"
+                                        [class.dot-free]="!grp.is_taken"
+                                        [class.dot-taken]="grp.is_taken && !grp.is_published"
+                                        [class.dot-published]="grp.is_taken && grp.is_published"
+                                      ></span>
+                                      <span class="photo-menu-folder-name">{{ store.groupDisplayName(grp) }}</span>
+                                      <span class="photo-menu-folder-count">{{ grp.photos.length }}</span>
+                                    </button>
+                                  }
+                                }
+                              </div>
+                            }
+                          } @else {
+                            <button
+                              type="button"
+                              class="sf-card-check is-remove"
+                              title="Quitar foto"
+                              (click)="store.removePendingUpload(pending.tempId, $event)"
+                            >✕</button>
+                          }
                         }
                       </div>
 

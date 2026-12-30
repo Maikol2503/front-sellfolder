@@ -247,6 +247,15 @@ export class ProductDetailStore {
     this.executeMovePhotos([photoId], targetGroupId);
   }
 
+  movePendingPhotoToFolderById(tempId: string, targetGroupId: string, event: Event): void {
+    event.stopPropagation();
+    this.openPhotoMenuId.set(null);
+    this.photoMenuShowMove.set(false);
+    const target = this.groups().find((g) => g.id === targetGroupId);
+    if (!target) return;
+    this.movePendingPhotoToFolder(tempId, target);
+  }
+
   toggleMobileActionsMenu(event: Event): void {
     event.stopPropagation();
     this.mobileActionsMenuOpen.update((open) => !open);
@@ -1825,19 +1834,37 @@ export class ProductDetailStore {
     const sourceKey = this.draggingTileKey();
     const els = document.elementsFromPoint(touch.clientX, touch.clientY);
     let hitKey: string | null = null;
+    let hitFolderId: string | null = null;
     for (const el of els) {
-      const tileEl = (el as HTMLElement).closest?.<HTMLElement>('.photo-tile[data-tile-key]');
+      const hEl = el as HTMLElement;
+      const tabEl = hEl.closest?.<HTMLElement>('.chrome-tab[data-folder-id]');
+      if (tabEl?.dataset['folderId']) {
+        hitFolderId = tabEl.dataset['folderId'];
+        break;
+      }
+      const newTabEl = hEl.closest?.<HTMLElement>('.chrome-new-tab[data-drop-new]');
+      if (newTabEl) {
+        hitFolderId = 'new';
+        break;
+      }
+      const tileEl = hEl.closest?.<HTMLElement>('.photo-tile[data-tile-key]');
       if (tileEl?.dataset['tileKey']) {
         hitKey = tileEl.dataset['tileKey'];
         break;
       }
     }
-    this.hoveredTileDropKey.set(hitKey && hitKey !== sourceKey ? hitKey : null);
+    this.hoveredDropTarget.set(
+      hitFolderId && hitFolderId !== this.activeGroup()?.id ? hitFolderId : null
+    );
+    this.hoveredTileDropKey.set(
+      !hitFolderId && hitKey && hitKey !== sourceKey ? hitKey : null
+    );
   }
 
   onTileTouchEnd(): void {
     const sourceKey = this.draggingTileKey();
     const targetKey = this.hoveredTileDropKey();
+    const dropFolderId = this.hoveredDropTarget();
     const wasActive = this.touchDragActive;
     this.cancelTouchDragState();
 
@@ -1846,10 +1873,61 @@ export class ProductDetailStore {
       setTimeout(() => {
         this.suppressNextClick = false;
       }, 350);
+
+      if (sourceKey && dropFolderId) {
+        if (dropFolderId === 'new') {
+          if (sourceKey.startsWith('saved:')) {
+            this.moveTileToNewFolder(sourceKey.slice(6), null);
+          } else if (sourceKey.startsWith('pending:')) {
+            this.moveTileToNewFolder(null, sourceKey.slice(8));
+          }
+          return;
+        }
+        const targetGroup = this.groups().find((g) => g.id === dropFolderId);
+        if (targetGroup && targetGroup.id !== this.activeGroup()?.id) {
+          if (sourceKey.startsWith('saved:')) {
+            const photoId = sourceKey.slice(6);
+            const currentSel = this.selectedPhotoIds();
+            const ids = currentSel.includes(photoId) ? [...currentSel] : [photoId];
+            this.executeMovePhotos(ids, targetGroup.id);
+          } else if (sourceKey.startsWith('pending:')) {
+            this.movePendingPhotoToFolder(sourceKey.slice(8), targetGroup);
+          }
+          return;
+        }
+      }
+
       if (sourceKey && targetKey && sourceKey !== targetKey) {
         this.reorderUnifiedTiles(sourceKey, targetKey);
       }
     }
+  }
+
+  private moveTileToNewFolder(photoId: string | null, pendingTempId: string | null): void {
+    const g = this.garment();
+    if (!g || !this.auth.hasPermission('can_create') || this.creatingGroup()) return;
+    const ids = photoId
+      ? this.selectedPhotoIds().includes(photoId)
+        ? [...this.selectedPhotoIds()]
+        : [photoId]
+      : [];
+    this.creatingGroup.set(true);
+    this.catalog.createFolder(g.id, {}).subscribe({
+      next: (created) => {
+        this.creatingGroup.set(false);
+        this.groups.update((prev) => [...prev, created]);
+        this.selectGroupTab(created);
+        if (pendingTempId) {
+          this.movePendingPhotoToFolder(pendingTempId, created);
+        } else if (ids.length > 0) {
+          this.executeMovePhotos(ids, created.id);
+        }
+      },
+      error: () => {
+        this.creatingGroup.set(false);
+        this.toast.error('No se pudo crear la carpeta.');
+      },
+    });
   }
 
   onTileTouchCancel(): void {
@@ -1871,6 +1949,7 @@ export class ProductDetailStore {
     this.touchDragStart = null;
     this.draggingTileKey.set(null);
     this.hoveredTileDropKey.set(null);
+    this.hoveredDropTarget.set(null);
   }
 
   private reorderUnifiedTiles(sourceKey: string, targetKey: string): void {
