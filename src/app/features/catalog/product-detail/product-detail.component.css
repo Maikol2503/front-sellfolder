@@ -1293,6 +1293,24 @@
         flex-wrap: nowrap;
         gap: 0.4rem;
       }
+      .garment-topbar.is-editing-code .topbar-right-controls,
+      .garment-topbar.is-editing-code .badge {
+        display: none;
+      }
+      .garment-topbar.is-editing-code .garment-heading,
+      .garment-topbar.is-editing-code .inline-code-form {
+        flex: 1;
+        width: 100%;
+        min-width: 0;
+      }
+      .garment-topbar.is-editing-code .inline-code-input {
+        flex: 1;
+        min-width: 0;
+        width: auto;
+      }
+      .garment-topbar.is-editing-code .inline-code-btn {
+        flex-shrink: 0;
+      }
       .code-heading,
       .garment-heading h1 {
         font-size: 1.15rem;

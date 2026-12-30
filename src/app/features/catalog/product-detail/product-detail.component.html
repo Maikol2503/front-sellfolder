@@ -9,7 +9,7 @@
       </div>
     } @else {
       <!-- BARRA SUPERIOR DEL PRODUCTO -->
-      <header class="garment-topbar">
+      <header class="garment-topbar" [class.is-editing-code]="store.editingInlineCode()">
         <div class="topbar-left">
           <button
             type="button"
