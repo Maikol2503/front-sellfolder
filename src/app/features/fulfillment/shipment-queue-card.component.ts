@@ -307,24 +307,27 @@ type PreviewKind = 'none' | 'image' | 'pdf' | 'web';
     .queue-card {
       background: var(--bg-card);
       border-radius: var(--radius-lg);
-      padding: 0.95rem 1.05rem;
+      padding: 1rem 1.15rem;
       display: flex;
       flex-direction: column;
       gap: 0.85rem;
     }
     .card-main {
-      display: flex;
-      gap: 1.1rem;
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 360px;
+      gap: 1.25rem;
       align-items: stretch;
     }
     .card-footer-actions {
       display: flex;
-      gap: 0.5rem;
-      padding-top: 0.65rem;
-      border-top: 1px solid var(--border-color);
+      justify-content: flex-end;
+      gap: 0.55rem;
+      padding-top: 0.72rem;
+      border-top: 1px solid var(--border-subtle);
     }
     .footer-action-btn {
-      flex: 1;
+      min-width: 170px;
+      flex: 0 1 200px;
       justify-content: center;
     }
     .card-details-col {
@@ -332,12 +335,13 @@ type PreviewKind = 'none' | 'image' | 'pdf' | 'web';
       min-width: 0;
       display: flex;
       flex-direction: column;
-      gap: 0.5rem;
+      justify-content: space-between;
+      gap: 0.85rem;
     }
     .details-head {
       display: flex;
-      gap: 0.85rem;
-      align-items: center;
+      gap: 0.95rem;
+      align-items: flex-start;
     }
     .thumbs-group {
       display: flex;
@@ -395,7 +399,9 @@ type PreviewKind = 'none' | 'image' | 'pdf' | 'web';
     .extra-details {
       display: flex;
       flex-direction: column;
-      gap: 0.45rem;
+      gap: 0.52rem;
+      padding-top: 0.72rem;
+      border-top: 1px solid var(--border-subtle);
     }
     .extra-meta {
       display: flex;
@@ -456,16 +462,15 @@ type PreviewKind = 'none' | 'image' | 'pdf' | 'web';
     .ctrl-notes { flex: 1; min-width: 200px; }
     .tracking-link { font-size: 0.82rem; font-weight: 600; color: var(--brand); }
 
-    /* Columna derecha: vista visual grande de la etiqueta / QR */
+    /* Columna derecha: vista visual simétrica de la etiqueta / QR */
     .card-label-col {
-      width: 340px;
-      flex-shrink: 0;
+      width: 100%;
       display: flex;
       flex-direction: column;
       gap: 0.55rem;
       background: var(--bg-surface);
       border-radius: var(--radius-md);
-      padding: 0.65rem;
+      padding: 0.7rem;
     }
     .label-box-head {
       display: flex;
@@ -517,8 +522,8 @@ type PreviewKind = 'none' | 'image' | 'pdf' | 'web';
     }
     .label-preview-stage {
       flex: 1;
-      min-height: 300px;
-      max-height: 440px;
+      min-height: 260px;
+      max-height: 360px;
       border-radius: var(--radius-sm);
       overflow: hidden;
       background: var(--bg-media);
@@ -529,7 +534,7 @@ type PreviewKind = 'none' | 'image' | 'pdf' | 'web';
     .label-preview-img {
       width: 100%;
       height: 100%;
-      max-height: 440px;
+      max-height: 360px;
       object-fit: contain;
       display: block;
       cursor: pointer;
@@ -537,7 +542,7 @@ type PreviewKind = 'none' | 'image' | 'pdf' | 'web';
     }
     .label-preview-frame {
       width: 100%;
-      height: 340px;
+      height: 300px;
       border: 0;
       display: block;
       background: var(--bg-surface);
@@ -563,8 +568,18 @@ type PreviewKind = 'none' | 'image' | 'pdf' | 'web';
         gap: 0.65rem;
       }
       .card-main {
+        display: flex;
         flex-direction: column;
         gap: 0.65rem;
+      }
+      .card-footer-actions {
+        justify-content: stretch;
+        padding-top: 0.65rem;
+        border-top: 1px solid var(--border-color);
+      }
+      .footer-action-btn {
+        min-width: 0;
+        flex: 1;
       }
       .details-head {
         gap: 0.72rem;

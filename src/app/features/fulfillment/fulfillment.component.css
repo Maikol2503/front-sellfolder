@@ -1,4 +1,7 @@
 .fulfillment-page {
+  max-width: 1200px;
+  width: 100%;
+  margin: 0 auto;
   display: flex;
   flex-direction: column;
   gap: 0.9rem;
@@ -24,7 +27,7 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 0.75rem;
+  gap: 0.9rem;
 }
 .top-bar-left {
   display: flex;
@@ -32,12 +35,62 @@
   gap: 0.5rem;
   flex-wrap: wrap;
   min-width: 0;
+  flex-shrink: 0;
 }
 .active-filter-title {
   margin: 0;
-  font-size: 1.25rem;
+  font-size: 1.3rem;
   font-weight: 700;
+  letter-spacing: -0.02em;
   color: var(--text-primary);
+}
+.queue-count-pill {
+  background: var(--bg-subtle);
+  color: var(--text-secondary);
+  font-size: 0.76rem;
+  font-weight: 700;
+  padding: 0.16rem 0.56rem;
+  border-radius: var(--radius-pill);
+}
+.desktop-search-bar {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-pill);
+  padding: 0.44rem 0.85rem;
+  flex: 1;
+  max-width: 440px;
+  min-width: 200px;
+}
+.desktop-search-bar:focus-within {
+  border-color: var(--brand);
+}
+.desktop-search-icon {
+  font-size: 0.86rem;
+  opacity: 0.7;
+  flex-shrink: 0;
+}
+.desktop-search-input {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  background: transparent;
+  color: var(--text-primary);
+  font-size: 0.86rem;
+  outline: none;
+}
+.desktop-search-clear {
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  padding: 0 0.15rem;
+  font-size: 0.8rem;
+}
+.mobile-only-chip {
+  display: none;
 }
 .active-search-chip {
   display: inline-flex;
@@ -234,6 +287,12 @@
   .fulfillment-page {
     padding: 0.75rem 0.75rem 2rem;
     gap: 0.7rem;
+  }
+  .desktop-search-bar {
+    display: none;
+  }
+  .mobile-only-chip {
+    display: inline-flex;
   }
   .active-filter-title {
     font-size: 1.12rem;

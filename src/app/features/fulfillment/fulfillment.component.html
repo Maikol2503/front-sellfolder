@@ -23,12 +23,15 @@
     </div>
   }
 
-  <!-- Cabecera limpia y compacta: filtro activo a la izquierda + botón circular de filtro a la derecha -->
+  <!-- Cabecera limpia y simétrica: título + contador, buscador en PC, botón de filtro a la derecha -->
   <header class="top-bar">
     <div class="top-bar-left">
       <h1 class="active-filter-title">{{ activeFilterLabel() }}</h1>
+      @if (!store.loading() && store.items().length > 0) {
+        <span class="queue-count-pill">{{ store.items().length }}</span>
+      }
       @if (store.searchQuery().trim()) {
-        <span class="active-search-chip">
+        <span class="active-search-chip mobile-only-chip">
           “{{ store.searchQuery().trim() }}”
           <button
             type="button"
@@ -39,6 +42,28 @@
             ✕
           </button>
         </span>
+      }
+    </div>
+
+    <div class="desktop-search-bar">
+      <span class="desktop-search-icon" aria-hidden="true">🔍</span>
+      <input
+        type="search"
+        class="desktop-search-input"
+        [ngModel]="store.searchQuery()"
+        (ngModelChange)="store.setSearch($event)"
+        placeholder="Buscar por SKU, pedido, tracking o nota..."
+        autocomplete="off"
+      />
+      @if (store.searchQuery().trim()) {
+        <button
+          type="button"
+          class="desktop-search-clear"
+          (click)="store.setSearch('')"
+          aria-label="Limpiar búsqueda"
+        >
+          ✕
+        </button>
       }
     </div>
 

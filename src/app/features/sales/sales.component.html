@@ -26,6 +26,32 @@
   <header class="top-bar">
     <div class="top-bar-left">
       <h1 class="active-filter-title">{{ activeFilterLabel() }}</h1>
+      @if (!store.loading() && store.sales().length > 0) {
+        <span class="sales-count-pill">{{ store.sales().length }}</span>
+      }
+    </div>
+
+    <!-- Buscador directo por SKU / prenda (en línea en PC, debajo en móvil) -->
+    <div class="sku-search-bar">
+      <span class="sku-search-icon" aria-hidden="true">🔍</span>
+      <input
+        type="search"
+        class="sku-search-input"
+        [ngModel]="store.searchQuery()"
+        (ngModelChange)="store.setSearch($event)"
+        placeholder="Buscar por SKU (ej. 1234), prenda o vendedor..."
+        autocomplete="off"
+      />
+      @if (store.searchQuery().trim()) {
+        <button
+          type="button"
+          class="sku-search-clear"
+          (click)="store.setSearch('')"
+          aria-label="Limpiar búsqueda"
+        >
+          ✕
+        </button>
+      }
     </div>
 
     <div class="top-bar-actions">
@@ -103,29 +129,6 @@
     </div>
   </header>
 
-  <!-- Buscador directo por SKU / prenda -->
-  <div class="sku-search-bar">
-    <span class="sku-search-icon" aria-hidden="true">🔍</span>
-    <input
-      type="search"
-      class="sku-search-input"
-      [ngModel]="store.searchQuery()"
-      (ngModelChange)="store.setSearch($event)"
-      placeholder="Buscar por SKU (ej. 1234), prenda o vendedor..."
-      autocomplete="off"
-    />
-    @if (store.searchQuery().trim()) {
-      <button
-        type="button"
-        class="sku-search-clear"
-        (click)="store.setSearch('')"
-        aria-label="Limpiar búsqueda"
-      >
-        ✕
-      </button>
-    }
-  </div>
-
   @if (store.loading()) {
     <div class="sf-page-loader">
       <span class="sf-spinner sf-spinner-dark sf-spinner-lg"></span>
@@ -136,6 +139,16 @@
     </div>
   } @else {
     <div class="sales-list">
+      <div class="sales-table-head" aria-hidden="true">
+        <span></span>
+        <span>Producto</span>
+        <span>Lugar</span>
+        <span>Vendedor</span>
+        <span>Fecha</span>
+        <span class="th-right">Precio</span>
+        <span class="th-right">Acciones</span>
+      </div>
+
       @for (sale of store.sales(); track sale.id) {
         <article
           class="sale-card is-clickable"
@@ -163,35 +176,38 @@
 
             <div class="sale-main">
               <div class="sale-top-line">
-                <div class="sale-top-left">
-                  @if (sale.product_code_snapshot) {
-                    <span class="sku-tag">#{{ sale.product_code_snapshot }}</span>
-                  }
-                  @if (sale.shipment_status) {
-                    <span class="pill" [ngClass]="shipmentBadgeClass(sale.shipment_status)">
-                      {{ shipmentStatusLabel(sale.shipment_status) }}
-                    </span>
+                <div class="sale-identity">
+                  <div class="sale-top-left">
+                    @if (sale.product_code_snapshot) {
+                      <span class="sku-tag">#{{ sale.product_code_snapshot }}</span>
+                    }
+                    @if (sale.shipment_status) {
+                      <span class="pill" [ngClass]="shipmentBadgeClass(sale.shipment_status)">
+                        {{ shipmentStatusLabel(sale.shipment_status) }}
+                      </span>
+                    }
+                  </div>
+
+                  @if (sale.product_title_snapshot) {
+                    <div class="sale-title">
+                      {{ sale.product_title_snapshot }}
+                    </div>
                   }
                 </div>
+
                 <span class="sale-price">{{ sale.sale_price }} {{ sale.currency }}</span>
               </div>
 
-              @if (sale.product_title_snapshot) {
-                <div class="sale-title">
-                  {{ sale.product_title_snapshot }}
-                </div>
-              }
-
               <div class="sale-kv-grid">
-                <div class="kv-cell">
+                <div class="kv-cell kv-marketplace">
                   <span class="kv-label">Lugar</span>
-                  <span class="kv-val">{{ sale.marketplace_name_snapshot }}</span>
+                  <span class="kv-val">{{ sale.marketplace_name_snapshot || '—' }}</span>
                 </div>
-                <div class="kv-cell">
+                <div class="kv-cell kv-seller">
                   <span class="kv-label">Vendedor</span>
-                  <span class="kv-val">{{ sale.seller_name_snapshot }}</span>
+                  <span class="kv-val">{{ sale.seller_name_snapshot || '—' }}</span>
                 </div>
-                <div class="kv-cell">
+                <div class="kv-cell kv-date">
                   <span class="kv-label">Fecha</span>
                   <span class="kv-val">{{ sale.sold_at | date: 'dd/MM/yy' }}</span>
                 </div>
