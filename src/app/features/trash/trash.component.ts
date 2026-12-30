@@ -38,7 +38,7 @@ const PAGE_SIZE = 36;
           }
         </div>
 
-        @if (auth.isOwner() && total() > 0) {
+        @if (auth.hasPermission('can_delete') && total() > 0) {
           <button
             type="button"
             class="btn btn-danger btn-sm"
@@ -85,7 +85,7 @@ const PAGE_SIZE = 36;
               </button>
             }
 
-            @if (auth.isOwner()) {
+            @if (auth.hasPermission('can_delete')) {
               <button
                 type="button"
                 class="sel-chip sel-danger"
@@ -202,7 +202,7 @@ const PAGE_SIZE = 36;
                       </button>
                     }
 
-                    @if (auth.isOwner()) {
+                    @if (auth.hasPermission('can_delete')) {
                       <button
                         type="button"
                         class="photo-menu-item is-danger"
