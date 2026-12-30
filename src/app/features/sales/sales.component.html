@@ -127,7 +127,9 @@
   </div>
 
   @if (store.loading()) {
-    <div class="state-box">Cargando ventas...</div>
+    <div class="sf-page-loader">
+      <span class="sf-spinner sf-spinner-dark sf-spinner-lg"></span>
+    </div>
   } @else if (store.sales().length === 0) {
     <div class="state-box">
       Aún no hay ventas registradas. Pulsa <strong>＋ Venta</strong> para registrar tu primera etiqueta o venta.

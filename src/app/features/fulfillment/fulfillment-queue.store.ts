@@ -60,7 +60,6 @@ export class FulfillmentQueueStore {
 
   init(): void {
     this.destroyed = false;
-    this.loadCarriers();
     this.loadQueue(false);
     this.reconnectTimer = setTimeout(() => this.connectLiveStream(), 600);
   }

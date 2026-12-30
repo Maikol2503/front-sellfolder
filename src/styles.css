@@ -73,6 +73,15 @@ a {
   text-decoration: none;
 }
 
+a,
+button,
+label,
+input,
+textarea,
+select {
+  touch-action: manipulation;
+}
+
 button,
 input,
 textarea,

@@ -75,11 +75,14 @@ export class CatalogHomeComponent {
       const tenantId = this.auth.activeTenant()?.id;
       if (!tenantId) return;
 
-      const timer = setTimeout(() => {
+      if (q) {
+        const timer = setTimeout(() => {
+          untracked(() => this.fetchPage(null, q, filter, memberUserId, false));
+        }, 240);
+        onCleanup(() => clearTimeout(timer));
+      } else {
         untracked(() => this.fetchPage(null, q, filter, memberUserId, false));
-      }, q ? 240 : 0);
-
-      onCleanup(() => clearTimeout(timer));
+      }
     });
 
     effect(() => {

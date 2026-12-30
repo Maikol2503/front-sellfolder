@@ -80,7 +80,7 @@ export class SaleCreatePageComponent implements OnInit {
   private readonly router = inject(Router);
 
   ngOnInit(): void {
-    this.store.init();
+    this.store.initCreateForm();
   }
 
   async onCreateSubmit(ev: CreateSaleSubmitEvent): Promise<void> {

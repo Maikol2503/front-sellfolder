@@ -1,6 +1,14 @@
 import { Routes } from '@angular/router';
 
 import { authGuard, guestGuard, ownerGuard, permissionGuard } from './core/guards/auth.guard';
+import { AuditComponent } from './features/audit/audit.component';
+import { CatalogHomeComponent } from './features/catalog/catalog-home/catalog-home.component';
+import { FulfillmentComponent } from './features/fulfillment/fulfillment.component';
+import { NotificationsComponent } from './features/notifications/notifications.component';
+import { SalesComponent } from './features/sales/sales.component';
+import { SettingsComponent } from './features/settings/settings.component';
+import { TeamComponent } from './features/team/team.component';
+import { TrashComponent } from './features/trash/trash.component';
 import { MainLayoutComponent } from './layout/main-layout/main-layout.component';
 
 export const routes: Routes = [
@@ -29,10 +37,7 @@ export const routes: Routes = [
     children: [
       {
         path: '',
-        loadComponent: () =>
-          import('./features/catalog/catalog-home/catalog-home.component').then(
-            (m) => m.CatalogHomeComponent
-          ),
+        component: CatalogHomeComponent,
       },
       {
         path: 'products/:id',
@@ -52,10 +57,7 @@ export const routes: Routes = [
       },
       {
         path: 'notifications',
-        loadComponent: () =>
-          import('./features/notifications/notifications.component').then(
-            (m) => m.NotificationsComponent
-          ),
+        component: NotificationsComponent,
       },
       {
         path: 'sales/new',
@@ -68,40 +70,32 @@ export const routes: Routes = [
       {
         path: 'sales',
         canActivate: [permissionGuard('sales:view')],
-        loadComponent: () =>
-          import('./features/sales/sales.component').then((m) => m.SalesComponent),
+        component: SalesComponent,
       },
       {
         path: 'fulfillment',
         canActivate: [permissionGuard('fulfillment:view')],
-        loadComponent: () =>
-          import('./features/fulfillment/fulfillment.component').then(
-            (m) => m.FulfillmentComponent
-          ),
+        component: FulfillmentComponent,
       },
       {
         path: 'team',
         canActivate: [permissionGuard('team:manage')],
-        loadComponent: () =>
-          import('./features/team/team.component').then((m) => m.TeamComponent),
+        component: TeamComponent,
       },
       {
         path: 'trash',
         canActivate: [permissionGuard('catalog:delete')],
-        loadComponent: () =>
-          import('./features/trash/trash.component').then((m) => m.TrashComponent),
+        component: TrashComponent,
       },
       {
         path: 'audit',
         canActivate: [ownerGuard],
-        loadComponent: () =>
-          import('./features/audit/audit.component').then((m) => m.AuditComponent),
+        component: AuditComponent,
       },
       {
         path: 'settings',
         canActivate: [ownerGuard],
-        loadComponent: () =>
-          import('./features/settings/settings.component').then((m) => m.SettingsComponent),
+        component: SettingsComponent,
       },
     ],
   },

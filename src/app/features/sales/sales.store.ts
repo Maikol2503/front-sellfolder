@@ -56,10 +56,21 @@ export class SalesStore {
   );
   readonly uploadingPackageSaleId = signal<string | null>(null);
 
+  private mastersLoaded = false;
+
   init(): void {
+    this.loadSales();
+  }
+
+  initCreateForm(): void {
+    this.ensureMastersLoaded();
+  }
+
+  private ensureMastersLoaded(): void {
+    if (this.mastersLoaded) return;
+    this.mastersLoaded = true;
     this.loadSellers();
     this.loadMarketplaces();
-    this.loadSales();
   }
 
   private loadSellers(): void {
@@ -186,6 +197,7 @@ export class SalesStore {
   }
 
   openEditor(saleId: string): void {
+    this.ensureMastersLoaded();
     this.expandedSaleId.set(saleId);
     this.expandedDetail.set(null);
     this.salesService.getSale(saleId).subscribe({

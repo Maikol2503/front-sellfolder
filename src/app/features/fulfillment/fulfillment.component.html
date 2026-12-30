@@ -109,7 +109,9 @@
   </header>
 
   @if (store.loading()) {
-    <div class="state-box">Cargando envíos...</div>
+    <div class="sf-page-loader">
+      <span class="sf-spinner sf-spinner-dark sf-spinner-lg"></span>
+    </div>
   } @else if (store.items().length === 0) {
     <div class="state-box">No hay pedidos en esta bandeja ahora mismo.</div>
   } @else {
