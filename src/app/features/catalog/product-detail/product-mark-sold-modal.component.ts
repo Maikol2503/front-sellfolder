@@ -2,6 +2,7 @@ import { CommonModule } from '@angular/common';
 import {
   ChangeDetectionStrategy,
   Component,
+  OnDestroy,
   OnInit,
   computed,
   inject,
@@ -13,7 +14,6 @@ import { FormsModule } from '@angular/forms';
 
 import {
   CreateSaleRequest,
-  SaleAttachmentKind,
   TenantMarketplace,
 } from '../../../core/models/commerce.model';
 import { AuthService } from '../../../core/services/auth.service';
@@ -52,144 +52,265 @@ function currentLocalDateTimeInput(): string {
     <div class="sold-backdrop" (click)="close.emit()">
       <form class="sold-modal" (click)="$event.stopPropagation()" (submit)="onSubmit($event)">
         <header class="sold-head">
-          <div class="sold-prod-preview">
-            <div class="sold-thumb">
-              @if (coverPhotoId(); as photoId) {
-                <app-secure-img [photoId]="photoId" variant="thumb" [alt]="productTitle() || 'Producto'" />
-              } @else {
-                <span>📦</span>
-              }
-            </div>
-            <div class="sold-head-copy">
-              <h3>Registrar venta</h3>
-              <p>
-                {{ productCode() ? '#' + productCode() + ' · ' : '' }}
-                {{ productTitle() || 'Producto del catálogo' }}
-              </p>
-            </div>
-          </div>
+          <h3>Registrar venta</h3>
           <button type="button" class="close-btn" (click)="close.emit()" aria-label="Cerrar">✕</button>
         </header>
 
-        <div class="form-grid">
-          <label class="field">
-            <span>Vendedor (opcional)</span>
-            <select class="field-input" name="sellerUserId" [(ngModel)]="sellerUserId">
-              <option value="">Sin especificar</option>
-              @for (s of sellers(); track s.id) {
-                <option [value]="s.id">{{ s.full_name }}</option>
-              }
-            </select>
-          </label>
-
-          <label class="field">
-            <span>Lugar de venta (opcional)</span>
-            <select class="field-input" name="channelChoice" [(ngModel)]="channelChoice">
-              <option value="">Sin especificar</option>
-              @for (opt of channelOptions(); track opt.value) {
-                <option [value]="opt.value">{{ opt.label }}</option>
-              }
-              <option value="__custom__">Otro lugar...</option>
-            </select>
-          </label>
-
-          @if (channelChoice === '__custom__') {
-            <label class="field field-wide">
-              <span>Nombre del lugar de venta</span>
-              <input
-                type="text"
-                class="field-input"
-                name="customChannel"
-                [(ngModel)]="customChannel"
-                placeholder="Ej. eBay, Depop, Tienda física..."
-              />
-            </label>
-          }
-
-          <label class="field">
-            <span>Precio de venta (€) (opcional)</span>
+        <div class="sold-body">
+          <!-- 1. SKU -->
+          <section class="form-section">
+            <span class="section-title">SKU</span>
             <input
-              type="number"
-              step="0.01"
-              min="0"
-              class="field-input"
-              name="salePrice"
-              [(ngModel)]="salePrice"
-              placeholder="0.00"
+              type="text"
+              class="field-input sku-input"
+              name="sku"
+              [(ngModel)]="sku"
+              placeholder="Ej. 1234"
+              autocomplete="off"
             />
-          </label>
+          </section>
 
-          <label class="field">
-            <span>Fecha de venta</span>
+          <!-- 2. Foto -->
+          <section class="form-section">
+            <span class="section-title">Foto</span>
+
+            <div class="photo-block">
+              <div class="photo-actions">
+                <label class="media-action-btn" title="Hacer foto con la cámara">
+                  <svg
+                    width="17"
+                    height="17"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                  >
+                    <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z" />
+                    <circle cx="12" cy="13" r="4" />
+                  </svg>
+                  <span>Cámara</span>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    capture="environment"
+                    (change)="onPickProductPhoto($event)"
+                    hidden
+                  />
+                </label>
+
+                <label class="media-action-btn" title="Elegir de la galería">
+                  <svg
+                    width="17"
+                    height="17"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                  >
+                    <rect x="3" y="3" width="18" height="18" rx="2" ry="2" />
+                    <circle cx="8.5" cy="8.5" r="1.5" />
+                    <polyline points="21 15 16 10 5 21" />
+                  </svg>
+                  <span>Galería</span>
+                  <input
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp"
+                    (change)="onPickProductPhoto($event)"
+                    hidden
+                  />
+                </label>
+              </div>
+
+              @if (photoPreviewUrl() || coverPhotoId()) {
+                <div class="media-strip">
+                  @if (coverPhotoId(); as coverId) {
+                    <div class="photo-frame">
+                      <app-secure-img
+                        [photoId]="coverId"
+                        variant="thumb"
+                        [alt]="productDetail || 'Producto'"
+                      />
+                    </div>
+                  }
+
+                  @if (photoPreviewUrl(); as customUrl) {
+                    <div class="photo-frame">
+                      <img [src]="customUrl" class="photo-img" alt="Foto adjunta" />
+                      <button
+                        type="button"
+                        class="media-remove-btn"
+                        (click)="clearProductPhoto($event)"
+                        aria-label="Quitar foto"
+                      >
+                        ✕
+                      </button>
+                    </div>
+                  }
+                </div>
+              }
+            </div>
+          </section>
+
+          <!-- 3. Detalle de la prenda / producto -->
+          <section class="form-section">
+            <span class="section-title">Detalle de la prenda / producto</span>
             <input
-              type="datetime-local"
+              type="text"
               class="field-input"
-              name="soldAtLocal"
-              [(ngModel)]="soldAtLocal"
+              name="productDetail"
+              [(ngModel)]="productDetail"
+              placeholder="Ej. Sudadera azul talla M"
             />
-          </label>
+          </section>
 
-          <label class="field field-wide">
-            <span>URL de etiqueta de envío (opcional)</span>
+          <!-- 4. Datos de la venta -->
+          <section class="form-section">
+            <span class="section-title">Datos de la venta</span>
+
+            <div class="form-grid">
+              <label class="field">
+                <span>Vendedor</span>
+                <select class="field-input" name="sellerUserId" [(ngModel)]="sellerUserId">
+                  <option value="">Sin especificar</option>
+                  @for (s of sellers(); track s.id) {
+                    <option [value]="s.id">{{ s.full_name }}</option>
+                  }
+                </select>
+              </label>
+
+              <label class="field">
+                <span>Dónde se vendió</span>
+                <select class="field-input" name="channelChoice" [(ngModel)]="channelChoice">
+                  <option value="">Sin especificar</option>
+                  @for (opt of channelOptions(); track opt.value) {
+                    <option [value]="opt.value">{{ opt.label }}</option>
+                  }
+                  <option value="__custom__">Otro...</option>
+                </select>
+              </label>
+
+              @if (channelChoice === '__custom__') {
+                <label class="field field-wide">
+                  <span>Nombre del lugar</span>
+                  <input
+                    type="text"
+                    class="field-input"
+                    name="customChannel"
+                    [(ngModel)]="customChannel"
+                    placeholder="Ej. eBay, Depop, Feria..."
+                  />
+                </label>
+              }
+
+              <label class="field">
+                <span>Precio (€)</span>
+                <input
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  class="field-input"
+                  name="salePrice"
+                  [(ngModel)]="salePrice"
+                  placeholder="0.00"
+                />
+              </label>
+
+              <label class="field">
+                <span>Fecha</span>
+                <input
+                  type="datetime-local"
+                  class="field-input"
+                  name="soldAtLocal"
+                  [(ngModel)]="soldAtLocal"
+                />
+              </label>
+            </div>
+          </section>
+
+          <!-- 5. Etiqueta (URL o foto/PDF) -->
+          <section class="form-section">
+            <span class="section-title">Etiqueta</span>
+
             <input
               type="url"
               class="field-input"
               name="labelUrl"
               [(ngModel)]="labelUrl"
-              (ngModelChange)="labelUrlSignal.set($event)"
-              placeholder="https://..."
+              placeholder="URL de etiqueta (https://...)"
             />
-          </label>
 
-          <div class="field field-wide">
-            <span>Etiqueta o foto del paquete (opcional)</span>
-            <div class="uploads-strip">
-              <label class="upload-pill" [class.has-file]="!!labelFile()">
-                <span>🏷️ {{ labelFile() ? labelFile()!.name : 'Foto o PDF de etiqueta' }}</span>
-                <input
-                  type="file"
-                  accept="application/pdf,image/jpeg,image/png,image/webp"
-                  (change)="onPickFile($event, 'shipping_label')"
-                  hidden
-                />
-                @if (labelFile()) {
-                  <button type="button" class="clear-file" (click)="clearFile($event, 'shipping_label')">✕</button>
-                }
-              </label>
-
-              <label class="upload-pill" [class.has-file]="!!packagePhotoFile()">
-                <span>📦 {{ packagePhotoFile() ? packagePhotoFile()!.name : 'Foto del paquete' }}</span>
-                <input
-                  type="file"
-                  accept="image/jpeg,image/png,image/webp"
-                  (change)="onPickFile($event, 'package_evidence')"
-                  hidden
-                />
-                @if (packagePhotoFile()) {
-                  <button type="button" class="clear-file" (click)="clearFile($event, 'package_evidence')">✕</button>
-                }
-              </label>
+            <div class="label-upload-row">
+              @if (labelPreviewUrl(); as url) {
+                <div class="label-thumb-wrap">
+                  <img [src]="url" class="photo-img" alt="Etiqueta" />
+                  <button
+                    type="button"
+                    class="media-remove-btn"
+                    (click)="clearLabelFile($event)"
+                    aria-label="Quitar etiqueta"
+                  >
+                    ✕
+                  </button>
+                </div>
+              } @else if (labelFile() && labelIsPdf()) {
+                <div class="label-pdf-pill">
+                  <span class="pdf-tag">PDF</span>
+                  <span>Etiqueta adjunta</span>
+                  <button
+                    type="button"
+                    class="pdf-remove-btn"
+                    (click)="clearLabelFile($event)"
+                    aria-label="Quitar etiqueta"
+                  >
+                    ✕
+                  </button>
+                </div>
+              } @else {
+                <label class="media-action-btn label-file-btn">
+                  <svg
+                    width="17"
+                    height="17"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                  >
+                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                    <polyline points="17 8 12 3 7 8" />
+                    <line x1="12" y1="3" x2="12" y2="15" />
+                  </svg>
+                  <span>Subir foto o PDF de etiqueta</span>
+                  <input
+                    type="file"
+                    accept="application/pdf,image/jpeg,image/png,image/webp"
+                    (change)="onPickLabelFile($event)"
+                    hidden
+                  />
+                </label>
+              }
             </div>
-          </div>
+          </section>
 
-          <label class="field field-wide">
-            <span>Notas (opcional)</span>
-            <input
-              type="text"
-              class="field-input"
+          <!-- 6. Nota -->
+          <section class="form-section">
+            <span class="section-title">Nota</span>
+            <textarea
+              class="field-input note-input"
               name="notes"
+              rows="2"
               [(ngModel)]="notes"
-              placeholder="Observaciones para ventas o empaquetado..."
-            />
-          </label>
-        </div>
-
-        <div class="fulfillment-hint" [class.is-active]="willActivateFulfillment()">
-          @if (willActivateFulfillment()) {
-            <span>✓ Con etiqueta adjunta: se activará automáticamente en <strong>Envíos</strong>.</span>
-          } @else {
-            <span>Sin etiqueta todavía: se guardará en <strong>Ventas</strong> y pasará a Envíos al añadir la etiqueta.</span>
-          }
+              placeholder="Nota opcional..."
+            ></textarea>
+          </section>
         </div>
 
         <footer class="sold-footer">
@@ -203,11 +324,11 @@ function currentLocalDateTimeInput(): string {
           </button>
 
           <div class="footer-right">
-            <button type="button" class="btn btn-secondary btn-sm" [disabled]="saving()" (click)="close.emit()">
+            <button type="button" class="btn btn-subtle" [disabled]="saving()" (click)="close.emit()">
               Cancelar
             </button>
-            <button type="submit" class="btn btn-primary btn-sm" [disabled]="saving()">
-              {{ saving() ? 'Guardando...' : 'Confirmar venta' }}
+            <button type="submit" class="btn btn-primary" [disabled]="saving()">
+              {{ saving() ? 'Guardando...' : 'Guardar' }}
             </button>
           </div>
         </footer>
@@ -233,45 +354,23 @@ function currentLocalDateTimeInput(): string {
       overflow-y: auto;
       background: var(--bg-surface);
       border-radius: var(--radius-xl);
-      padding: 1.25rem 1.35rem;
+      padding: 1.15rem 1.25rem;
       box-shadow: var(--shadow-md);
       display: flex;
       flex-direction: column;
-      gap: 0.95rem;
+      gap: 0.75rem;
     }
     .sold-head {
       display: flex;
-      align-items: flex-start;
+      align-items: center;
       justify-content: space-between;
       gap: 0.75rem;
     }
-    .sold-prod-preview {
-      display: flex;
-      align-items: center;
-      gap: 0.75rem;
-      min-width: 0;
-    }
-    .sold-thumb {
-      width: 48px;
-      aspect-ratio: 4 / 5;
-      border-radius: var(--radius-sm);
-      overflow: hidden;
-      background: var(--bg-media);
-      flex-shrink: 0;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-    }
-    .sold-head-copy h3 {
+    .sold-head h3 {
       margin: 0;
-      font-size: 1.08rem;
-      font-weight: 700;
+      font-size: 1.12rem;
+      font-weight: 800;
       color: var(--text-primary);
-    }
-    .sold-head-copy p {
-      margin: 0.15rem 0 0;
-      font-size: 0.83rem;
-      color: var(--text-muted);
     }
     .close-btn {
       border: none;
@@ -283,16 +382,111 @@ function currentLocalDateTimeInput(): string {
       cursor: pointer;
       flex-shrink: 0;
     }
+    .sold-body {
+      display: flex;
+      flex-direction: column;
+      gap: 0;
+    }
+    .form-section {
+      display: flex;
+      flex-direction: column;
+      gap: 0.6rem;
+      padding: 0.95rem 0;
+      border-top: 1px solid var(--border-subtle);
+    }
+    .form-section:first-child {
+      padding-top: 0.2rem;
+      border-top: none;
+    }
+    .section-title {
+      font-size: 0.72rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--text-muted);
+    }
+    .sku-input {
+      font-size: 1.02rem;
+      font-weight: 600;
+      padding: 0.62rem 0.82rem;
+    }
+    .photo-block {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 0.65rem;
+    }
+    .photo-actions {
+      display: flex;
+      align-items: center;
+      gap: 0.55rem;
+      flex-wrap: wrap;
+    }
+    .media-action-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.42rem;
+      padding: 0.56rem 0.9rem;
+      border-radius: var(--radius-md);
+      background: var(--bg-card);
+      color: var(--text-primary);
+      font-size: 0.82rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.14s ease, color 0.14s ease;
+    }
+    .media-action-btn:hover {
+      background: var(--bg-card-hover);
+      color: var(--brand);
+    }
+    .media-strip {
+      display: flex;
+      gap: 0.6rem;
+      flex-wrap: wrap;
+    }
+    .photo-frame {
+      position: relative;
+      width: 112px;
+      aspect-ratio: 4 / 5;
+      border-radius: var(--radius-md);
+      background: var(--bg-media);
+      overflow: hidden;
+      flex-shrink: 0;
+    }
+    .photo-img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+    .media-remove-btn {
+      position: absolute;
+      top: 6px;
+      right: 6px;
+      width: 24px;
+      height: 24px;
+      border-radius: var(--radius-pill);
+      border: none;
+      background: rgba(15, 23, 42, 0.72);
+      color: var(--bg-surface);
+      font-size: 0.72rem;
+      font-weight: 700;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
     .form-grid {
       display: grid;
       grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 0.7rem;
+      gap: 0.68rem;
     }
     .field {
       display: flex;
       flex-direction: column;
       gap: 0.28rem;
-      font-size: 0.8rem;
+      font-size: 0.78rem;
       font-weight: 600;
       color: var(--text-secondary);
     }
@@ -301,65 +495,76 @@ function currentLocalDateTimeInput(): string {
     }
     .field-input {
       width: 100%;
-      padding: 0.52rem 0.75rem;
+      padding: 0.56rem 0.76rem;
       border-radius: var(--radius-md);
       border: 1px solid var(--border-color);
-      background: var(--bg-card);
+      background: var(--bg-surface);
       color: var(--text-primary);
+      font-size: 0.88rem;
       outline: none;
     }
     .field-input:focus {
-      background: var(--bg-surface);
       border-color: var(--brand);
     }
-    .uploads-strip {
+    .label-upload-row {
       display: flex;
-      flex-wrap: wrap;
-      gap: 0.45rem;
+      align-items: center;
+      gap: 0.6rem;
     }
-    .upload-pill {
+    .label-file-btn {
+      width: 100%;
+    }
+    .label-thumb-wrap {
+      position: relative;
+      width: 92px;
+      aspect-ratio: 4 / 5;
+      border-radius: var(--radius-md);
+      overflow: hidden;
+      background: var(--bg-media);
+    }
+    .label-pdf-pill {
       display: inline-flex;
       align-items: center;
-      gap: 0.4rem;
-      padding: 0.44rem 0.82rem;
-      border-radius: var(--radius-pill);
-      background: var(--bg-card);
-      color: var(--text-secondary);
-      font-size: 0.8rem;
-      font-weight: 600;
-      cursor: pointer;
-      max-width: 100%;
-    }
-    .upload-pill.has-file {
-      background: var(--selected-bg);
-      color: var(--selected-text);
-    }
-    .clear-file {
-      border: none;
-      background: transparent;
-      color: inherit;
-      cursor: pointer;
-      font-weight: 700;
-      padding: 0 0.15rem;
-    }
-    .fulfillment-hint {
-      padding: 0.55rem 0.8rem;
+      gap: 0.5rem;
+      padding: 0.48rem 0.8rem;
       border-radius: var(--radius-md);
       background: var(--bg-card);
-      color: var(--text-secondary);
-      font-size: 0.8rem;
+      color: var(--text-primary);
+      font-size: 0.84rem;
+      font-weight: 600;
     }
-    .fulfillment-hint.is-active {
-      background: var(--success-soft);
-      color: var(--success);
+    .pdf-tag {
+      padding: 0.16rem 0.42rem;
+      border-radius: var(--radius-sm);
+      background: var(--danger-soft);
+      color: var(--danger);
+      font-size: 0.72rem;
+      font-weight: 800;
+    }
+    .pdf-remove-btn {
+      border: none;
+      background: transparent;
+      color: var(--text-muted);
+      font-weight: 700;
+      cursor: pointer;
+      padding: 0.1rem 0.2rem;
+    }
+    .pdf-remove-btn:hover {
+      color: var(--danger);
+    }
+    .note-input {
+      resize: vertical;
+      min-height: 62px;
+      font-family: inherit;
     }
     .sold-footer {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 0.75rem;
+      gap: 0.65rem;
       flex-wrap: wrap;
-      padding-top: 0.25rem;
+      padding-top: 0.85rem;
+      border-top: 1px solid var(--border-subtle);
     }
     .link-only-sold {
       border: none;
@@ -367,6 +572,7 @@ function currentLocalDateTimeInput(): string {
       color: var(--text-muted);
       font-size: 0.8rem;
       font-weight: 600;
+      text-decoration: underline;
       cursor: pointer;
       padding: 0.25rem 0;
     }
@@ -375,20 +581,40 @@ function currentLocalDateTimeInput(): string {
     }
     .footer-right {
       display: flex;
-      gap: 0.45rem;
+      gap: 0.5rem;
     }
-    .btn-sm {
-      padding: 0.45rem 0.92rem;
-      font-size: 0.83rem;
+    .btn-subtle {
+      background: var(--bg-card);
+      color: var(--text-primary);
     }
-    @media (max-width: 640px) {
+    .btn-subtle:hover {
+      background: var(--bg-card-hover);
+    }
+    @media (max-width: 980px) {
+      .sold-backdrop {
+        align-items: flex-end;
+        padding: 0;
+      }
+      .sold-modal {
+        max-width: 100%;
+        max-height: 92vh;
+        border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+        padding: 1rem 0.95rem calc(1.35rem + env(safe-area-inset-bottom));
+      }
+      .photo-actions {
+        width: 100%;
+      }
+      .photo-actions .media-action-btn {
+        flex: 1;
+        min-width: 110px;
+      }
       .form-grid {
         grid-template-columns: 1fr;
       }
     }
   `],
 })
-export class ProductMarkSoldModalComponent implements OnInit {
+export class ProductMarkSoldModalComponent implements OnInit, OnDestroy {
   private readonly auth = inject(AuthService);
   private readonly salesService = inject(SalesService);
   private readonly teamService = inject(TeamService);
@@ -407,9 +633,11 @@ export class ProductMarkSoldModalComponent implements OnInit {
 
   readonly marketplaces = signal<TenantMarketplace[]>([]);
   readonly sellers = signal<{ id: string; full_name: string }[]>([]);
+  readonly photoFile = signal<File | null>(null);
+  readonly photoPreviewUrl = signal<string | null>(null);
   readonly labelFile = signal<File | null>(null);
-  readonly packagePhotoFile = signal<File | null>(null);
-  readonly labelUrlSignal = signal('');
+  readonly labelPreviewUrl = signal<string | null>(null);
+  readonly labelIsPdf = signal(false);
 
   readonly channelOptions = computed(() => {
     const mps = this.marketplaces();
@@ -423,10 +651,8 @@ export class ProductMarkSoldModalComponent implements OnInit {
     }));
   });
 
-  readonly willActivateFulfillment = computed(
-    () => !!this.labelFile() || this.labelUrlSignal().trim().length > 0
-  );
-
+  sku = '';
+  productDetail = '';
   sellerUserId = '';
   channelChoice = 'name:Vinted';
   customChannel = '';
@@ -436,13 +662,16 @@ export class ProductMarkSoldModalComponent implements OnInit {
   notes = '';
 
   ngOnInit(): void {
+    this.sku = this.productCode() || '';
+    this.productDetail = this.productTitle() || '';
+    if (this.defaultPrice()) {
+      this.salePrice = this.defaultPrice() || '';
+    }
+
     const me = this.auth.user();
     if (me) {
       this.sellerUserId = me.id;
       this.sellers.set([{ id: me.id, full_name: me.full_name }]);
-    }
-    if (this.defaultPrice()) {
-      this.salePrice = this.defaultPrice() || '';
     }
 
     this.salesService.listMarketplaces(true).subscribe({
@@ -473,29 +702,73 @@ export class ProductMarkSoldModalComponent implements OnInit {
     }
   }
 
-  async onPickFile(event: Event, kind: SaleAttachmentKind): Promise<void> {
-    const input = event.target as HTMLInputElement;
-    const rawFile = input.files?.[0] ?? null;
-    input.value = '';
-    const file =
-      rawFile && rawFile.type.startsWith('image/')
-        ? await compressImageForUpload(rawFile)
-        : rawFile;
-    if (kind === 'shipping_label') {
-      this.labelFile.set(file);
-    } else if (kind === 'package_evidence') {
-      this.packagePhotoFile.set(file);
+  ngOnDestroy(): void {
+    this.revokePhotoPreview();
+    this.revokeLabelPreview();
+  }
+
+  private revokePhotoPreview(): void {
+    const prev = this.photoPreviewUrl();
+    if (prev) {
+      URL.revokeObjectURL(prev);
+      this.photoPreviewUrl.set(null);
     }
   }
 
-  clearFile(event: Event, kind: SaleAttachmentKind): void {
+  private revokeLabelPreview(): void {
+    const prev = this.labelPreviewUrl();
+    if (prev) {
+      URL.revokeObjectURL(prev);
+      this.labelPreviewUrl.set(null);
+    }
+  }
+
+  async onPickProductPhoto(event: Event): Promise<void> {
+    const input = event.target as HTMLInputElement;
+    const rawFile = input.files?.[0] ?? null;
+    input.value = '';
+    if (!rawFile) return;
+
+    this.revokePhotoPreview();
+    const file = rawFile.type.startsWith('image/')
+      ? await compressImageForUpload(rawFile)
+      : rawFile;
+    this.photoFile.set(file);
+    this.photoPreviewUrl.set(URL.createObjectURL(file));
+  }
+
+  clearProductPhoto(event: Event): void {
     event.preventDefault();
     event.stopPropagation();
-    if (kind === 'shipping_label') {
-      this.labelFile.set(null);
-    } else if (kind === 'package_evidence') {
-      this.packagePhotoFile.set(null);
+    this.revokePhotoPreview();
+    this.photoFile.set(null);
+  }
+
+  async onPickLabelFile(event: Event): Promise<void> {
+    const input = event.target as HTMLInputElement;
+    const rawFile = input.files?.[0] ?? null;
+    input.value = '';
+    if (!rawFile) return;
+
+    this.revokeLabelPreview();
+    const file = rawFile.type.startsWith('image/')
+      ? await compressImageForUpload(rawFile)
+      : rawFile;
+    this.labelFile.set(file);
+    const isPdf =
+      file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf');
+    this.labelIsPdf.set(isPdf);
+    if (!isPdf) {
+      this.labelPreviewUrl.set(URL.createObjectURL(file));
     }
+  }
+
+  clearLabelFile(event: Event): void {
+    event.preventDefault();
+    event.stopPropagation();
+    this.revokeLabelPreview();
+    this.labelFile.set(null);
+    this.labelIsPdf.set(false);
   }
 
   onSubmit(event: Event): void {
@@ -516,8 +789,8 @@ export class ProductMarkSoldModalComponent implements OnInit {
       payload: {
         product_id: this.productId(),
         folder_id: this.folderId(),
-        sku: this.productCode(),
-        product_title_snapshot: this.productTitle(),
+        sku: this.sku.trim() || this.productCode(),
+        product_title_snapshot: this.productDetail.trim() || null,
         marketplace_id: marketplaceId,
         marketplace_name: marketplaceName,
         seller_user_id: this.sellerUserId || null,
@@ -528,7 +801,7 @@ export class ProductMarkSoldModalComponent implements OnInit {
         notes: this.notes.trim() || null,
       },
       labelFile: this.labelFile(),
-      packagePhotoFile: this.packagePhotoFile(),
+      packagePhotoFile: this.photoFile(),
     });
   }
 }
