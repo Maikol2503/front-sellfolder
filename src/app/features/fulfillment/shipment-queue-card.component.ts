@@ -193,24 +193,42 @@ type PreviewKind = 'none' | 'image' | 'pdf' | 'web';
       <aside class="card-label-col">
         <div class="label-box-head">
           <span class="label-box-title">🏷️ Etiqueta de envío</span>
-          @if (primaryLabelAttachment(); as lblAtt) {
-            <button
-              type="button"
-              class="label-open-link"
-              (click)="openAttachment.emit(lblAtt)"
-            >
-              Abrir ↗
-            </button>
-          } @else if (item().shipping_label_url; as extUrl) {
-            <a
-              [href]="extUrl"
-              target="_blank"
-              rel="external noopener noreferrer"
-              class="label-open-link"
-            >
-              Abrir ↗
-            </a>
-          }
+          <div class="label-head-actions">
+            @if (primaryLabelAttachment(); as lblAtt) {
+              <button
+                type="button"
+                class="label-head-print"
+                [disabled]="!canPrintLabel()"
+                (click)="printPrivate.emit(lblAtt)"
+              >
+                🖨️ Imprimir
+              </button>
+              <button
+                type="button"
+                class="label-open-link"
+                (click)="openAttachment.emit(lblAtt)"
+              >
+                Abrir ↗
+              </button>
+            } @else if (item().shipping_label_url; as extUrl) {
+              <button
+                type="button"
+                class="label-head-print"
+                [disabled]="!canPrintLabel()"
+                (click)="printExternal.emit()"
+              >
+                🖨️ Imprimir
+              </button>
+              <a
+                [href]="extUrl"
+                target="_blank"
+                rel="external noopener noreferrer"
+                class="label-open-link"
+              >
+                Abrir ↗
+              </a>
+            }
+          </div>
         </div>
 
         <div class="label-preview-stage">
@@ -459,6 +477,33 @@ type PreviewKind = 'none' | 'image' | 'pdf' | 'web';
       font-size: 0.78rem;
       font-weight: 700;
       color: var(--text-secondary);
+    }
+    .label-head-actions {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.65rem;
+      flex-shrink: 0;
+    }
+    .label-head-print {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.28rem;
+      font-size: 0.76rem;
+      font-weight: 600;
+      color: var(--text-primary);
+      background: var(--bg-card);
+      border: 1px solid var(--border-color);
+      border-radius: var(--radius-pill);
+      padding: 0.22rem 0.62rem;
+      cursor: pointer;
+    }
+    .label-head-print:hover:not(:disabled) {
+      background: var(--bg-card-hover);
+      color: var(--brand);
+    }
+    .label-head-print:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
     }
     .label-open-link {
       font-size: 0.76rem;

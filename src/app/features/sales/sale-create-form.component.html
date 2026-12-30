@@ -30,28 +30,6 @@
     <span class="section-title">Foto</span>
 
     <div class="photo-block">
-      @if (photoPreviewUrl(); as customUrl) {
-        <div class="photo-frame has-media">
-          <img [src]="customUrl" class="photo-img" alt="Foto del producto" />
-          <button
-            type="button"
-            class="media-remove-btn"
-            (click)="clearProductPhoto($event)"
-            aria-label="Quitar foto"
-          >
-            ✕
-          </button>
-        </div>
-      } @else if (skuMatch()?.cover_photo_id; as coverId) {
-        <div class="photo-frame has-media">
-          <app-secure-img
-            [photoId]="coverId"
-            variant="thumb"
-            [alt]="skuMatch()?.product_title || sku"
-          />
-        </div>
-      }
-
       <div class="photo-actions">
         <label class="media-action-btn" title="Hacer foto con la cámara">
           <svg
@@ -103,6 +81,28 @@
           />
         </label>
       </div>
+
+      @if (photoPreviewUrl(); as customUrl) {
+        <div class="photo-frame has-media">
+          <img [src]="customUrl" class="photo-img" alt="Foto del producto" />
+          <button
+            type="button"
+            class="media-remove-btn"
+            (click)="clearProductPhoto($event)"
+            aria-label="Quitar foto"
+          >
+            ✕
+          </button>
+        </div>
+      } @else if (skuMatch()?.cover_photo_id; as coverId) {
+        <div class="photo-frame has-media">
+          <app-secure-img
+            [photoId]="coverId"
+            variant="thumb"
+            [alt]="skuMatch()?.product_title || sku"
+          />
+        </div>
+      }
     </div>
   </section>
 
