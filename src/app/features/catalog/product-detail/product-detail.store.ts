@@ -184,6 +184,7 @@ export class ProductDetailStore {
   );
   readonly justSavedFicha = signal(false);
   readonly showLeaveConfirmModal = signal(false);
+  readonly readyIosShareFiles = signal<File[] | null>(null);
   readonly generatingAi = signal(false);
   readonly aiTemplates = signal<AiPromptTemplate[]>([]);
   selectedAiTemplateId = '';
@@ -408,6 +409,7 @@ export class ProductDetailStore {
     this.savingFicha.set(false);
     this.uploadingPending.set(false);
     this.justSavedFicha.set(false);
+    this.readyIosShareFiles.set(null);
     this.ensuringDefaultGroup = false;
     this.materializingPromise = null;
     this.materializedGroupMap.clear();
@@ -2521,13 +2523,55 @@ export class ProductDetailStore {
 
     this.bulkActionBusy.set(true);
     try {
-      await this.photos.downloadPhotosIndividually(targets, prefix);
-      this.toast.success(`${targets.length} foto(s) descargadas.`);
+      await this.executePhotoDownloadOrIosShare(targets, prefix);
     } catch {
       this.toast.error('No se pudieron descargar todas las fotos seleccionadas.');
     } finally {
       this.bulkActionBusy.set(false);
     }
+  }
+
+  private async executePhotoDownloadOrIosShare(targets: Photo[], prefix: string): Promise<void> {
+    // En iPhone/iPad, usar la hoja nativa "Guardar N imágenes" para guardarlas directo al Carrete
+    if (this.photos.isIosDevice() && this.photos.canShareMobileFiles()) {
+      const files = await this.photos.preparePhotoFiles(targets, prefix);
+      const outcome = await this.photos.sharePreparedFiles(files);
+      if (outcome === 'shared') {
+        this.toast.success(`${files.length} foto(s) listas en Fotos.`);
+        return;
+      }
+      if (outcome === 'cancelled') {
+        return;
+      }
+      if (outcome === 'gesture_expired') {
+        // iOS exige un toque reciente para abrir el menú compartir: mostramos botón instantáneo (0 ms)
+        this.readyIosShareFiles.set(files);
+        return;
+      }
+    }
+
+    await this.photos.downloadPhotosIndividually(targets, prefix);
+    this.toast.success(`${targets.length} foto(s) descargadas.`);
+  }
+
+  async confirmIosShareReadyFiles(): Promise<void> {
+    const files = this.readyIosShareFiles();
+    if (!files?.length) return;
+    this.readyIosShareFiles.set(null);
+    try {
+      const outcome = await this.photos.sharePreparedFiles(files);
+      if (outcome === 'shared') {
+        this.toast.success(`${files.length} foto(s) listas en Fotos.`);
+      } else if (outcome === 'unsupported') {
+        this.toast.error('Tu navegador no permite guardar varias fotos a la vez.');
+      }
+    } catch {
+      this.toast.error('No se pudo abrir el menú de guardar en Fotos.');
+    }
+  }
+
+  dismissIosShareModal(): void {
+    this.readyIosShareFiles.set(null);
   }
 
   async trashSelectedPhotos(): Promise<void> {
@@ -2736,9 +2780,7 @@ export class ProductDetailStore {
 
     this.downloadingZip.set(true);
     try {
-      // Descarga directa foto por foto (tanto en ordenador como en móvil, sin ZIP ni menú intermedio)
-      await this.photos.downloadPhotosIndividually(list, prefix);
-      this.toast.success(`${list.length} foto(s) descargadas.`);
+      await this.executePhotoDownloadOrIosShare(list, prefix);
     } catch {
       this.toast.error('No se pudieron descargar las fotos.');
     } finally {

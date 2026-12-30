@@ -1370,6 +1370,31 @@
       }
     }
 
+    @if (store.readyIosShareFiles(); as iosFiles) {
+      <div class="ios-share-backdrop" (click)="store.dismissIosShareModal()">
+        <div class="ios-share-sheet" role="dialog" aria-modal="true" (click)="$event.stopPropagation()">
+          <h3>{{ iosFiles.length }} {{ iosFiles.length === 1 ? 'foto lista' : 'fotos listas' }}</h3>
+          <p>Pulsa el botón y elige <strong>«Guardar {{ iosFiles.length === 1 ? 'imagen' : iosFiles.length + ' imágenes' }}»</strong> para guardarlas directo en tu galería de iPhone.</p>
+          <div class="ios-share-actions">
+            <button
+              type="button"
+              class="btn btn-primary ios-share-primary-btn"
+              (click)="store.confirmIosShareReadyFiles()"
+            >
+              📲 Guardar en Fotos ({{ iosFiles.length }})
+            </button>
+            <button
+              type="button"
+              class="btn btn-secondary"
+              (click)="store.dismissIosShareModal()"
+            >
+              Cancelar
+            </button>
+          </div>
+        </div>
+      </div>
+    }
+
     @if (store.showLeaveConfirmModal()) {
       <app-product-leave-modal
         [saving]="store.savingFicha()"

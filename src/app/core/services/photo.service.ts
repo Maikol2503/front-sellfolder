@@ -234,6 +234,14 @@ export class PhotoService {
     return isMobileUa || isTouchTablet;
   }
 
+  isIosDevice(): boolean {
+    if (typeof navigator === 'undefined') return false;
+    const ua = navigator.userAgent || '';
+    const isIosUa = /iPhone|iPad|iPod/i.test(ua);
+    const isIpadOs = navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1;
+    return isIosUa || isIpadOs;
+  }
+
   canShareMobileFiles(): boolean {
     if (!this.isMobileDevice()) return false;
     const nav = navigator as Navigator & {
@@ -250,35 +258,46 @@ export class PhotoService {
     }
   }
 
-  async sharePhotosToDevice(
-    photos: Photo[],
-    prefix = 'producto'
-  ): Promise<'shared' | 'cancelled' | 'unsupported'> {
-    if (!photos.length || !this.canShareMobileFiles()) {
+  async preparePhotoFiles(photos: Photo[], prefix = 'producto'): Promise<File[]> {
+    const safePrefix = prefix.replace(/[^\w\-]+/g, '_') || 'producto';
+    const files: File[] = new Array(photos.length);
+    const CONCURRENCY = 5;
+    let cursor = 0;
+
+    const worker = async (): Promise<void> => {
+      while (cursor < photos.length) {
+        const idx = cursor++;
+        const photo = photos[idx];
+        const blob = await firstValueFrom(
+          this.http.get(`${this.photosApi}/${photo.id}/file`, { responseType: 'blob' })
+        );
+        const ext = this.extensionFromMime(photo.mime_type || blob.type);
+        const num = String(idx + 1).padStart(2, '0');
+        const filename = `${num}_${safePrefix}.${ext}`;
+        files[idx] = new File([blob], filename, {
+          type: photo.mime_type || blob.type || 'image/jpeg',
+        });
+      }
+    };
+
+    await Promise.all(
+      Array.from({ length: Math.min(CONCURRENCY, photos.length) }, () => worker())
+    );
+    return files;
+  }
+
+  async sharePreparedFiles(
+    files: File[]
+  ): Promise<'shared' | 'cancelled' | 'gesture_expired' | 'unsupported'> {
+    if (!files.length || !this.canShareMobileFiles()) {
       return 'unsupported';
     }
-
-    const safePrefix = prefix.replace(/[^\w\-]+/g, '_') || 'producto';
-    const files: File[] = [];
-
-    for (let i = 0; i < photos.length; i++) {
-      const photo = photos[i];
-      const blob = await firstValueFrom(
-        this.http.get(`${this.photosApi}/${photo.id}/file`, { responseType: 'blob' })
-      );
-      const ext = this.extensionFromMime(photo.mime_type || blob.type);
-      const num = String(i + 1).padStart(2, '0');
-      const filename = `${num}_${safePrefix}.${ext}`;
-      files.push(new File([blob], filename, { type: photo.mime_type || blob.type || 'image/jpeg' }));
-    }
-
     const nav = navigator as Navigator & {
       canShare?: (data?: ShareData) => boolean;
     };
     if (!nav.canShare?.({ files })) {
       return 'unsupported';
     }
-
     try {
       await nav.share({ files });
       return 'shared';
@@ -286,8 +305,22 @@ export class PhotoService {
       if (err instanceof DOMException && err.name === 'AbortError') {
         return 'cancelled';
       }
+      if (err instanceof DOMException && err.name === 'NotAllowedError') {
+        return 'gesture_expired';
+      }
       throw err;
     }
+  }
+
+  async sharePhotosToDevice(
+    photos: Photo[],
+    prefix = 'producto'
+  ): Promise<'shared' | 'cancelled' | 'gesture_expired' | 'unsupported'> {
+    if (!photos.length || !this.canShareMobileFiles()) {
+      return 'unsupported';
+    }
+    const files = await this.preparePhotoFiles(photos, prefix);
+    return this.sharePreparedFiles(files);
   }
 
   async downloadPhotosIndividually(photos: Photo[], prefix = 'producto'): Promise<void> {
