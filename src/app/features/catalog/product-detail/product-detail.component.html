@@ -141,35 +141,55 @@
                 type="button"
                 class="btn btn-secondary btn-sm mobile-save-btn save-details-btn"
                 [class.is-unchanged]="!store.hasAnyPendingChanges() && !store.savingFicha()"
-                [disabled]="store.savingFicha() || !store.hasAnyPendingChanges()"
+                [disabled]="store.savingFicha() || store.hasCompressingPending() || !store.hasAnyPendingChanges()"
                 [title]="
-                  store.hasAnyPendingChanges()
-                    ? 'Guardar cambios y seguir aquí'
-                    : 'No hay fotos ni detalles pendientes por guardar'
+                  store.hasCompressingPending()
+                    ? 'Comprimiendo fotos recién agregadas...'
+                    : store.hasAnyPendingChanges()
+                      ? 'Guardar cambios y seguir aquí'
+                      : 'No hay fotos ni detalles pendientes por guardar'
                 "
                 (click)="store.saveFicha(undefined, false, false)"
               >
-                @if (store.savingFicha()) {
+                @if (store.savingFicha() || store.hasCompressingPending()) {
                   <span class="sf-spinner sf-spinner-dark sf-spinner-xs"></span>
                 }
-                <span>{{ store.savingFicha() ? 'Guardando...' : 'Guardar' }}</span>
+                <span>
+                  {{
+                    store.savingFicha()
+                      ? 'Guardando...'
+                      : store.hasCompressingPending()
+                        ? 'Comprimiendo...'
+                        : 'Guardar'
+                  }}
+                </span>
               </button>
               <button
                 type="button"
                 class="btn btn-primary btn-sm mobile-save-btn save-details-btn"
                 [class.is-unchanged]="!store.hasAnyPendingChanges() && !store.savingFicha()"
-                [disabled]="store.savingFicha() || !store.hasAnyPendingChanges()"
+                [disabled]="store.savingFicha() || store.hasCompressingPending() || !store.hasAnyPendingChanges()"
                 [title]="
-                  store.hasAnyPendingChanges()
-                    ? 'Guardar cambios y volver al catálogo'
-                    : 'No hay fotos ni detalles pendientes por guardar'
+                  store.hasCompressingPending()
+                    ? 'Comprimiendo fotos recién agregadas...'
+                    : store.hasAnyPendingChanges()
+                      ? 'Guardar cambios y volver al catálogo'
+                      : 'No hay fotos ni detalles pendientes por guardar'
                 "
                 (click)="store.saveFicha(undefined, false, true)"
               >
-                @if (store.savingFicha()) {
+                @if (store.savingFicha() || store.hasCompressingPending()) {
                   <span class="sf-spinner sf-spinner-xs"></span>
                 }
-                <span>{{ store.savingFicha() ? 'Guardando...' : 'Guardar y salir' }}</span>
+                <span>
+                  {{
+                    store.savingFicha()
+                      ? 'Guardando...'
+                      : store.hasCompressingPending()
+                        ? 'Comprimiendo...'
+                        : 'Guardar y salir'
+                  }}
+                </span>
               </button>
             </div>
           }
@@ -1271,36 +1291,56 @@
             type="button"
             class="btn btn-secondary btn-sm save-details-btn"
             [class.is-unchanged]="!store.hasAnyPendingChanges() && !store.savingFicha()"
-            [disabled]="store.savingFicha() || !store.hasAnyPendingChanges()"
+            [disabled]="store.savingFicha() || store.hasCompressingPending() || !store.hasAnyPendingChanges()"
             [title]="
-              store.hasAnyPendingChanges()
-                ? 'Guardar cambios y seguir aquí'
-                : 'No hay fotos ni detalles pendientes por guardar'
+              store.hasCompressingPending()
+                ? 'Comprimiendo fotos recién agregadas...'
+                : store.hasAnyPendingChanges()
+                  ? 'Guardar cambios y seguir aquí'
+                  : 'No hay fotos ni detalles pendientes por guardar'
             "
             (click)="store.saveFicha(undefined, false, false)"
           >
-            @if (store.savingFicha()) {
+            @if (store.savingFicha() || store.hasCompressingPending()) {
               <span class="sf-spinner sf-spinner-dark sf-spinner-xs"></span>
             }
-            <span>{{ store.savingFicha() ? 'Guardando...' : '💾 Guardar' }}</span>
+            <span>
+              {{
+                store.savingFicha()
+                  ? 'Guardando...'
+                  : store.hasCompressingPending()
+                    ? 'Comprimiendo...'
+                    : '💾 Guardar'
+              }}
+            </span>
           </button>
 
           <button
             type="button"
             class="btn btn-primary btn-sm save-details-btn"
             [class.is-unchanged]="!store.hasAnyPendingChanges() && !store.savingFicha()"
-            [disabled]="store.savingFicha() || !store.hasAnyPendingChanges()"
+            [disabled]="store.savingFicha() || store.hasCompressingPending() || !store.hasAnyPendingChanges()"
             [title]="
-              store.hasAnyPendingChanges()
-                ? 'Guardar cambios y volver al catálogo'
-                : 'No hay fotos ni detalles pendientes por guardar'
+              store.hasCompressingPending()
+                ? 'Comprimiendo fotos recién agregadas...'
+                : store.hasAnyPendingChanges()
+                  ? 'Guardar cambios y volver al catálogo'
+                  : 'No hay fotos ni detalles pendientes por guardar'
             "
             (click)="store.saveFicha(undefined, false, true)"
           >
-            @if (store.savingFicha()) {
+            @if (store.savingFicha() || store.hasCompressingPending()) {
               <span class="sf-spinner sf-spinner-xs"></span>
             }
-            <span>{{ store.savingFicha() ? 'Guardando...' : 'Guardar y salir' }}</span>
+            <span>
+              {{
+                store.savingFicha()
+                  ? 'Guardando...'
+                  : store.hasCompressingPending()
+                    ? 'Comprimiendo...'
+                    : 'Guardar y salir'
+              }}
+            </span>
           </button>
         </div>
       }

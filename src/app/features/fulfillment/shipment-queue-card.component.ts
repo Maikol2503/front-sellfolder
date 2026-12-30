@@ -22,6 +22,7 @@ import {
 } from '../../core/models/commerce.model';
 import { FulfillmentService } from '../../core/services/fulfillment.service';
 import { SalesService } from '../../core/services/sales.service';
+import { compressImageForUpload } from '../../core/utils/image-compressor';
 import { SecureImgComponent } from '../../shared/components/secure-img/secure-img.component';
 import { FulfillmentQueueStore, ShipmentDraft } from './fulfillment-queue.store';
 
@@ -917,12 +918,15 @@ export class ShipmentQueueCardComponent implements OnDestroy {
     return this.item().attachments.filter((a) => a.kind === kind);
   }
 
-  onFilePicked(event: Event): void {
+  async onFilePicked(event: Event): Promise<void> {
     const input = event.target as HTMLInputElement;
-    const file = input.files?.[0];
+    const rawFile = input.files?.[0];
     input.value = '';
-    if (file) {
-      this.uploadEvidence.emit(file);
+    if (rawFile) {
+      const readyFile = rawFile.type.startsWith('image/')
+        ? await compressImageForUpload(rawFile)
+        : rawFile;
+      this.uploadEvidence.emit(readyFile);
     }
   }
 

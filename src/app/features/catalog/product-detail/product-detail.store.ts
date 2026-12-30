@@ -179,6 +179,9 @@ export class ProductDetailStore {
 
   readonly savingFicha = signal(false);
   readonly uploadingPending = signal(false);
+  readonly hasCompressingPending = computed(() =>
+    this.pendingUploads().some((item) => item.compressing)
+  );
   readonly justSavedFicha = signal(false);
   readonly showLeaveConfirmModal = signal(false);
   readonly generatingAi = signal(false);

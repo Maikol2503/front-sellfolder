@@ -1,8 +1,8 @@
 const SUPPORTED_COMPRESSIBLE_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
 
-const UPLOAD_MAX_DIMENSION_PX = 1800;
-const UPLOAD_JPEG_QUALITY = 0.85;
-const UPLOAD_SKIP_BELOW_BYTES = 280 * 1024; // <= 280 KB ya es ultraligero
+const UPLOAD_MAX_DIMENSION_PX = 1080;
+const UPLOAD_JPEG_QUALITY = 0.80;
+const UPLOAD_SKIP_BELOW_BYTES = 120 * 1024; // <= 120 KB ya es ultraligero
 
 const AI_MAX_DIMENSION_PX = 800;
 const AI_JPEG_QUALITY = 0.76;

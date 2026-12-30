@@ -1,10 +1,10 @@
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Injectable, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
-import { Observable, from, switchMap } from 'rxjs';
+import { Observable } from 'rxjs';
 
 import { environment } from '../../../environments/environment';
-import { compressImageForAi, compressImageForUpload } from '../utils/image-compressor';
+import { compressImageForUpload } from '../utils/image-compressor';
 import {
   AIGenerateFolderResponse,
   AiPromptTemplateListResponse,
@@ -246,32 +246,29 @@ export class CatalogService {
       templateId?: string;
     }
   ): Observable<AIGenerateFolderResponse> {
+    // Las fotos ya llegan comprimidas desde el momento en que el usuario las agregó al front
     const selected = files.slice(0, 6);
-    return from(Promise.all(selected.map((file) => compressImageForAi(file)))).pipe(
-      switchMap((preparedFiles) => {
-        const form = new FormData();
-        for (const file of preparedFiles) {
-          form.append('files', file, file.name);
-        }
-        if (opts?.brand?.trim()) form.append('brand', opts.brand.trim());
-        if (opts?.size?.trim()) form.append('size', opts.size.trim());
-        if (opts?.productId && !opts.productId.startsWith('draft-')) {
-          form.append('product_id', opts.productId);
-        }
-        if (opts?.folderId && !opts.folderId.startsWith('draft-')) {
-          form.append('folder_id', opts.folderId);
-        }
-        if (opts?.extraInstructions?.trim()) {
-          form.append('extra_instructions', opts.extraInstructions.trim());
-        }
-        if (opts?.templateId?.trim()) {
-          form.append('template_id', opts.templateId.trim());
-        }
-        return this.http.post<AIGenerateFolderResponse>(
-          `${this.foldersApi}/generate-ai-preview`,
-          form
-        );
-      })
+    const form = new FormData();
+    for (const file of selected) {
+      form.append('files', file, file.name);
+    }
+    if (opts?.brand?.trim()) form.append('brand', opts.brand.trim());
+    if (opts?.size?.trim()) form.append('size', opts.size.trim());
+    if (opts?.productId && !opts.productId.startsWith('draft-')) {
+      form.append('product_id', opts.productId);
+    }
+    if (opts?.folderId && !opts.folderId.startsWith('draft-')) {
+      form.append('folder_id', opts.folderId);
+    }
+    if (opts?.extraInstructions?.trim()) {
+      form.append('extra_instructions', opts.extraInstructions.trim());
+    }
+    if (opts?.templateId?.trim()) {
+      form.append('template_id', opts.templateId.trim());
+    }
+    return this.http.post<AIGenerateFolderResponse>(
+      `${this.foldersApi}/generate-ai-preview`,
+      form
     );
   }
 }
