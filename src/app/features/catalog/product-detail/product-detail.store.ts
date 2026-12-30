@@ -256,6 +256,27 @@ export class ProductDetailStore {
     this.movePendingPhotoToFolder(tempId, target);
   }
 
+  moveSinglePhotoToNewFolder(photoId: string, event: Event): void {
+    event.stopPropagation();
+    this.openPhotoMenuId.set(null);
+    this.photoMenuShowMove.set(false);
+    void this.moveTileToNewFolder([photoId], null);
+  }
+
+  movePendingPhotoToNewFolder(tempId: string, event: Event): void {
+    event.stopPropagation();
+    this.openPhotoMenuId.set(null);
+    this.photoMenuShowMove.set(false);
+    void this.moveTileToNewFolder(null, tempId);
+  }
+
+  onPickMoveToNewFolder(): void {
+    this.moveMenuOpen.set(false);
+    const ids = [...this.selectedPhotoIds()];
+    if (!ids.length) return;
+    void this.moveTileToNewFolder(ids, null);
+  }
+
   toggleMobileActionsMenu(event: Event): void {
     event.stopPropagation();
     this.mobileActionsMenuOpen.update((open) => !open);
@@ -1877,9 +1898,12 @@ export class ProductDetailStore {
       if (sourceKey && dropFolderId) {
         if (dropFolderId === 'new') {
           if (sourceKey.startsWith('saved:')) {
-            this.moveTileToNewFolder(sourceKey.slice(6), null);
+            const photoId = sourceKey.slice(6);
+            const currentSel = this.selectedPhotoIds();
+            const ids = currentSel.includes(photoId) ? [...currentSel] : [photoId];
+            void this.moveTileToNewFolder(ids, null);
           } else if (sourceKey.startsWith('pending:')) {
-            this.moveTileToNewFolder(null, sourceKey.slice(8));
+            void this.moveTileToNewFolder(null, sourceKey.slice(8));
           }
           return;
         }
@@ -1903,14 +1927,17 @@ export class ProductDetailStore {
     }
   }
 
-  private moveTileToNewFolder(photoId: string | null, pendingTempId: string | null): void {
+  private async moveTileToNewFolder(
+    photoIds: string[] | null,
+    pendingTempId: string | null
+  ): Promise<void> {
+    if (!this.auth.hasPermission('can_create') || this.creatingGroup()) return;
+    if (this.materializingPromise) {
+      await this.materializingPromise;
+    }
     const g = this.garment();
-    if (!g || !this.auth.hasPermission('can_create') || this.creatingGroup()) return;
-    const ids = photoId
-      ? this.selectedPhotoIds().includes(photoId)
-        ? [...this.selectedPhotoIds()]
-        : [photoId]
-      : [];
+    if (!g || g.id.startsWith('draft-')) return;
+    const ids = photoIds ? [...photoIds] : [];
     this.creatingGroup.set(true);
     this.catalog.createFolder(g.id, {}).subscribe({
       next: (created) => {

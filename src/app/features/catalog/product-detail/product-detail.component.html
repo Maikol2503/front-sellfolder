@@ -615,12 +615,12 @@
                 </div>
 
                 <div class="selection-targets">
-                  @if ((store.auth.hasPermission('can_create') || store.auth.hasPermission('can_edit')) && store.otherGroups().length > 0) {
+                  @if (store.auth.hasPermission('can_create') || (store.auth.hasPermission('can_edit') && store.otherGroups().length > 0)) {
                     <div class="move-dropdown-wrap">
                       <button
                         type="button"
                         class="sel-chip"
-                        [disabled]="store.bulkActionBusy()"
+                        [disabled]="store.bulkActionBusy() || store.creatingGroup()"
                         (click)="store.toggleMoveMenu($event)"
                       >
                         → Mover ▾
@@ -642,6 +642,16 @@
                               ></span>
                               <span class="move-item-name">{{ store.groupDisplayName(grp) }}</span>
                               <span class="move-item-count">{{ grp.photos.length }}</span>
+                            </button>
+                          }
+                          @if (store.auth.hasPermission('can_create')) {
+                            <button
+                              type="button"
+                              class="move-menu-item"
+                              [disabled]="store.creatingGroup()"
+                              (click)="store.onPickMoveToNewFolder()"
+                            >
+                              <span class="move-item-name">＋ Nueva carpeta</span>
                             </button>
                           }
                         </div>
@@ -769,7 +779,7 @@
                                 <span>{{ store.isSelected(photo.id) ? '✓ Deseleccionar' : '☐ Seleccionar' }}</span>
                               </button>
 
-                              @if ((store.auth.hasPermission('can_create') || store.auth.hasPermission('can_edit')) && store.otherGroups().length > 0) {
+                              @if (store.auth.hasPermission('can_create') || (store.auth.hasPermission('can_edit') && store.otherGroups().length > 0)) {
                                 <button
                                   type="button"
                                   class="photo-menu-item has-sub"
@@ -811,6 +821,16 @@
                                   ></span>
                                   <span class="photo-menu-folder-name">{{ store.groupDisplayName(grp) }}</span>
                                   <span class="photo-menu-folder-count">{{ grp.photos.length }}</span>
+                                </button>
+                              }
+                              @if (store.auth.hasPermission('can_create')) {
+                                <button
+                                  type="button"
+                                  class="photo-menu-item"
+                                  [disabled]="store.creatingGroup()"
+                                  (click)="store.moveSinglePhotoToNewFolder(photo.id, $event)"
+                                >
+                                  <span class="photo-menu-folder-name">＋ Nueva carpeta</span>
                                 </button>
                               }
                             }
@@ -884,7 +904,7 @@
                           }}
                         </span>
                         @if (!store.uploadingPending()) {
-                          @if (store.otherGroups().length > 0) {
+                          @if (store.auth.hasPermission('can_create') || store.otherGroups().length > 0) {
                             <button
                               type="button"
                               class="sf-card-check"
@@ -939,6 +959,16 @@
                                       ></span>
                                       <span class="photo-menu-folder-name">{{ store.groupDisplayName(grp) }}</span>
                                       <span class="photo-menu-folder-count">{{ grp.photos.length }}</span>
+                                    </button>
+                                  }
+                                  @if (store.auth.hasPermission('can_create')) {
+                                    <button
+                                      type="button"
+                                      class="photo-menu-item"
+                                      [disabled]="store.creatingGroup()"
+                                      (click)="store.movePendingPhotoToNewFolder(pending.tempId, $event)"
+                                    >
+                                      <span class="photo-menu-folder-name">＋ Nueva carpeta</span>
                                     </button>
                                   }
                                 }
