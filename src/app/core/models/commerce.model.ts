@@ -145,6 +145,7 @@ export interface UpdateSaleRequest {
   shipping_label_url?: string | null;
   notes?: string | null;
   status?: SaleStatus;
+  restore_product_available?: boolean;
   is_exported_excel?: boolean;
 }
 

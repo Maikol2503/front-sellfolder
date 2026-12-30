@@ -622,19 +622,20 @@
                   @if (detail.status === 'confirmed') {
                     <button
                       type="button"
-                      class="btn btn-subtle btn-sm"
-                      (click)="store.cancelSale(detail); store.closeEditor()"
+                      class="btn btn-danger-soft btn-sm"
+                      (click)="requestCancelSale(detail)"
                     >
                       Cancelar venta
                     </button>
+                  } @else {
+                    <button
+                      type="button"
+                      class="btn btn-danger-soft btn-sm"
+                      (click)="store.deleteSale(detail)"
+                    >
+                      Eliminar
+                    </button>
                   }
-                  <button
-                    type="button"
-                    class="btn btn-danger-soft btn-sm"
-                    (click)="store.deleteSale(detail)"
-                  >
-                    Eliminar
-                  </button>
                 </div>
 
                 <button
@@ -649,6 +650,59 @@
           </form>
         } @else {
           <div class="editor-loading">Cargando venta...</div>
+        }
+      </div>
+    </div>
+  }
+
+  <!-- Confirmación al cancelar venta: ¿volver a poner disponible o dejar vendido? -->
+  @if (cancelConfirmSale(); as saleToCancel) {
+    <div class="confirm-backdrop" (click)="cancelConfirmSale.set(null)">
+      <div class="confirm-dialog" role="dialog" aria-modal="true" (click)="$event.stopPropagation()">
+        <h3>Cancelar venta</h3>
+        @if (saleToCancel.product_id && saleToCancel.shipment_status !== 'shipped') {
+          <p>¿Quieres volver a poner el producto como disponible?</p>
+          <div class="confirm-actions">
+            <button
+              type="button"
+              class="btn btn-primary"
+              (click)="confirmCancelSale(true)"
+            >
+              Sí, poner disponible
+            </button>
+            <button
+              type="button"
+              class="btn btn-subtle"
+              (click)="confirmCancelSale(false)"
+            >
+              No, dejar vendido
+            </button>
+            <button
+              type="button"
+              class="confirm-back-link"
+              (click)="cancelConfirmSale.set(null)"
+            >
+              Volver
+            </button>
+          </div>
+        } @else {
+          <p>¿Seguro que quieres cancelar esta venta?</p>
+          <div class="confirm-actions">
+            <button
+              type="button"
+              class="btn btn-danger-soft"
+              (click)="confirmCancelSale(false)"
+            >
+              Sí, cancelar venta
+            </button>
+            <button
+              type="button"
+              class="confirm-back-link"
+              (click)="cancelConfirmSale.set(null)"
+            >
+              Volver
+            </button>
+          </div>
         }
       </div>
     </div>

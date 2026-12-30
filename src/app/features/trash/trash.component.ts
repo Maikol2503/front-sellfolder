@@ -53,6 +53,10 @@ const PAGE_SIZE = 36;
         }
       </header>
 
+      <p class="retention-note">
+        Los elementos en la papelera se eliminan automáticamente a los 30 días. Las portadas de ventas activas se conservan en baja calidad durante 3 meses y se borran si eliminas la venta.
+      </p>
+
       <!-- Barra superior de acciones al seleccionar una o varias fotos -->
       @if (selectedIds().length > 0) {
         <div class="selection-bar">
@@ -316,6 +320,12 @@ const PAGE_SIZE = 36;
       font-weight: 700;
       padding: 0.18rem 0.58rem;
       border-radius: 999px;
+    }
+    .retention-note {
+      margin: 0;
+      font-size: 0.8rem;
+      color: var(--text-muted);
+      line-height: 1.4;
     }
     .btn-sm {
       padding: 0.42rem 0.82rem;

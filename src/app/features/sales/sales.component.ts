@@ -67,6 +67,7 @@ export class SalesComponent implements OnInit, OnDestroy {
   readonly refreshing = signal(false);
   readonly fallbackThumbUrls = signal<Record<string, string>>({});
   readonly editorAttachmentUrls = signal<Record<string, string>>({});
+  readonly cancelConfirmSale = signal<SaleSummary | null>(null);
 
   // Borrador del modal editor de venta
   editSku = '';
@@ -252,9 +253,25 @@ export class SalesComponent implements OnInit, OnDestroy {
 
   @HostListener('document:keydown.escape')
   onEscape(): void {
+    if (this.cancelConfirmSale()) {
+      this.cancelConfirmSale.set(null);
+      return;
+    }
     if (this.store.expandedSaleId()) {
       this.store.closeEditor();
     }
+  }
+
+  requestCancelSale(sale: SaleSummary): void {
+    this.cancelConfirmSale.set(sale);
+  }
+
+  confirmCancelSale(restoreProductAvailable?: boolean): void {
+    const sale = this.cancelConfirmSale();
+    if (!sale) return;
+    this.cancelConfirmSale.set(null);
+    this.store.cancelSale(sale, restoreProductAvailable);
+    this.store.closeEditor();
   }
 
   toggleFilterMenu(ev: Event): void {

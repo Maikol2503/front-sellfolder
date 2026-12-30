@@ -284,14 +284,27 @@ export class SalesStore {
     });
   }
 
-  cancelSale(sale: SaleSummary): void {
-    this.salesService.updateSale(sale.id, { status: 'cancelled' }).subscribe({
-      next: () => {
-        this.toast.success(`Venta ${sale.sale_code} cancelada.`);
-        this.loadSales();
-      },
-      error: () => this.toast.error('No se pudo cancelar la venta.'),
-    });
+  cancelSale(sale: SaleSummary, restoreProductAvailable?: boolean): void {
+    this.salesService
+      .updateSale(sale.id, {
+        status: 'cancelled',
+        ...(restoreProductAvailable !== undefined
+          ? { restore_product_available: restoreProductAvailable }
+          : {}),
+      })
+      .subscribe({
+        next: () => {
+          if (restoreProductAvailable === true) {
+            this.toast.success(`Venta ${sale.sale_code} cancelada. Producto devuelto a disponible.`);
+          } else if (restoreProductAvailable === false) {
+            this.toast.success(`Venta ${sale.sale_code} cancelada. El producto sigue como vendido.`);
+          } else {
+            this.toast.success(`Venta ${sale.sale_code} cancelada.`);
+          }
+          this.loadSales();
+        },
+        error: () => this.toast.error('No se pudo cancelar la venta.'),
+      });
   }
 
   toggleExcelExported(sale: SaleSummary): void {
