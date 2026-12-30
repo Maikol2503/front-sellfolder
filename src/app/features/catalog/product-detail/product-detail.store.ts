@@ -695,7 +695,7 @@ export class ProductDetailStore {
 
     const currentId = this.activeGroupId();
     if (!currentId || !detail.folders.some((g) => g.id === currentId)) {
-      this.activeGroupId.set(detail.folders[0]?.id ?? null);
+      this.activeGroupId.set(this.pickDefaultGroupId(detail.folders || []));
     }
     if (isInitialLoad) {
       this.syncFichaDraft();
@@ -710,6 +710,18 @@ export class ProductDetailStore {
       const targetGroup = this.activeGroup() || detail.folders[0] || null;
       this.uploadFilesToTarget(queuedFiles, targetGroup);
     }
+  }
+
+  private pickDefaultGroupId(folders: Folder[]): string | null {
+    if (!folders.length) return null;
+    const currentUserId = this.auth.user()?.id;
+    if (currentUserId) {
+      const takenByMe = folders.find((g) => g.is_taken && g.taken_by?.id === currentUserId);
+      if (takenByMe) return takenByMe.id;
+    }
+    const firstFree = folders.find((g) => !g.is_taken);
+    if (firstFree) return firstFree.id;
+    return folders[0].id;
   }
 
   selectGroupTab(grp: Folder): void {
@@ -2469,9 +2481,35 @@ export class ProductDetailStore {
     this.selectedPhotoIds.set([]);
   }
 
+  isTakenByOther(grp: Folder | null): boolean {
+    if (!grp || !grp.is_taken) return false;
+    const currentUserId = this.auth.user()?.id;
+    return !currentUserId || grp.taken_by?.id !== currentUserId;
+  }
+
+  canDownloadActiveFolder(): boolean {
+    const grp = this.activeGroup();
+    if (!this.isTakenByOther(grp)) return true;
+    return this.auth.isOwner();
+  }
+
+  private confirmOwnerOverrideIfTakenByOther(actionDescription: string): boolean {
+    const grp = this.activeGroup();
+    if (!this.isTakenByOther(grp)) return true;
+    const holderName = grp?.taken_by?.full_name || 'otra persona';
+    if (!this.auth.isOwner()) {
+      this.toast.error(`Esta carpeta está apartada por ${holderName}.`);
+      return false;
+    }
+    return confirm(
+      `⚠️ Esta carpeta está apartada por ${holderName}. ¿Seguro que quieres ${actionDescription} de todas formas?`
+    );
+  }
+
   async downloadSelectedPhotos(): Promise<void> {
     const ids = this.selectedPhotoIds();
     if (!ids.length || this.bulkActionBusy()) return;
+    if (!this.confirmOwnerOverrideIfTakenByOther('descargar estas fotos')) return;
 
     const current = this.currentPhotos();
     const targets = current.filter((p) => ids.includes(p.id));
@@ -2615,7 +2653,7 @@ export class ProductDetailStore {
     }
     const currentUserId = this.auth.user()?.id;
     const isHolder = !!currentUserId && grp.taken_by?.id === currentUserId;
-    return isHolder || this.auth.hasPermission('can_manage_team');
+    return isHolder || this.auth.isOwner();
   }
 
   releaseGroup(grp: Folder, event?: Event): void {
@@ -2658,7 +2696,7 @@ export class ProductDetailStore {
     if (!grp.is_published && this.garment()?.status === 'sold') return false;
     const currentUserId = this.auth.user()?.id;
     const isHolder = !!currentUserId && grp.taken_by?.id === currentUserId;
-    return isHolder || this.auth.hasPermission('can_manage_team');
+    return isHolder || this.auth.isOwner();
   }
 
   togglePublishedGroup(grp: Folder): void {
@@ -2689,6 +2727,7 @@ export class ProductDetailStore {
   async downloadAllCurrentPhotos(): Promise<void> {
     const g = this.garment();
     if (!g || this.downloadingZip()) return;
+    if (!this.confirmOwnerOverrideIfTakenByOther('descargar las fotos de esta carpeta')) return;
     const grp = this.activeGroup();
     const list = this.currentPhotos();
     if (!list.length) return;

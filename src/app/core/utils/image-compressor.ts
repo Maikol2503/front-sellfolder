@@ -1,8 +1,10 @@
 const SUPPORTED_COMPRESSIBLE_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
 
-const UPLOAD_MAX_DIMENSION_PX = 1080;
-const UPLOAD_JPEG_QUALITY = 0.80;
-const UPLOAD_SKIP_BELOW_BYTES = 120 * 1024; // <= 120 KB ya es ultraligero
+const UPLOAD_MAX_DIMENSION_PX = 1600;
+const UPLOAD_JPEG_QUALITY = 0.88;
+const UPLOAD_SKIP_BELOW_BYTES = 300 * 1024; // <= 300 KB ya está en rango óptimo sin recomprimir
+const UPLOAD_TARGET_MAX_BYTES = 500 * 1024; // Tope objetivo 500 KB
+const UPLOAD_MIN_ITERATIVE_QUALITY = 0.82;  // Calidad mínima 82 % para evitar pérdida en Vinted
 
 const AI_MAX_DIMENSION_PX = 800;
 const AI_JPEG_QUALITY = 0.76;
@@ -51,7 +53,9 @@ interface DecodedImageSource {
 
 async function decodeImageFile(file: File): Promise<DecodedImageSource> {
   if (typeof createImageBitmap === 'function') {
-    const bitmap = await createImageBitmap(file);
+    const bitmap = await createImageBitmap(file, {
+      colorSpaceConversion: 'default',
+    });
     return {
       source: bitmap,
       width: bitmap.width,
@@ -142,7 +146,7 @@ async function resizeAndCompressInternal(
     canvas = document.createElement('canvas');
     canvas.width = targetW;
     canvas.height = targetH;
-    const ctx = canvas.getContext('2d');
+    const ctx = canvas.getContext('2d', { colorSpace: 'srgb' }) ?? canvas.getContext('2d');
     if (!ctx) {
       return file;
     }
@@ -161,7 +165,25 @@ async function resizeAndCompressInternal(
     decoded.cleanup();
     decoded = null;
 
-    const blob = await canvasToJpegBlob(canvas, quality);
+    let blob = await canvasToJpegBlob(canvas, quality);
+    // Ajuste iterativo suave si supera 500 KB, respetando calidad mínima del 82 %
+    if (
+      blob &&
+      maxDimensionPx === UPLOAD_MAX_DIMENSION_PX &&
+      blob.size > UPLOAD_TARGET_MAX_BYTES
+    ) {
+      let nextQ = Math.round((quality - 0.02) * 100) / 100;
+      while (nextQ >= UPLOAD_MIN_ITERATIVE_QUALITY) {
+        const candidate = await canvasToJpegBlob(canvas, nextQ);
+        if (candidate) {
+          blob = candidate;
+          if (candidate.size <= UPLOAD_TARGET_MAX_BYTES) {
+            break;
+          }
+        }
+        nextQ = Math.round((nextQ - 0.02) * 100) / 100;
+      }
+    }
     if (!blob || blob.size >= file.size) {
       return file;
     }

@@ -556,12 +556,18 @@
                     <button
                       type="button"
                       class="m-status-chip m-download-chip"
-                      [disabled]="store.downloadingZip()"
-                      title="Descargar fotos de esta carpeta"
+                      [disabled]="store.downloadingZip() || !store.canDownloadActiveFolder()"
+                      [title]="
+                        store.canDownloadActiveFolder()
+                          ? 'Descargar fotos de esta carpeta'
+                          : 'Apartada por ' + (mGrp.taken_by?.full_name || 'otra persona') + ' · Descarga bloqueada'
+                      "
                       (click)="store.downloadAllCurrentPhotos()"
                     >
                       @if (store.downloadingZip()) {
                         <span class="sf-spinner sf-spinner-dark sf-spinner-xs"></span>
+                      } @else if (!store.canDownloadActiveFolder()) {
+                        <span>🔒</span>
                       } @else {
                         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                           <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
@@ -600,13 +606,26 @@
                   <button
                     type="button"
                     class="btn btn-secondary btn-sm"
-                    [disabled]="store.downloadingZip()"
+                    [disabled]="store.downloadingZip() || !store.canDownloadActiveFolder()"
+                    [title]="
+                      store.canDownloadActiveFolder()
+                        ? 'Descargar todas las fotos de esta carpeta'
+                        : 'Esta carpeta está apartada por otra persona'
+                    "
                     (click)="store.downloadAllCurrentPhotos()"
                   >
                     @if (store.downloadingZip()) {
                       <span class="sf-spinner sf-spinner-dark sf-spinner-xs"></span>
                     }
-                    <span>{{ store.downloadingZip() ? 'Descargando...' : '⬇ Descargar todo' }}</span>
+                    <span>
+                      {{
+                        store.downloadingZip()
+                          ? 'Descargando...'
+                          : !store.canDownloadActiveFolder()
+                            ? '🔒 Descarga bloqueada'
+                            : '⬇ Descargar todo'
+                      }}
+                    </span>
                   </button>
                 }
               </div>
@@ -682,13 +701,18 @@
                   <button
                     type="button"
                     class="sel-chip"
-                    [disabled]="store.bulkActionBusy()"
+                    [disabled]="store.bulkActionBusy() || !store.canDownloadActiveFolder()"
+                    [title]="
+                      store.canDownloadActiveFolder()
+                        ? 'Descargar fotos seleccionadas'
+                        : 'Esta carpeta está apartada por otra persona'
+                    "
                     (click)="store.downloadSelectedPhotos()"
                   >
                     @if (store.bulkActionBusy()) {
                       <span class="sf-spinner sf-spinner-xs"></span>
                     }
-                    <span>⬇ Descargar</span>
+                    <span>{{ !store.canDownloadActiveFolder() ? '🔒 Bloqueado' : '⬇ Descargar' }}</span>
                   </button>
 
                   @if (store.auth.hasPermission('can_delete')) {

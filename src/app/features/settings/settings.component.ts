@@ -100,23 +100,23 @@ type SettingsSection = 'photos' | 'general' | 'ai';
                   <button
                     type="button"
                     class="preset-card"
-                    [class.preset-active]="isPreset(1080, 76, 'jpeg')"
-                    (click)="applyPreset(1080, 76, 'jpeg')"
+                    [class.preset-active]="isPreset(1600, 88, 'jpeg')"
+                    (click)="applyPreset(1600, 88, 'jpeg')"
                   >
-                    <strong>⚡ Estilo Vinted (Recomendado)</strong>
-                    <span>1080 px · Calidad 76 % · JPEG universal</span>
-                    <small>Peso similar a Vinted (~50-90 KB/foto) con nitidez textil clara</small>
+                    <strong>✨ Alta nitidez Vinted (Recomendado)</strong>
+                    <span>1600 px · Calidad 88 % · JPEG 4:4:4</span>
+                    <small>Máxima nitidez en textos/etiquetas tras recompresión de Vinted (~300-500 KB)</small>
                   </button>
 
                   <button
                     type="button"
                     class="preset-card"
-                    [class.preset-active]="isPreset(1280, 80, 'jpeg')"
-                    (click)="applyPreset(1280, 80, 'jpeg')"
+                    [class.preset-active]="isPreset(1200, 86, 'jpeg')"
+                    (click)="applyPreset(1200, 86, 'jpeg')"
                   >
-                    <strong>✨ Marketplaces HD</strong>
-                    <span>1280 px · Calidad 80 % · JPEG universal</span>
-                    <small>Equilibrio para Vinted, Wallapop, Depop y eBay (~80-140 KB)</small>
+                    <strong>⚡ Marketplaces HD (1200 px)</strong>
+                    <span>1200 px · Calidad 86 % · JPEG 4:4:4</span>
+                    <small>Equilibrio rápido para Vinted, Wallapop y Depop (~220-380 KB)</small>
                   </button>
 
                   <button
@@ -154,9 +154,9 @@ type SettingsSection = 'photos' | 'general' | 'ai';
                       class="input"
                       [(ngModel)]="maxDimensionPx"
                     >
-                      <option [ngValue]="1080">1080 px (Recomendado · Estilo Vinted ~60 KB)</option>
-                      <option [ngValue]="1280">1280 px (HD ligero · Vinted / Wallapop)</option>
-                      <option [ngValue]="1600">1600 px (Alta resolución · eBay / Depop)</option>
+                      <option [ngValue]="1600">1600 px (Recomendado · Alta nitidez Vinted ~300-500 KB)</option>
+                      <option [ngValue]="1200">1200 px (HD estándar · Vinted / Wallapop)</option>
+                      <option [ngValue]="1080">1080 px (Ligero · menor peso)</option>
                       <option [ngValue]="2048">2048 px (Ultra HD · Zoom Amazon)</option>
                       <option [ngValue]="0">Sin límite (mantener píxeles originales)</option>
                     </select>
@@ -984,8 +984,8 @@ export class SettingsComponent implements OnInit {
 
   storeName = '';
   enabled = true;
-  maxDimensionPx = 1080;
-  quality = 76;
+  maxDimensionPx = 1600;
+  quality = 88;
   outputFormat: ImageOutputFormat = 'jpeg';
 
   aiPrompt = '';
@@ -1029,13 +1029,16 @@ export class SettingsComponent implements OnInit {
   }
 
   qualityHint(): string {
-    if (this.quality >= 72 && this.quality <= 82) {
-      return 'Estilo Vinted (~50-90 KB, nítido)';
+    if (this.quality >= 85 && this.quality <= 92) {
+      return 'Alta nitidez 4:4:4 (~300-500 KB, ideal para Vinted)';
     }
-    if (this.quality > 82) {
-      return 'Alta fidelidad (archivo más pesado)';
+    if (this.quality >= 82 && this.quality < 85) {
+      return 'Buena nitidez 4:4:4 (~200-350 KB)';
     }
-    return 'Compresión máxima (~35-55 KB)';
+    if (this.quality > 92) {
+      return 'Fidelidad máxima (archivo más pesado)';
+    }
+    return 'Compresión alta (puede perder nitidez al resubir a Vinted)';
   }
 
   saveSettings(event: Event): void {
