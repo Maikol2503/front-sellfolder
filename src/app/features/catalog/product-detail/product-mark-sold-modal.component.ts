@@ -57,18 +57,13 @@ function currentLocalDateTimeInput(): string {
         </header>
 
         <div class="sold-body">
-          <!-- 1. SKU -->
-          <section class="form-section">
-            <span class="section-title">SKU</span>
-            <input
-              type="text"
-              class="field-input sku-input"
-              name="sku"
-              [(ngModel)]="sku"
-              placeholder="Ej. 1234"
-              autocomplete="off"
-            />
-          </section>
+          <!-- 1. SKU (solo lectura desde la ficha del producto) -->
+          @if (productCode(); as code) {
+            <section class="form-section">
+              <span class="section-title">SKU</span>
+              <div class="sku-readonly">#{{ code }}</div>
+            </section>
+          }
 
           <!-- 2. Foto -->
           <section class="form-section">
@@ -405,10 +400,11 @@ function currentLocalDateTimeInput(): string {
       letter-spacing: 0.06em;
       color: var(--text-muted);
     }
-    .sku-input {
-      font-size: 1.02rem;
-      font-weight: 600;
-      padding: 0.62rem 0.82rem;
+    .sku-readonly {
+      font-size: 1.15rem;
+      font-weight: 800;
+      letter-spacing: -0.01em;
+      color: var(--text-primary);
     }
     .photo-block {
       display: flex;
@@ -651,7 +647,6 @@ export class ProductMarkSoldModalComponent implements OnInit, OnDestroy {
     }));
   });
 
-  sku = '';
   productDetail = '';
   sellerUserId = '';
   channelChoice = 'name:Vinted';
@@ -662,7 +657,6 @@ export class ProductMarkSoldModalComponent implements OnInit, OnDestroy {
   notes = '';
 
   ngOnInit(): void {
-    this.sku = this.productCode() || '';
     this.productDetail = this.productTitle() || '';
     if (this.defaultPrice()) {
       this.salePrice = this.defaultPrice() || '';
@@ -789,7 +783,7 @@ export class ProductMarkSoldModalComponent implements OnInit, OnDestroy {
       payload: {
         product_id: this.productId(),
         folder_id: this.folderId(),
-        sku: this.sku.trim() || this.productCode(),
+        sku: this.productCode(),
         product_title_snapshot: this.productDetail.trim() || null,
         marketplace_id: marketplaceId,
         marketplace_name: marketplaceName,
