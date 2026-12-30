@@ -331,6 +331,9 @@ function currentLocalDateTimeInput(): string {
     </div>
   `,
   styles: [`
+    :host {
+      display: contents;
+    }
     .sold-backdrop {
       position: fixed;
       inset: 0;
@@ -344,26 +347,28 @@ function currentLocalDateTimeInput(): string {
     }
     .sold-modal {
       width: 100%;
-      max-width: 540px;
-      max-height: 92vh;
-      overflow-y: auto;
+      max-width: 520px;
+      max-height: 90vh;
+      max-height: 90dvh;
+      overflow: hidden;
       background: var(--bg-surface);
-      border-radius: var(--radius-xl);
-      padding: 1.15rem 1.25rem;
+      border-radius: var(--radius-lg);
       box-shadow: var(--shadow-md);
       display: flex;
       flex-direction: column;
-      gap: 0.75rem;
     }
     .sold-head {
       display: flex;
       align-items: center;
       justify-content: space-between;
       gap: 0.75rem;
+      padding: 1rem 1.2rem 0.8rem;
+      border-bottom: 1px solid var(--border-subtle);
+      flex-shrink: 0;
     }
     .sold-head h3 {
       margin: 0;
-      font-size: 1.12rem;
+      font-size: 1.1rem;
       font-weight: 800;
       color: var(--text-primary);
     }
@@ -376,8 +381,16 @@ function currentLocalDateTimeInput(): string {
       border-radius: var(--radius-pill);
       cursor: pointer;
       flex-shrink: 0;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
     }
     .sold-body {
+      flex: 1;
+      min-height: 0;
+      overflow-y: auto;
+      overflow-x: hidden;
+      padding: 0.25rem 1.2rem 0.9rem;
       display: flex;
       flex-direction: column;
       gap: 0;
@@ -385,12 +398,13 @@ function currentLocalDateTimeInput(): string {
     .form-section {
       display: flex;
       flex-direction: column;
-      gap: 0.6rem;
-      padding: 0.95rem 0;
+      gap: 0.55rem;
+      padding: 0.9rem 0;
       border-top: 1px solid var(--border-subtle);
+      min-width: 0;
     }
     .form-section:first-child {
-      padding-top: 0.2rem;
+      padding-top: 0.55rem;
       border-top: none;
     }
     .section-title {
@@ -409,8 +423,9 @@ function currentLocalDateTimeInput(): string {
     .photo-block {
       display: flex;
       flex-direction: column;
-      align-items: flex-start;
+      align-items: stretch;
       gap: 0.65rem;
+      min-width: 0;
     }
     .photo-actions {
       display: flex;
@@ -477,6 +492,7 @@ function currentLocalDateTimeInput(): string {
       display: grid;
       grid-template-columns: repeat(2, minmax(0, 1fr));
       gap: 0.68rem;
+      min-width: 0;
     }
     .field {
       display: flex;
@@ -485,12 +501,15 @@ function currentLocalDateTimeInput(): string {
       font-size: 0.78rem;
       font-weight: 600;
       color: var(--text-secondary);
+      min-width: 0;
     }
     .field-wide {
       grid-column: 1 / -1;
     }
     .field-input {
       width: 100%;
+      max-width: 100%;
+      min-width: 0;
       padding: 0.56rem 0.76rem;
       border-radius: var(--radius-md);
       border: 1px solid var(--border-color);
@@ -498,6 +517,8 @@ function currentLocalDateTimeInput(): string {
       color: var(--text-primary);
       font-size: 0.88rem;
       outline: none;
+      -webkit-appearance: none;
+      appearance: none;
     }
     .field-input:focus {
       border-color: var(--brand);
@@ -506,6 +527,7 @@ function currentLocalDateTimeInput(): string {
       display: flex;
       align-items: center;
       gap: 0.6rem;
+      min-width: 0;
     }
     .label-file-btn {
       width: 100%;
@@ -558,9 +580,10 @@ function currentLocalDateTimeInput(): string {
       align-items: center;
       justify-content: space-between;
       gap: 0.65rem;
-      flex-wrap: wrap;
-      padding-top: 0.85rem;
+      padding: 0.85rem 1.2rem;
       border-top: 1px solid var(--border-subtle);
+      background: var(--bg-surface);
+      flex-shrink: 0;
     }
     .link-only-sold {
       border: none;
@@ -593,9 +616,14 @@ function currentLocalDateTimeInput(): string {
       }
       .sold-modal {
         max-width: 100%;
-        max-height: 92vh;
+        max-height: 92dvh;
         border-radius: var(--radius-lg) var(--radius-lg) 0 0;
-        padding: 1rem 0.95rem calc(1.35rem + env(safe-area-inset-bottom));
+      }
+      .sold-head {
+        padding: 0.9rem 1rem 0.75rem;
+      }
+      .sold-body {
+        padding: 0.2rem 1rem 0.9rem;
       }
       .photo-actions {
         width: 100%;
@@ -606,6 +634,20 @@ function currentLocalDateTimeInput(): string {
       }
       .form-grid {
         grid-template-columns: 1fr;
+      }
+      .sold-footer {
+        flex-direction: column-reverse;
+        align-items: stretch;
+        gap: 0.55rem;
+        padding: 0.8rem 1rem calc(1rem + env(safe-area-inset-bottom));
+      }
+      .footer-right {
+        display: grid;
+        grid-template-columns: 1fr 1.4fr;
+        gap: 0.55rem;
+      }
+      .link-only-sold {
+        text-align: center;
       }
     }
   `],
