@@ -106,9 +106,21 @@
     </div>
   </section>
 
-  <!-- 3. Detalles -->
+  <!-- 3. Detalle del producto -->
   <section class="form-section">
-    <span class="section-title">Detalles</span>
+    <span class="section-title">Detalle de la prenda / producto</span>
+    <input
+      type="text"
+      class="field-input"
+      name="productDetail"
+      [(ngModel)]="productDetail"
+      placeholder="Ej. Sudadera azul talla M"
+    />
+  </section>
+
+  <!-- 4. Datos de la venta -->
+  <section class="form-section">
+    <span class="section-title">Datos de la venta</span>
 
     <div class="details-grid">
       <label class="field">

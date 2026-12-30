@@ -83,6 +83,7 @@ export class SaleCreateFormComponent implements OnDestroy {
   readonly labelIsPdf = signal(false);
 
   sku = '';
+  productDetail = '';
   sellerUserId = '';
   channelChoice = 'name:Vinted';
   customMarketplaceName = '';
@@ -159,6 +160,9 @@ export class SaleCreateFormComponent implements OnDestroy {
           this.lookingUpSku.set(false);
           if (res.found && res.base_price && !this.salePrice) {
             this.salePrice = res.base_price;
+          }
+          if (res.found && res.product_title && !this.productDetail.trim()) {
+            this.productDetail = res.product_title;
           }
         },
         error: () => {
@@ -238,7 +242,7 @@ export class SaleCreateFormComponent implements OnDestroy {
       payload: {
         sku: this.sku.trim() || null,
         product_id: match?.found ? match.product_id : null,
-        product_title_snapshot: null,
+        product_title_snapshot: this.productDetail.trim() || null,
         marketplace_id: marketplaceId,
         marketplace_name: marketplaceName,
         seller_user_id: this.sellerUserId || null,
