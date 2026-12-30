@@ -35,6 +35,13 @@ export type UnifiedPhotoTile =
   | { kind: 'saved'; key: string; photo: Photo }
   | { kind: 'pending'; key: string; pending: PendingPhotoUpload };
 
+interface FolderDraftFields {
+  groupLabel: string;
+  title: string;
+  description: string;
+  price: string;
+}
+
 @Injectable()
 export class ProductDetailStore {
   readonly auth = inject(AuthService);
@@ -190,6 +197,8 @@ export class ProductDetailStore {
     notes: '',
   };
   private lastSavedDraftSnapshot = '';
+  private lastSavedProductSnapshot = '';
+  private readonly folderDrafts = new Map<string, FolderDraftFields>();
 
   readonly lightboxPhotos = signal<Photo[] | null>(null);
   readonly lightboxStartIndex = signal(0);
@@ -400,6 +409,9 @@ export class ProductDetailStore {
     this.materializingPromise = null;
     this.materializedGroupMap.clear();
     this.activeIngestPromises.clear();
+    this.folderDrafts.clear();
+    this.lastSavedDraftSnapshot = '';
+    this.lastSavedProductSnapshot = '';
   }
 
   private openVirtualDraftImmediately(draftId: string, draftEntries: IngestingPhotoDraft[]): void {
@@ -467,68 +479,103 @@ export class ProductDetailStore {
     draftGroupId: string
   ): Promise<ProductDetail | null> {
     try {
-      const snapshotAtCreate = this.buildFichaSnapshot();
+      this.stashActiveFolderDraft();
       const initialCode = this.fichaDraft.code.trim() || null;
       const initialSize = this.fichaDraft.size.trim() || null;
       const initialBrand = this.fichaDraft.brand.trim() || null;
       const initialNotes = this.fichaDraft.notes.trim() || null;
-      const initialLabel = this.fichaDraft.groupLabel.trim() || null;
-      const initialTitle = this.fichaDraft.title.trim();
-      const initialDesc = this.fichaDraft.description.trim();
-      const initialPrice =
-        this.fichaDraft.price !== '' && this.fichaDraft.price !== null
-          ? String(this.fichaDraft.price).trim() || null
-          : null;
+
+      const draftFolders = this.groups().filter((f) => f.id.startsWith('draft-'));
+      const firstFolderDraft = draftFolders[0]
+        ? this.effectiveFolderDraft(draftFolders[0])
+        : {
+            groupLabel: this.fichaDraft.groupLabel,
+            title: this.fichaDraft.title,
+            description: this.fichaDraft.description,
+            price: String(this.fichaDraft.price ?? ''),
+          };
+      const initialBasePrice =
+        String(firstFolderDraft.price ?? '').trim() ||
+        String(this.fichaDraft.price ?? '').trim() ||
+        null;
 
       const createdGarment = await firstValueFrom(
         this.catalog.createProduct({
           code: initialCode,
           size: initialSize,
           brand: initialBrand,
-          base_price: initialPrice,
+          base_price: initialBasePrice,
           notes: initialNotes,
         })
       );
-      const realGroup = await firstValueFrom(
-        this.catalog.createFolder(createdGarment.id, {
-          label: initialLabel,
-          title: initialTitle,
-          description: initialDesc,
-          price: initialPrice ?? '0.00',
-        })
-      );
+
+      const activeBefore = this.activeGroupId();
+      const idMap = new Map<string, string>();
+      const realFolders: Folder[] = [];
+
+      for (const df of draftFolders) {
+        const fd = this.effectiveFolderDraft(df);
+        const cleanPrice = String(fd.price ?? '').trim();
+        const createdFolder = await firstValueFrom(
+          this.catalog.createFolder(createdGarment.id, {
+            label: fd.groupLabel.trim() || null,
+            title: fd.title.trim(),
+            description: fd.description.trim(),
+            price: cleanPrice || '0.00',
+          })
+        );
+        idMap.set(df.id, createdFolder.id);
+        this.materializedGroupMap.set(df.id, createdFolder.id);
+        this.folderDrafts.delete(df.id);
+        realFolders.push(createdFolder);
+      }
+
+      if (realFolders.length === 0) {
+        const cleanPrice = String(this.fichaDraft.price ?? '').trim();
+        const fallbackFolder = await firstValueFrom(
+          this.catalog.createFolder(createdGarment.id, {
+            label: this.fichaDraft.groupLabel.trim() || null,
+            title: this.fichaDraft.title.trim(),
+            description: this.fichaDraft.description.trim(),
+            price: cleanPrice || '0.00',
+          })
+        );
+        idMap.set(draftGroupId, fallbackFolder.id);
+        this.materializedGroupMap.set(draftGroupId, fallbackFolder.id);
+        this.folderDrafts.delete(draftGroupId);
+        realFolders.push(fallbackFolder);
+      }
 
       const materialized: ProductDetail = {
         ...createdGarment,
-        folders: [realGroup],
-        folders_total: 1,
-        total_folders_count: 1,
-        available_folders_count: 1,
+        folders: realFolders,
+        folders_total: realFolders.length,
+        total_folders_count: realFolders.length,
+        available_folders_count: realFolders.length,
       };
 
-      this.materializedGroupMap.set(draftGroupId, realGroup.id);
       this.garment.set(materialized);
-      this.groups.update((list) =>
-        list.map((g) => (g.id === draftGroupId ? realGroup : g))
-      );
-      if (this.activeGroupId() === draftGroupId) {
-        this.activeGroupId.set(realGroup.id);
-      }
+      this.groups.set(realFolders);
+      const mappedActive = activeBefore ? idMap.get(activeBefore) : null;
+      this.activeGroupId.set(mappedActive || realFolders[0].id);
 
       this.pendingUploads.update((prev) =>
-        prev.map((p) => (p.folderId === draftGroupId ? { ...p, folderId: realGroup.id } : p))
+        prev.map((p) =>
+          p.folderId && idMap.has(p.folderId) ? { ...p, folderId: idMap.get(p.folderId)! } : p
+        )
       );
 
       this.folderOrderMap.update((prev) => {
-        const draftOrder = prev[draftGroupId];
-        if (!draftOrder) return prev;
-        const next = { ...prev };
-        delete next[draftGroupId];
-        next[realGroup.id] = draftOrder;
+        const next: Record<string, string[]> = {};
+        for (const [k, v] of Object.entries(prev)) {
+          next[idMap.get(k) ?? k] = v;
+        }
         return next;
       });
 
-      this.lastSavedDraftSnapshot = snapshotAtCreate;
+      this.loadActiveFolderDraft();
+      this.lastSavedProductSnapshot = this.buildProductSnapshot();
+      this.lastSavedDraftSnapshot = this.buildFichaSnapshot();
       this.currentRouteId = createdGarment.id;
       this.location.replaceState(`/products/${createdGarment.id}`);
       return materialized;
@@ -635,6 +682,10 @@ export class ProductDetailStore {
   }
 
   private applyDetailState(detail: ProductDetail): void {
+    const isInitialLoad = !this.lastSavedProductSnapshot;
+    if (!isInitialLoad) {
+      this.stashActiveFolderDraft();
+    }
     this.garment.set(detail);
     this.loosePhotos.set(detail.loose_photos || []);
     this.groups.set(detail.folders || []);
@@ -643,7 +694,11 @@ export class ProductDetailStore {
     if (!currentId || !detail.folders.some((g) => g.id === currentId)) {
       this.activeGroupId.set(detail.folders[0]?.id ?? null);
     }
-    this.syncFichaDraft();
+    if (isInitialLoad) {
+      this.syncFichaDraft();
+    } else {
+      this.loadActiveFolderDraft();
+    }
     this.loading.set(false);
 
     // Si venimos de crear el producto eligiendo fotos desde la galería, las mostramos difuminadas de inmediato y subimos en segundo plano
@@ -658,8 +713,13 @@ export class ProductDetailStore {
     if (this.editingGroupId() && this.editingGroupId() !== grp.id) {
       this.editingGroupId.set(null);
     }
+    if (this.activeGroup()?.id === grp.id) {
+      return;
+    }
+    // Conservar los cambios sin guardar de la pestaña actual antes de cambiar a otra
+    this.stashActiveFolderDraft();
     this.activeGroupId.set(grp.id);
-    this.syncFichaDraft();
+    this.loadActiveFolderDraft();
     this.clearSelection();
   }
 
@@ -695,6 +755,10 @@ export class ProductDetailStore {
       this.groups.update((list) =>
         list.map((g) => (g.id === grp.id ? { ...g, label: cleanLabel } : g))
       );
+      if (this.folderDrafts.has(grp.id)) {
+        const existing = this.folderDrafts.get(grp.id)!;
+        this.folderDrafts.set(grp.id, { ...existing, groupLabel: cleanLabel || '' });
+      }
       if (this.activeGroup()?.id === grp.id) {
         this.fichaDraft.groupLabel = cleanLabel || '';
       }
@@ -708,6 +772,10 @@ export class ProductDetailStore {
         this.catalog.updateFolder(grp.id, { label: cleanLabel })
       );
       this.replaceGroup(updated);
+      if (this.folderDrafts.has(grp.id)) {
+        const existing = this.folderDrafts.get(grp.id)!;
+        this.folderDrafts.set(grp.id, { ...existing, groupLabel: updated.label || '' });
+      }
       if (this.activeGroup()?.id === grp.id) {
         this.fichaDraft.groupLabel = updated.label || '';
         this.lastSavedDraftSnapshot = this.buildFichaSnapshot();
@@ -776,6 +844,7 @@ export class ProductDetailStore {
       );
       this.garment.set(updated);
       this.fichaDraft.code = updated.code || '';
+      this.lastSavedProductSnapshot = this.buildProductSnapshot();
       this.lastSavedDraftSnapshot = this.buildFichaSnapshot();
       this.editingInlineCode.set(false);
       this.toast.success(cleanCode ? `Código #${cleanCode} guardado.` : 'Código quitado.');
@@ -790,24 +859,104 @@ export class ProductDetailStore {
     }
   }
 
-  syncFichaDraft(): void {
+  private serverFolderDraft(grp: Folder | null): FolderDraftFields {
     const g = this.garment();
-    if (!g) return;
-    const grp = this.activeGroup();
-
-    this.fichaDraft = {
+    return {
       groupLabel: grp?.label || '',
       title: grp?.title || '',
       price:
         grp && grp.price && grp.price !== '0.00'
           ? grp.price
-          : g.base_price || '',
+          : g?.base_price || '',
       description: grp?.description || '',
+    };
+  }
+
+  private normalizeFolderDraft(d: FolderDraftFields): string {
+    return JSON.stringify({
+      groupLabel: (d.groupLabel ?? '').trim(),
+      title: (d.title ?? '').trim(),
+      price: String(d.price ?? '').trim(),
+      description: (d.description ?? '').trim(),
+    });
+  }
+
+  private buildProductSnapshot(): string {
+    return JSON.stringify({
+      size: (this.fichaDraft.size ?? '').trim(),
+      code: (this.fichaDraft.code ?? '').trim(),
+      brand: (this.fichaDraft.brand ?? '').trim(),
+      notes: (this.fichaDraft.notes ?? '').trim(),
+    });
+  }
+
+  private currentActiveFolderDraft(): FolderDraftFields {
+    return {
+      groupLabel: this.fichaDraft.groupLabel ?? '',
+      title: this.fichaDraft.title ?? '',
+      price: String(this.fichaDraft.price ?? ''),
+      description: this.fichaDraft.description ?? '',
+    };
+  }
+
+  private stashActiveFolderDraft(): void {
+    const active = this.activeGroup();
+    if (!active) return;
+    const current = this.currentActiveFolderDraft();
+    const server = this.serverFolderDraft(active);
+    if (this.normalizeFolderDraft(current) !== this.normalizeFolderDraft(server)) {
+      this.folderDrafts.set(active.id, current);
+    } else {
+      this.folderDrafts.delete(active.id);
+    }
+  }
+
+  private loadActiveFolderDraft(): void {
+    const grp = this.activeGroup();
+    const source = grp ? (this.folderDrafts.get(grp.id) ?? this.serverFolderDraft(grp)) : this.serverFolderDraft(null);
+    this.fichaDraft.groupLabel = source.groupLabel;
+    this.fichaDraft.title = source.title;
+    this.fichaDraft.price = source.price;
+    this.fichaDraft.description = source.description;
+  }
+
+  private effectiveFolderDraft(grp: Folder): FolderDraftFields {
+    if (this.activeGroup()?.id === grp.id) {
+      return this.currentActiveFolderDraft();
+    }
+    return this.folderDrafts.get(grp.id) ?? this.serverFolderDraft(grp);
+  }
+
+  private isFolderDirty(grp: Folder): boolean {
+    const effective = this.effectiveFolderDraft(grp);
+    const server = this.serverFolderDraft(grp);
+    return this.normalizeFolderDraft(effective) !== this.normalizeFolderDraft(server);
+  }
+
+  private hasUnsavedProductChanges(): boolean {
+    if (!this.lastSavedProductSnapshot) return false;
+    return this.buildProductSnapshot() !== this.lastSavedProductSnapshot;
+  }
+
+  syncFichaDraft(): void {
+    const g = this.garment();
+    if (!g) return;
+    const grp = this.activeGroup();
+    const folderFields = grp
+      ? (this.folderDrafts.get(grp.id) ?? this.serverFolderDraft(grp))
+      : this.serverFolderDraft(null);
+
+    this.fichaDraft = {
+      groupLabel: folderFields.groupLabel,
+      title: folderFields.title,
+      price: folderFields.price,
+      description: folderFields.description,
       size: g.size || '',
       code: g.code || '',
       brand: g.brand || '',
       notes: g.notes || '',
     };
+    this.lastSavedProductSnapshot = this.buildProductSnapshot();
     this.lastSavedDraftSnapshot = this.buildFichaSnapshot();
   }
 
@@ -826,6 +975,11 @@ export class ProductDetailStore {
 
   hasUnsavedFichaChanges(): boolean {
     if (!this.auth.hasPermission('can_edit') || !this.lastSavedDraftSnapshot) return false;
+    if (this.hasUnsavedProductChanges()) return true;
+    const list = this.groups();
+    if (list.length > 0) {
+      return list.some((grp) => this.isFolderDirty(grp));
+    }
     return this.buildFichaSnapshot() !== this.lastSavedDraftSnapshot;
   }
 
@@ -885,7 +1039,9 @@ export class ProductDetailStore {
     const current = this.normalizeCompare(this.fichaDraft.title);
     if (!active || !current) return null;
     const match = this.groups().find(
-      (other) => other.id !== active.id && this.normalizeCompare(other.title) === current
+      (other) =>
+        other.id !== active.id &&
+        this.normalizeCompare(this.effectiveFolderDraft(other).title) === current
     );
     return match ? match.folder_number : null;
   }
@@ -895,7 +1051,9 @@ export class ProductDetailStore {
     const current = this.normalizeCompare(this.fichaDraft.description);
     if (!active || !current) return null;
     const match = this.groups().find(
-      (other) => other.id !== active.id && this.normalizeCompare(other.description) === current
+      (other) =>
+        other.id !== active.id &&
+        this.normalizeCompare(this.effectiveFolderDraft(other).description) === current
     );
     return match ? match.folder_number : null;
   }
@@ -953,18 +1111,33 @@ export class ProductDetailStore {
 
       const effectiveGroupId =
         this.materializedGroupMap.get(requestedGroupId) || requestedGroupId;
+      if (!this.fichaDraft.brand.trim() && res.brand) {
+        this.fichaDraft.brand = res.brand;
+      }
+      if (!this.fichaDraft.size.trim() && res.size) {
+        this.fichaDraft.size = res.size;
+      }
       if (this.activeGroup()?.id === effectiveGroupId) {
         this.fichaDraft.title = res.title || '';
         this.fichaDraft.description = res.description || '';
-        if (!this.fichaDraft.brand.trim() && res.brand) {
-          this.fichaDraft.brand = res.brand;
-        }
-        if (!this.fichaDraft.size.trim() && res.size) {
-          this.fichaDraft.size = res.size;
-        }
+        this.stashActiveFolderDraft();
         this.justSavedFicha.set(false);
+        this.toast.info('✨ Detalles generados. Pulsa "Guardar" cuando quieras guardar y volver al catálogo.');
+      } else {
+        const targetGrp = this.groups().find((item) => item.id === effectiveGroupId) ?? null;
+        if (targetGrp) {
+          const prevDraft = this.folderDrafts.get(effectiveGroupId) ?? this.serverFolderDraft(targetGrp);
+          this.folderDrafts.set(effectiveGroupId, {
+            ...prevDraft,
+            title: res.title || '',
+            description: res.description || '',
+          });
+          this.justSavedFicha.set(false);
+          this.toast.info(
+            `✨ Detalles generados en ${this.groupDisplayName(targetGrp)}. Pulsa "Guardar" para guardar todas las carpetas.`
+          );
+        }
       }
-      this.toast.info('✨ Detalles generados. Pulsa "Guardar" cuando quieras guardar y volver al catálogo.');
     } catch (err: unknown) {
       const detail =
         err instanceof HttpErrorResponse
@@ -1000,7 +1173,10 @@ export class ProductDetailStore {
     this.justSavedFicha.set(false);
 
     try {
-      // 1. Si era un borrador virtual nuevo, crear primero producto + Carpeta 1 con los campos actuales
+      // Guardar en memoria los cambios de la pestaña activa antes de persistir todas las pestañas
+      this.stashActiveFolderDraft();
+
+      // 1. Si era un borrador virtual nuevo, crear primero producto + TODAS las carpetas virtuales con sus cambios
       let wasJustMaterialized = false;
       if (this.garment()?.id.startsWith('draft-')) {
         const draftGroupId = this.groups()[0]?.id;
@@ -1038,56 +1214,68 @@ export class ProductDetailStore {
       // persistir el orden final exacto (1..N) en una sola petición por carpeta afectada.
       await this.persistPendingFolderOrders();
 
-      // 3. Guardar detalles de la carpeta y del producto (solo si cambiaron desde la creación/último guardado)
-      const needsFichaPatch = !wasJustMaterialized || this.hasUnsavedFichaChanges();
-      if (this.auth.hasPermission('can_edit') && needsFichaPatch) {
-        const grp = this.activeGroup();
-        const cleanTitle = this.fichaDraft.title.trim();
-        const cleanDesc = this.fichaDraft.description.trim();
-        const cleanPrice =
-          this.fichaDraft.price !== '' && this.fichaDraft.price !== null
-            ? String(this.fichaDraft.price)
-            : null;
+      // 3. Guardar TODAS las carpetas con cambios sin guardar + datos generales del producto
+      this.stashActiveFolderDraft();
+      const dirtyFolders = this.groups().filter(
+        (folder) => !folder.id.startsWith('draft-') && this.isFolderDirty(folder)
+      );
+      const needsProductPatch =
+        !wasJustMaterialized &&
+        (this.hasUnsavedProductChanges() ||
+          (this.groups().length === 0 && this.hasUnsavedFichaChanges()));
 
-        if (grp) {
+      if (this.auth.hasPermission('can_edit') && (dirtyFolders.length > 0 || needsProductPatch)) {
+        const tasks: Promise<void>[] = [];
+
+        for (const folder of dirtyFolders) {
+          const fd = this.effectiveFolderDraft(folder);
+          const cleanPrice = String(fd.price ?? '').trim();
+          tasks.push(
+            firstValueFrom(
+              this.catalog.updateFolder(folder.id, {
+                label: fd.groupLabel.trim() || null,
+                title: fd.title.trim(),
+                description: fd.description.trim(),
+                price: cleanPrice || '0.00',
+              })
+            ).then((updatedFolder) => {
+              this.replaceGroup(updatedFolder);
+              this.folderDrafts.delete(folder.id);
+            })
+          );
+        }
+
+        const firstGroup = this.groups()[0] ?? null;
+        const firstGroupDirty = firstGroup ? dirtyFolders.some((f) => f.id === firstGroup.id) : false;
+        const firstGroupPrice = firstGroup
+          ? String(this.effectiveFolderDraft(firstGroup).price ?? '').trim()
+          : String(this.fichaDraft.price ?? '').trim();
+        const shouldSyncBasePrice = Boolean(firstGroupPrice) && (firstGroupDirty || !g.base_price);
+
+        if (needsProductPatch || shouldSyncBasePrice) {
           const garmentPatch: UpdateProductRequest = {
             size: this.fichaDraft.size.trim() || null,
             brand: this.fichaDraft.brand.trim() || null,
             notes: this.fichaDraft.notes.trim() || null,
           };
-
-          const isFirstGroup = this.groups()[0]?.id === grp.id;
-          if (cleanPrice && (isFirstGroup || !g.base_price)) {
-            garmentPatch.base_price = cleanPrice;
+          if (this.groups().length === 0) {
+            garmentPatch.description = this.fichaDraft.description.trim() || null;
           }
-
-          const [updatedGroup, updatedGarment] = await Promise.all([
-            firstValueFrom(
-              this.catalog.updateFolder(grp.id, {
-                label: this.fichaDraft.groupLabel.trim() || null,
-                title: cleanTitle,
-                description: cleanDesc,
-                price: cleanPrice ?? '0.00',
-              })
-            ),
-            firstValueFrom(this.catalog.updateProduct(g.id, garmentPatch)),
-          ]);
-          this.replaceGroup(updatedGroup);
-          this.garment.set(updatedGarment);
-        } else {
-          const updatedGarment = await firstValueFrom(
-            this.catalog.updateProduct(g.id, {
-              description: cleanDesc || null,
-              base_price: cleanPrice,
-              size: this.fichaDraft.size.trim() || null,
-              brand: this.fichaDraft.brand.trim() || null,
-              notes: this.fichaDraft.notes.trim() || null,
+          if (shouldSyncBasePrice) {
+            garmentPatch.base_price = firstGroupPrice;
+          }
+          tasks.push(
+            firstValueFrom(this.catalog.updateProduct(g.id, garmentPatch)).then((updatedGarment) => {
+              this.garment.set(updatedGarment);
             })
           );
-          this.garment.set(updatedGarment);
         }
+
+        await Promise.all(tasks);
       }
 
+      this.loadActiveFolderDraft();
+      this.lastSavedProductSnapshot = this.buildProductSnapshot();
       this.lastSavedDraftSnapshot = this.buildFichaSnapshot();
       this.savingFicha.set(false);
       const hasRemainingFailedUploads = this.pendingUploads().length > 0;
@@ -1560,13 +1748,48 @@ export class ProductDetailStore {
 
   // ---------------- PESTAÑAS ESTILO CHROME Y DRAG & DROP ----------------
 
+  private createVirtualDraftFolder(draftProductId: string): Folder {
+    const nowIso = new Date().toISOString();
+    const maxNum = this.groups().reduce((m, f) => Math.max(m, f.folder_number || 0), 0);
+    const nextNum = maxNum + 1;
+    const virtualFolder: Folder = {
+      id: `${draftProductId}-group-${nextNum}`,
+      product_id: draftProductId,
+      folder_number: nextNum,
+      label: null,
+      title: '',
+      description: '',
+      price: '0.00',
+      is_taken: false,
+      taken_by: null,
+      taken_at: null,
+      taken_note: null,
+      times_taken: 0,
+      is_published: false,
+      published_at: null,
+      photos_count: 0,
+      photos: [],
+      deleted_at: null,
+      created_at: nowIso,
+      updated_at: nowIso,
+    };
+    this.groups.update((prev) => [...prev, virtualFolder]);
+    this.selectGroupTab(virtualFolder);
+    return virtualFolder;
+  }
+
   async createFolderAndActivate(): Promise<void> {
     if (this.creatingGroup()) return;
     if (this.materializingPromise) {
       await this.materializingPromise;
     }
     const g = this.garment();
-    if (!g || g.id.startsWith('draft-')) return;
+    if (!g) return;
+    if (g.id.startsWith('draft-')) {
+      const created = this.createVirtualDraftFolder(g.id);
+      this.toast.info(`Pestaña Carpeta ${created.folder_number} abierta.`);
+      return;
+    }
     this.creatingGroup.set(true);
     this.catalog.createFolder(g.id, {}).subscribe({
       next: (created) => {
@@ -1599,6 +1822,16 @@ export class ProductDetailStore {
     this.draggedPendingTempId = null;
 
     if (!droppedFiles.length && !movedIds.length && !movedPendingTempId) return;
+
+    if (g.id.startsWith('draft-')) {
+      const created = this.createVirtualDraftFolder(g.id);
+      if (droppedFiles.length) {
+        this.uploadFilesToTarget(droppedFiles, created);
+      } else if (movedPendingTempId) {
+        this.movePendingPhotoToFolder(movedPendingTempId, created);
+      }
+      return;
+    }
 
     this.catalog.createFolder(g.id, {}).subscribe({
       next: (created) => {
@@ -1936,7 +2169,14 @@ export class ProductDetailStore {
       await this.materializingPromise;
     }
     const g = this.garment();
-    if (!g || g.id.startsWith('draft-')) return;
+    if (!g) return;
+    if (g.id.startsWith('draft-')) {
+      const created = this.createVirtualDraftFolder(g.id);
+      if (pendingTempId) {
+        this.movePendingPhotoToFolder(pendingTempId, created);
+      }
+      return;
+    }
     const ids = photoIds ? [...photoIds] : [];
     this.creatingGroup.set(true);
     this.catalog.createFolder(g.id, {}).subscribe({
@@ -2632,10 +2872,12 @@ export class ProductDetailStore {
     }
     this.catalog.trashFolder(grp.id).subscribe({
       next: () => {
+        this.folderDrafts.delete(grp.id);
         const remaining = this.groups().filter((item) => item.id !== grp.id);
         this.groups.set(remaining);
         if (this.activeGroupId() === grp.id) {
           this.activeGroupId.set(remaining[0]?.id ?? null);
+          this.loadActiveFolderDraft();
         }
       },
     });
