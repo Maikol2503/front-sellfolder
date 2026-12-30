@@ -1,0 +1,584 @@
+<div class="team-page">
+  <header class="page-head">
+    <div class="head-left">
+      <h1>Invitados</h1>
+      <span class="count-pill">{{ members().length }} con acceso</span>
+      @if (pendingInvitesCount() > 0) {
+        <span class="count-pill count-pill-accent">{{ pendingInvitesCount() }} pendientes</span>
+      }
+    </div>
+  </header>
+
+  <!-- Pestañas exclusivas para móvil: una pestaña para cada sección -->
+  <nav class="mobile-tabs-bar" aria-label="Secciones de invitados">
+    <button
+      type="button"
+      class="mobile-tab-btn"
+      [class.is-active]="mobileTab() === 'members'"
+      (click)="mobileTab.set('members')"
+    >
+      <span>Con acceso</span>
+      <span class="tab-badge">{{ members().length }}</span>
+    </button>
+
+    <button
+      type="button"
+      class="mobile-tab-btn"
+      [class.is-active]="mobileTab() === 'invite'"
+      (click)="mobileTab.set('invite')"
+    >
+      <span>＋ Invitar</span>
+    </button>
+
+    <button
+      type="button"
+      class="mobile-tab-btn"
+      [class.is-active]="mobileTab() === 'invites'"
+      (click)="mobileTab.set('invites')"
+    >
+      <span>Enviadas</span>
+      <span class="tab-badge" [class.tab-badge-accent]="pendingInvitesCount() > 0">
+        {{ invitations().length }}
+      </span>
+    </button>
+  </nav>
+
+  <div class="team-grid">
+    <!-- COLUMNA IZQUIERDA (PC) / PESTAÑA "INVITAR" (MÓVIL) -->
+    <section
+      class="panel-section invite-panel"
+      [class.mobile-tab-hidden]="mobileTab() !== 'invite'"
+    >
+      <div class="panel-head">
+        <h2>Invitar por correo</h2>
+        <p>
+          El invitado recibirá un correo para asignar su contraseña y entrar a este espacio.
+        </p>
+      </div>
+
+      <form class="invite-form" (submit)="onCreateInvitation($event)">
+        <div class="form-field">
+          <label for="guestLabel">Nombre del invitado</label>
+          <input
+            id="guestLabel"
+            type="text"
+            class="input"
+            name="label"
+            [(ngModel)]="label"
+            placeholder="Ej. Laura, Juan..."
+            maxlength="80"
+          />
+        </div>
+
+        <div class="form-field">
+          <label for="guestEmail">Correo electrónico *</label>
+          <input
+            id="guestEmail"
+            type="email"
+            class="input"
+            name="invitedEmail"
+            [(ngModel)]="invitedEmail"
+            placeholder="invitado@correo.com"
+            required
+          />
+        </div>
+
+        <div class="checks-box">
+          @if (roleTemplates().length > 0) {
+            <div class="checks-title">Rol rápido (1 clic)</div>
+            <div class="role-templates-row">
+              @for (role of roleTemplates(); track role.id) {
+                <button
+                  type="button"
+                  class="role-pill-btn"
+                  [class.role-pill-active]="matchesRole(createScopes(), role)"
+                  [title]="role.description || role.name"
+                  (click)="applyRoleToCreate(role)"
+                >
+                  {{ role.name }}
+                </button>
+              }
+            </div>
+          }
+
+          <div class="checks-title checks-subhead">
+            Permisos individuales
+            <span class="mini-pill">{{ createScopes().length }}</span>
+          </div>
+
+          <div class="checks-list">
+            @for (opt of visibleScopeOptions(); track opt.code) {
+              <label class="check-item">
+                <input
+                  type="checkbox"
+                  [checked]="hasInSet(createScopes(), opt.code)"
+                  [disabled]="!canGrantScope(opt.code)"
+                  (change)="onToggleCreateScope(opt.code, $event)"
+                />
+                <span>{{ opt.fullLabel }}</span>
+              </label>
+            }
+          </div>
+        </div>
+
+        <button
+          type="submit"
+          class="btn btn-primary full-btn"
+          [disabled]="creatingInvite() || !isValidEmail(invitedEmail)"
+        >
+          @if (creatingInvite()) {
+            <span class="sf-spinner sf-spinner-xs"></span>
+          }
+          <span>
+            {{ creatingInvite() ? 'Enviando correo...' : '✉️ Enviar invitación por correo' }}
+          </span>
+        </button>
+      </form>
+
+      @if (deliveryFeedback(); as fb) {
+        <div class="mail-feedback" [class.mail-feedback-warn]="!fb.sent">
+          <strong>{{ fb.title }}</strong>
+          @if (fb.note) {
+            <p>{{ fb.note }}</p>
+          }
+        </div>
+      }
+    </section>
+
+    <!-- COLUMNA DERECHA (PC): DOS SECCIONES DESPLEGABLES / EN MÓVIL CADA UNA ES SU PROPIA PESTAÑA -->
+    <div class="right-stack">
+      <!-- PERSONAS CON ACCESO -->
+      <section
+        class="panel-section accordion-panel"
+        [class.mobile-tab-hidden]="mobileTab() !== 'members'"
+      >
+        <button
+          type="button"
+          class="section-toggle-btn"
+          [class.is-open]="membersSectionOpen()"
+          [attr.aria-expanded]="membersSectionOpen()"
+          (click)="membersSectionOpen.set(!membersSectionOpen())"
+        >
+          <div class="section-toggle-text">
+            <div class="section-title-row">
+              <h2>Personas con acceso</h2>
+              <span class="mini-pill">{{ members().length }}</span>
+            </div>
+            <p>Toca una persona para desplegar sus permisos y acciones.</p>
+          </div>
+          <svg
+            class="chevron-icon section-toggle-chevron"
+            width="18"
+            height="18"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2.2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <path d="m6 9 6 6 6-6" />
+          </svg>
+        </button>
+
+        <div
+          class="section-accordion-body"
+          [class.is-desktop-collapsed]="!membersSectionOpen()"
+        >
+          @if (members().length > 3) {
+            <div class="search-row">
+              <span class="search-icon" aria-hidden="true">🔍</span>
+              <input
+                type="search"
+                class="search-input"
+                placeholder="Buscar persona por nombre o correo..."
+                [value]="memberSearch()"
+                (input)="onMemberSearchInput($event)"
+              />
+              @if (memberSearch()) {
+                <button
+                  type="button"
+                  class="search-clear"
+                  aria-label="Limpiar búsqueda"
+                  (click)="memberSearch.set('')"
+                >
+                  ✕
+                </button>
+              }
+            </div>
+          }
+
+          @if (loadingMembers()) {
+            <div class="sf-page-loader">
+              <span class="sf-spinner sf-spinner-dark"></span>
+            </div>
+          } @else if (filteredMembers().length === 0) {
+            <div class="empty-msg">
+              {{ memberSearch() ? 'No hay resultados para esa búsqueda.' : 'Aún no hay personas con acceso.' }}
+            </div>
+          } @else {
+            <div class="items-list">
+              @for (m of filteredMembers(); track m.id) {
+                <div
+                  class="item-card"
+                  [class.item-paused]="!m.is_active"
+                  [class.is-expanded]="isMemberExpanded(m.id)"
+                >
+                  <button
+                    type="button"
+                    class="item-summary-btn"
+                    [attr.aria-expanded]="isMemberExpanded(m.id)"
+                    (click)="toggleMemberExpanded(m.id)"
+                  >
+                    <div class="member-identity">
+                      <div class="member-avatar">{{ initials(m.user.full_name) }}</div>
+                      <div class="member-meta">
+                        <div class="member-name-row">
+                          <span class="member-name">{{ m.user.full_name }}</span>
+                          @if (m.is_owner) {
+                            <span class="badge badge-success">Propietario</span>
+                          } @else if (!m.is_active) {
+                            <span class="badge badge-warning">Pausado</span>
+                          }
+                        </div>
+                        <span class="member-email">{{ m.user.email }}</span>
+                      </div>
+                    </div>
+
+                    <div class="summary-right">
+                      <span class="summary-tag">{{ memberSummaryLabel(m) }}</span>
+                      <svg
+                        class="chevron-icon"
+                        width="16"
+                        height="16"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="2.2"
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                        aria-hidden="true"
+                      >
+                        <path d="m6 9 6 6 6-6" />
+                      </svg>
+                    </div>
+                  </button>
+
+                  @if (isMemberExpanded(m.id)) {
+                    <div class="item-detail-body">
+                      @if (m.is_owner) {
+                        <div class="owner-perms-note">
+                          Control total permanente del espacio, productos, carpetas, ventas,
+                          envíos, papelera definitiva y configuración.
+                        </div>
+                      } @else {
+                        @if (canModifyMember(m)) {
+                          <div class="detail-actions-row">
+                            <button
+                              type="button"
+                              class="btn btn-secondary btn-xs"
+                              [disabled]="savingMemberId() === m.id"
+                              (click)="toggleMemberActive(m)"
+                            >
+                              {{ m.is_active ? '⏸ Pausar acceso' : '▶ Reactivar acceso' }}
+                            </button>
+                            <button
+                              type="button"
+                              class="btn btn-danger btn-xs"
+                              [disabled]="savingMemberId() === m.id"
+                              (click)="removeMember(m)"
+                            >
+                              Quitar acceso
+                            </button>
+                          </div>
+                        }
+
+                        @if (canModifyMember(m) && roleTemplates().length > 0) {
+                          <div class="role-templates-row role-templates-inline">
+                            <span class="role-row-label">Rol rápido:</span>
+                            @for (role of roleTemplates(); track role.id) {
+                              <button
+                                type="button"
+                                class="role-pill-btn role-pill-sm"
+                                [class.role-pill-active]="matchesRole(memberScopes(m), role)"
+                                [disabled]="savingMemberId() === m.id"
+                                [title]="role.description || role.name"
+                                (click)="applyRoleToMember(m, role)"
+                              >
+                                {{ role.name }}
+                              </button>
+                            }
+                          </div>
+                        }
+
+                        <div class="perm-pills-grid">
+                          @for (opt of scopeOptionsForMember(m); track opt.code) {
+                            <label
+                              class="perm-chip"
+                              [class.chip-on]="hasInSet(memberScopes(m), opt.code)"
+                            >
+                              <input
+                                type="checkbox"
+                                [checked]="hasInSet(memberScopes(m), opt.code)"
+                                [disabled]="
+                                  !canModifyMember(m) ||
+                                  (!hasInSet(memberScopes(m), opt.code) && !canGrantScope(opt.code)) ||
+                                  (opt.ownerOnly && !auth.isOwner()) ||
+                                  savingMemberId() === m.id
+                                "
+                                (change)="onToggleMemberScope(m, opt.code, $event)"
+                              />
+                              <span>{{ opt.shortLabel }}</span>
+                            </label>
+                          }
+                        </div>
+                      }
+                    </div>
+                  }
+                </div>
+              }
+            </div>
+          }
+        </div>
+      </section>
+
+      <!-- INVITACIONES ENVIADAS POR CORREO -->
+      <section
+        class="panel-section accordion-panel"
+        [class.mobile-tab-hidden]="mobileTab() !== 'invites'"
+      >
+        <button
+          type="button"
+          class="section-toggle-btn"
+          [class.is-open]="invitesSectionOpen()"
+          [attr.aria-expanded]="invitesSectionOpen()"
+          (click)="invitesSectionOpen.set(!invitesSectionOpen())"
+        >
+          <div class="section-toggle-text">
+            <div class="section-title-row">
+              <h2>Invitaciones enviadas</h2>
+              <span class="mini-pill">{{ invitations().length }}</span>
+              @if (pendingInvitesCount() > 0) {
+                <span class="mini-pill mini-pill-accent">{{ pendingInvitesCount() }} pendientes</span>
+              }
+            </div>
+            <p>Reenvía, cancela o ajusta permisos de las invitaciones pendientes.</p>
+          </div>
+          <svg
+            class="chevron-icon section-toggle-chevron"
+            width="18"
+            height="18"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2.2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <path d="m6 9 6 6 6-6" />
+          </svg>
+        </button>
+
+        <div
+          class="section-accordion-body"
+          [class.is-desktop-collapsed]="!invitesSectionOpen()"
+        >
+          @if (invitations().length > 0) {
+            <div class="invite-filters-row">
+              <button
+                type="button"
+                class="filter-chip"
+                [class.is-active]="inviteFilter() === 'all'"
+                (click)="inviteFilter.set('all')"
+              >
+                Todas ({{ invitations().length }})
+              </button>
+              <button
+                type="button"
+                class="filter-chip"
+                [class.is-active]="inviteFilter() === 'active'"
+                (click)="inviteFilter.set('active')"
+              >
+                Pendientes ({{ pendingInvitesCount() }})
+              </button>
+              <button
+                type="button"
+                class="filter-chip"
+                [class.is-active]="inviteFilter() === 'history'"
+                (click)="inviteFilter.set('history')"
+              >
+                Historial ({{ invitations().length - pendingInvitesCount() }})
+              </button>
+            </div>
+          }
+
+          @if (loadingInvites()) {
+            <div class="sf-page-loader">
+              <span class="sf-spinner sf-spinner-dark"></span>
+            </div>
+          } @else if (filteredInvitations().length === 0) {
+            <div class="empty-msg">
+              {{
+                inviteFilter() === 'active'
+                  ? 'No hay invitaciones pendientes.'
+                  : inviteFilter() === 'history'
+                    ? 'Aún no hay historial de invitaciones.'
+                    : 'Aún no has enviado invitaciones por correo en este espacio.'
+              }}
+            </div>
+          } @else {
+            <div class="items-list">
+              @for (inv of filteredInvitations(); track inv.id) {
+                <div
+                  class="item-card"
+                  [class.item-paused]="inv.status !== 'active'"
+                  [class.is-expanded]="isInviteExpanded(inv.id)"
+                >
+                  <button
+                    type="button"
+                    class="item-summary-btn"
+                    [attr.aria-expanded]="isInviteExpanded(inv.id)"
+                    (click)="toggleInviteExpanded(inv.id)"
+                  >
+                    <div class="invite-info">
+                      <div class="invite-title-row">
+                        <span class="invite-label">
+                          {{ inv.label || inv.invited_email || 'Invitación por correo' }}
+                        </span>
+                        <span class="badge" [class]="statusBadgeClass(inv.status)">
+                          {{ statusText(inv.status) }}
+                        </span>
+                      </div>
+                      <div class="invite-sub">
+                        @if (inv.invited_email && inv.label) {
+                          <span>{{ inv.invited_email }} · </span>
+                        }
+                        <span>{{ inv.created_at | date: 'dd/MM/yyyy HH:mm' }}</span>
+                      </div>
+                    </div>
+
+                    <div class="summary-right">
+                      @if (inv.status === 'active') {
+                        <span class="summary-tag">{{ inviteSummaryLabel(inv) }}</span>
+                      }
+                      <svg
+                        class="chevron-icon"
+                        width="16"
+                        height="16"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="2.2"
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                        aria-hidden="true"
+                      >
+                        <path d="m6 9 6 6 6-6" />
+                      </svg>
+                    </div>
+                  </button>
+
+                  @if (isInviteExpanded(inv.id)) {
+                    <div class="item-detail-body">
+                      @if (inv.accepted_at) {
+                        <div class="invite-meta-note">
+                          Aceptada el {{ inv.accepted_at | date: 'dd/MM/yyyy HH:mm' }}
+                        </div>
+                      }
+
+                      <div class="detail-actions-row">
+                        @if (inv.status === 'active') {
+                          @if (inv.invited_email) {
+                            <button
+                              type="button"
+                              class="btn btn-secondary btn-xs"
+                              [disabled]="savingInviteId() === inv.id"
+                              (click)="resendInvite(inv)"
+                            >
+                              ↻ Reenviar correo
+                            </button>
+                          }
+                          <button
+                            type="button"
+                            class="btn btn-danger btn-xs"
+                            [disabled]="savingInviteId() === inv.id"
+                            (click)="revokeInvite(inv)"
+                          >
+                            Cancelar invitación
+                          </button>
+                        } @else if (auth.isOwner() || !hasInSet(inviteScopes(inv), 'team:manage')) {
+                          @if (inv.status !== 'used' && inv.invited_email) {
+                            <button
+                              type="button"
+                              class="btn btn-secondary btn-xs"
+                              [disabled]="savingInviteId() === inv.id"
+                              (click)="resendInvite(inv)"
+                            >
+                              ↻ Reactivar y reenviar
+                            </button>
+                          }
+                          <button
+                            type="button"
+                            class="btn btn-danger btn-xs"
+                            [disabled]="savingInviteId() === inv.id"
+                            (click)="deleteInvite(inv)"
+                          >
+                            🗑 Quitar del historial
+                          </button>
+                        }
+                      </div>
+
+                      @if (inv.status === 'active') {
+                        @if (canModifyInvite(inv) && roleTemplates().length > 0) {
+                          <div class="role-templates-row role-templates-inline">
+                            <span class="role-row-label">Rol rápido:</span>
+                            @for (role of roleTemplates(); track role.id) {
+                              <button
+                                type="button"
+                                class="role-pill-btn role-pill-sm"
+                                [class.role-pill-active]="matchesRole(inviteScopes(inv), role)"
+                                [disabled]="savingInviteId() === inv.id"
+                                [title]="role.description || role.name"
+                                (click)="applyRoleToInvite(inv, role)"
+                              >
+                                {{ role.name }}
+                              </button>
+                            }
+                          </div>
+                        }
+
+                        <div class="perm-pills-grid">
+                          @for (opt of scopeOptionsForInvite(inv); track opt.code) {
+                            <label
+                              class="perm-chip"
+                              [class.chip-on]="hasInSet(inviteScopes(inv), opt.code)"
+                            >
+                              <input
+                                type="checkbox"
+                                [checked]="hasInSet(inviteScopes(inv), opt.code)"
+                                [disabled]="
+                                  !canModifyInvite(inv) ||
+                                  (!hasInSet(inviteScopes(inv), opt.code) && !canGrantScope(opt.code)) ||
+                                  (opt.ownerOnly && !auth.isOwner()) ||
+                                  savingInviteId() === inv.id
+                                "
+                                (change)="onToggleInviteScope(inv, opt.code, $event)"
+                              />
+                              <span>{{ opt.shortLabel }}</span>
+                            </label>
+                          }
+                        </div>
+                      }
+                    </div>
+                  }
+                </div>
+              }
+            </div>
+          }
+        </div>
+      </section>
+    </div>
+  </div>
+</div>

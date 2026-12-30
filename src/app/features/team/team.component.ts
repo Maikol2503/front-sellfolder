@@ -1,6 +1,6 @@
 import { DatePipe } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 
 import { PermissionScope } from '../../core/models/auth.model';
@@ -77,7 +77,7 @@ const SCOPE_OPTIONS: ScopeOption[] = [
   {
     code: 'fulfillment:view',
     module: 'fulfillment',
-    shortLabel: 'Ver empaquetado',
+    shortLabel: 'Ver envíos',
     fullLabel: 'Ver cola de empaquetado y envíos',
   },
   {
@@ -122,753 +122,8 @@ const VIEW_TO_DEPENDENTS: Partial<Record<PermissionScope, PermissionScope[]>> = 
   selector: 'app-team',
   standalone: true,
   imports: [FormsModule, DatePipe],
-  template: `
-    <div class="team-page">
-      <header class="page-head">
-        <div class="head-left">
-          <h1>Invitados del espacio</h1>
-          <span class="count-pill">{{ members().length }} con acceso</span>
-        </div>
-      </header>
-
-      <div class="team-grid">
-        <!-- COLUMNA IZQUIERDA: ENVIAR INVITACIÓN EXCLUSIVAMENTE POR CORREO -->
-        <section class="invite-panel card">
-          <div class="panel-head">
-            <h2>Invitar por correo electrónico</h2>
-            <p>
-              El invitado recibirá un correo con un botón para asignar su contraseña personal y
-              entrar directamente a este espacio de trabajo.
-            </p>
-          </div>
-
-          <form class="invite-form" (submit)="onCreateInvitation($event)">
-            <div class="form-field">
-              <label for="guestLabel">Nombre del invitado</label>
-              <input
-                id="guestLabel"
-                type="text"
-                class="input"
-                name="label"
-                [(ngModel)]="label"
-                placeholder="Ej. Laura, Juan..."
-                maxlength="80"
-              />
-            </div>
-
-            <div class="form-field">
-              <label for="guestEmail">Correo electrónico del invitado *</label>
-              <input
-                id="guestEmail"
-                type="email"
-                class="input"
-                name="invitedEmail"
-                [(ngModel)]="invitedEmail"
-                placeholder="invitado@correo.com"
-                required
-              />
-            </div>
-
-            <div class="checks-box">
-              <div class="checks-title">Plantillas rápidas de rol (1 clic)</div>
-              @if (roleTemplates().length > 0) {
-                <div class="role-templates-row">
-                  @for (role of roleTemplates(); track role.id) {
-                    <button
-                      type="button"
-                      class="role-pill-btn"
-                      [class.role-pill-active]="matchesRole(createScopes(), role)"
-                      [title]="role.description || role.name"
-                      (click)="applyRoleToCreate(role)"
-                    >
-                      {{ role.name }}
-                    </button>
-                  }
-                </div>
-              }
-
-              <div class="checks-title checks-subhead">Permisos individuales</div>
-
-              @for (opt of visibleScopeOptions(); track opt.code) {
-                <label class="check-item">
-                  <input
-                    type="checkbox"
-                    [checked]="hasInSet(createScopes(), opt.code)"
-                    [disabled]="!canGrantScope(opt.code)"
-                    (change)="onToggleCreateScope(opt.code, $event)"
-                  />
-                  <span>{{ opt.fullLabel }}</span>
-                </label>
-              }
-            </div>
-
-            <button
-              type="submit"
-              class="btn btn-primary full-btn"
-              [disabled]="creatingInvite() || !isValidEmail(invitedEmail)"
-            >
-              @if (creatingInvite()) {
-                <span class="sf-spinner sf-spinner-xs"></span>
-              }
-              <span>
-                {{ creatingInvite() ? 'Enviando correo...' : '✉️ Enviar invitación por correo' }}
-              </span>
-            </button>
-          </form>
-
-          @if (deliveryFeedback(); as fb) {
-            <div class="mail-feedback" [class.mail-feedback-warn]="!fb.sent">
-              <strong>{{ fb.title }}</strong>
-              @if (fb.note) {
-                <p>{{ fb.note }}</p>
-              }
-            </div>
-          }
-        </section>
-
-        <!-- COLUMNA DERECHA: PERSONAS CON ACCESO + INVITACIONES POR CORREO -->
-        <div class="right-stack">
-          <!-- PERSONAS CON ACCESO -->
-          <section class="members-panel card">
-            <div class="panel-head row-between">
-              <div>
-                <h2>Personas con acceso al espacio</h2>
-                <p>
-                  Aplica una plantilla de rol en 1 clic o ajusta permisos individuales en tiempo real.
-                </p>
-              </div>
-            </div>
-
-            @if (loadingMembers()) {
-              <div class="sf-page-loader">
-                <span class="sf-spinner sf-spinner-dark"></span>
-              </div>
-            } @else {
-              <div class="members-list">
-                @for (m of members(); track m.id) {
-                  <div class="member-card" [class.member-paused]="!m.is_active">
-                    <div class="member-top">
-                      <div class="member-identity">
-                        <div class="member-avatar">{{ initials(m.user.full_name) }}</div>
-                        <div class="member-meta">
-                          <div class="member-name-row">
-                            <span class="member-name">{{ m.user.full_name }}</span>
-                            @if (m.is_owner) {
-                              <span class="badge badge-success">Propietario</span>
-                            } @else if (m.is_active) {
-                              <span class="badge badge-neutral">Invitado</span>
-                            } @else {
-                              <span class="badge badge-warning">Acceso pausado</span>
-                            }
-                          </div>
-                          <span class="member-email">{{ m.user.email }}</span>
-                        </div>
-                      </div>
-
-                      @if (canModifyMember(m)) {
-                        <div class="member-actions">
-                          <button
-                            type="button"
-                            class="btn btn-secondary btn-xs"
-                            [disabled]="savingMemberId() === m.id"
-                            (click)="toggleMemberActive(m)"
-                          >
-                            {{ m.is_active ? '⏸ Pausar' : '▶ Reactivar' }}
-                          </button>
-                          <button
-                            type="button"
-                            class="btn btn-danger btn-xs"
-                            [disabled]="savingMemberId() === m.id"
-                            (click)="removeMember(m)"
-                          >
-                            Quitar
-                          </button>
-                        </div>
-                      }
-                    </div>
-
-                    @if (m.is_owner) {
-                      <div class="owner-perms-note">
-                        Control total permanente del espacio, productos, carpetas, ventas,
-                        empaquetado, papelera definitiva y configuración.
-                      </div>
-                    } @else {
-                      @if (canModifyMember(m) && roleTemplates().length > 0) {
-                        <div class="role-templates-row role-templates-inline">
-                          <span class="role-row-label">Rol rápido:</span>
-                          @for (role of roleTemplates(); track role.id) {
-                            <button
-                              type="button"
-                              class="role-pill-btn role-pill-sm"
-                              [class.role-pill-active]="matchesRole(memberScopes(m), role)"
-                              [disabled]="savingMemberId() === m.id"
-                              [title]="role.description || role.name"
-                              (click)="applyRoleToMember(m, role)"
-                            >
-                              {{ role.name }}
-                            </button>
-                          }
-                        </div>
-                      }
-
-                      <div class="perm-pills-grid">
-                        @for (opt of scopeOptionsForMember(m); track opt.code) {
-                          <label
-                            class="perm-chip"
-                            [class.chip-on]="hasInSet(memberScopes(m), opt.code)"
-                          >
-                            <input
-                              type="checkbox"
-                              [checked]="hasInSet(memberScopes(m), opt.code)"
-                              [disabled]="
-                                !canModifyMember(m) ||
-                                (!hasInSet(memberScopes(m), opt.code) && !canGrantScope(opt.code)) ||
-                                (opt.ownerOnly && !auth.isOwner()) ||
-                                savingMemberId() === m.id
-                              "
-                              (change)="onToggleMemberScope(m, opt.code, $event)"
-                            />
-                            <span>{{ opt.shortLabel }}</span>
-                          </label>
-                        }
-                      </div>
-                    }
-                  </div>
-                }
-              </div>
-            }
-          </section>
-
-          <!-- INVITACIONES POR CORREO -->
-          <section class="invites-history card">
-            <div class="panel-head">
-              <h2>Invitaciones enviadas por correo</h2>
-              <p>
-                Puedes ajustar permisos mientras la invitación está pendiente, reenviar el correo o
-                cancelarla en cualquier momento.
-              </p>
-            </div>
-
-            @if (loadingInvites()) {
-              <div class="sf-page-loader">
-                <span class="sf-spinner sf-spinner-dark"></span>
-              </div>
-            } @else if (invitations().length === 0) {
-              <div class="empty-msg">Aún no has enviado invitaciones por correo en este espacio.</div>
-            } @else {
-              <div class="invites-list">
-                @for (inv of invitations(); track inv.id) {
-                  <div class="invite-card" [class.invite-inactive]="inv.status !== 'active'">
-                    <div class="invite-row-top">
-                      <div class="invite-info">
-                        <div class="invite-title-row">
-                          <span class="invite-label">
-                            {{ inv.label || inv.invited_email || 'Invitación por correo' }}
-                          </span>
-                          <span class="badge" [class]="statusBadgeClass(inv.status)">
-                            {{ statusText(inv.status) }}
-                          </span>
-                        </div>
-                        <div class="invite-sub">
-                          @if (inv.invited_email) {
-                            <span>✉️ {{ inv.invited_email }} · </span>
-                          }
-                          <span>Enviada: {{ inv.created_at | date: 'dd/MM/yyyy HH:mm' }}</span>
-                          @if (inv.accepted_at) {
-                            <span> · Aceptada: {{ inv.accepted_at | date: 'dd/MM/yyyy HH:mm' }}</span>
-                          }
-                        </div>
-                      </div>
-
-                      <div class="invite-actions">
-                        @if (inv.status === 'active') {
-                          @if (inv.invited_email) {
-                            <button
-                              type="button"
-                              class="btn btn-secondary btn-xs"
-                              [disabled]="savingInviteId() === inv.id"
-                              (click)="resendInvite(inv)"
-                            >
-                              ↻ Reenviar correo
-                            </button>
-                          }
-                          <button
-                            type="button"
-                            class="btn btn-danger btn-xs"
-                            [disabled]="savingInviteId() === inv.id"
-                            (click)="revokeInvite(inv)"
-                          >
-                            Cancelar
-                          </button>
-                        } @else if (auth.isOwner() || !hasInSet(inviteScopes(inv), 'team:manage')) {
-                          @if (inv.status !== 'used' && inv.invited_email) {
-                            <button
-                              type="button"
-                              class="btn btn-secondary btn-xs"
-                              [disabled]="savingInviteId() === inv.id"
-                              (click)="resendInvite(inv)"
-                            >
-                              ↻ Reactivar y reenviar
-                            </button>
-                          }
-                          <button
-                            type="button"
-                            class="btn btn-danger btn-xs"
-                            [disabled]="savingInviteId() === inv.id"
-                            (click)="deleteInvite(inv)"
-                          >
-                            🗑 Borrar
-                          </button>
-                        }
-                      </div>
-                    </div>
-
-                    @if (inv.status === 'active') {
-                      @if (canModifyInvite(inv) && roleTemplates().length > 0) {
-                        <div class="role-templates-row role-templates-inline">
-                          <span class="role-row-label">Rol rápido:</span>
-                          @for (role of roleTemplates(); track role.id) {
-                            <button
-                              type="button"
-                              class="role-pill-btn role-pill-sm"
-                              [class.role-pill-active]="matchesRole(inviteScopes(inv), role)"
-                              [disabled]="savingInviteId() === inv.id"
-                              [title]="role.description || role.name"
-                              (click)="applyRoleToInvite(inv, role)"
-                            >
-                              {{ role.name }}
-                            </button>
-                          }
-                        </div>
-                      }
-
-                      <div class="perm-pills-grid">
-                        @for (opt of scopeOptionsForInvite(inv); track opt.code) {
-                          <label
-                            class="perm-chip"
-                            [class.chip-on]="hasInSet(inviteScopes(inv), opt.code)"
-                          >
-                            <input
-                              type="checkbox"
-                              [checked]="hasInSet(inviteScopes(inv), opt.code)"
-                              [disabled]="
-                                !canModifyInvite(inv) ||
-                                (!hasInSet(inviteScopes(inv), opt.code) && !canGrantScope(opt.code)) ||
-                                (opt.ownerOnly && !auth.isOwner()) ||
-                                savingInviteId() === inv.id
-                              "
-                              (change)="onToggleInviteScope(inv, opt.code, $event)"
-                            />
-                            <span>{{ opt.shortLabel }}</span>
-                          </label>
-                        }
-                      </div>
-                    }
-                  </div>
-                }
-              </div>
-            }
-          </section>
-        </div>
-      </div>
-    </div>
-  `,
-  styles: [`
-    .team-page {
-      max-width: 1140px;
-      width: 100%;
-      margin: 0 auto;
-      display: flex;
-      flex-direction: column;
-      gap: 1.25rem;
-    }
-    .page-head {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-    }
-    .head-left {
-      display: flex;
-      align-items: center;
-      gap: 0.7rem;
-    }
-    .head-left h1 {
-      margin: 0;
-      font-size: 1.35rem;
-      font-weight: 700;
-      letter-spacing: -0.02em;
-    }
-    .count-pill {
-      background: var(--bg-subtle);
-      color: var(--text-secondary);
-      font-size: 0.78rem;
-      font-weight: 600;
-      padding: 0.2rem 0.6rem;
-      border-radius: var(--radius-pill);
-    }
-    .team-grid {
-      display: grid;
-      grid-template-columns: 380px minmax(0, 1fr);
-      gap: 1.25rem;
-      align-items: start;
-    }
-    .invite-panel,
-    .members-panel,
-    .invites-history {
-      padding: 0.2rem 0;
-      border: none;
-      box-shadow: none;
-      background: transparent;
-    }
-    .right-stack {
-      display: flex;
-      flex-direction: column;
-      gap: 1.25rem;
-    }
-    .panel-head {
-      margin-bottom: 1rem;
-    }
-    .panel-head h2 {
-      margin: 0 0 0.22rem;
-      font-size: 1.02rem;
-      font-weight: 700;
-    }
-    .panel-head p {
-      margin: 0;
-      font-size: 0.82rem;
-      color: var(--text-muted);
-      line-height: 1.42;
-    }
-    .invite-form {
-      display: flex;
-      flex-direction: column;
-      gap: 0.9rem;
-    }
-    .invite-panel .input {
-      border: 1.5px solid transparent;
-      background: var(--bg-card);
-      border-radius: var(--radius-md);
-      padding: 0.6rem 0.78rem;
-    }
-    .invite-panel .input:focus {
-      background: var(--bg-surface);
-      border-color: var(--brand);
-      box-shadow: none;
-    }
-    .checks-box {
-      background: var(--bg-card);
-      border: none;
-      border-radius: var(--radius-lg);
-      padding: 0.9rem;
-      display: flex;
-      flex-direction: column;
-      gap: 0.55rem;
-    }
-    .checks-title {
-      font-size: 0.74rem;
-      font-weight: 700;
-      text-transform: uppercase;
-      letter-spacing: 0.04em;
-      color: var(--text-muted);
-      margin-bottom: 0.1rem;
-    }
-    .checks-subhead {
-      margin-top: 0.35rem;
-    }
-    .role-templates-row {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: 0.42rem;
-    }
-    .role-templates-inline {
-      margin-bottom: 0.1rem;
-    }
-    .role-row-label {
-      font-size: 0.74rem;
-      font-weight: 600;
-      color: var(--text-muted);
-      margin-right: 0.15rem;
-    }
-    .role-pill-btn {
-      border: none;
-      border-radius: var(--radius-pill);
-      background: var(--bg-surface);
-      color: var(--text-secondary);
-      font-size: 0.78rem;
-      font-weight: 600;
-      padding: 0.34rem 0.75rem;
-      cursor: pointer;
-      transition: background 0.14s ease, color 0.14s ease;
-    }
-    .role-pill-btn:hover:not(:disabled) {
-      background: var(--brand-soft);
-      color: var(--brand-on-soft);
-    }
-    .role-pill-btn.role-pill-active {
-      background: var(--selected-bg);
-      color: var(--selected-text);
-    }
-    .role-pill-btn:disabled {
-      opacity: 0.55;
-      cursor: not-allowed;
-    }
-    .role-pill-sm {
-      font-size: 0.74rem;
-      padding: 0.26rem 0.65rem;
-    }
-    .check-item {
-      display: flex;
-      align-items: flex-start;
-      gap: 0.55rem;
-      font-size: 0.84rem;
-      color: var(--text-primary);
-      cursor: pointer;
-      line-height: 1.35;
-    }
-    .check-item input {
-      margin-top: 0.15rem;
-      accent-color: var(--brand);
-      cursor: pointer;
-    }
-    .full-btn {
-      width: 100%;
-    }
-    .mail-feedback {
-      margin-top: 1rem;
-      padding: 0.85rem 0.95rem;
-      background: var(--success-soft);
-      border: 1px solid var(--success-border);
-      border-radius: var(--radius-md);
-      color: var(--success);
-      font-size: 0.81rem;
-      line-height: 1.42;
-    }
-    .mail-feedback strong {
-      display: block;
-      font-size: 0.83rem;
-    }
-    .mail-feedback p {
-      margin: 0.3rem 0 0;
-    }
-    .mail-feedback-warn {
-      background: var(--warning-soft);
-      border-color: var(--warning-border);
-      color: var(--warning);
-    }
-    .members-list {
-      display: flex;
-      flex-direction: column;
-      gap: 0.85rem;
-    }
-    .member-card {
-      border: none;
-      border-radius: var(--radius-lg);
-      padding: 0.95rem 1rem;
-      display: flex;
-      flex-direction: column;
-      gap: 0.7rem;
-      background: var(--bg-card);
-    }
-    .member-paused {
-      background: var(--bg-app);
-      opacity: 0.78;
-    }
-    .member-top {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 0.75rem;
-      flex-wrap: wrap;
-    }
-    .member-identity {
-      display: flex;
-      align-items: center;
-      gap: 0.7rem;
-    }
-    .member-avatar {
-      width: 36px;
-      height: 36px;
-      border-radius: var(--radius-pill);
-      background: var(--bg-subtle);
-      color: var(--text-primary);
-      font-weight: 700;
-      font-size: 0.8rem;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-    }
-    .member-meta {
-      display: flex;
-      flex-direction: column;
-    }
-    .member-name-row {
-      display: flex;
-      align-items: center;
-      gap: 0.5rem;
-    }
-    .member-name {
-      font-weight: 600;
-      font-size: 0.9rem;
-    }
-    .member-email {
-      font-size: 0.78rem;
-      color: var(--text-muted);
-    }
-    .member-actions {
-      display: flex;
-      align-items: center;
-      gap: 0.4rem;
-    }
-    .btn-xs {
-      padding: 0.34rem 0.65rem;
-      font-size: 0.78rem;
-    }
-    .owner-perms-note {
-      font-size: 0.8rem;
-      color: var(--text-muted);
-      background: var(--bg-surface);
-      padding: 0.5rem 0.75rem;
-      border-radius: var(--radius-md);
-    }
-    .perm-pills-grid {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 0.45rem;
-    }
-    .perm-chip {
-      display: inline-flex;
-      align-items: center;
-      gap: 0.38rem;
-      padding: 0.34rem 0.7rem;
-      border-radius: var(--radius-pill);
-      border: none;
-      background: var(--bg-surface);
-      font-size: 0.78rem;
-      font-weight: 500;
-      color: var(--text-secondary);
-      cursor: pointer;
-      user-select: none;
-    }
-    .perm-chip.chip-on {
-      background: var(--success-soft);
-      color: var(--success);
-      font-weight: 600;
-    }
-    .perm-chip input {
-      margin: 0;
-      accent-color: var(--success);
-      cursor: pointer;
-    }
-    .invites-list {
-      display: flex;
-      flex-direction: column;
-      gap: 0.6rem;
-    }
-    .invite-card {
-      display: flex;
-      flex-direction: column;
-      gap: 0.68rem;
-      padding: 0.9rem 1rem;
-      border: none;
-      border-radius: var(--radius-lg);
-      background: var(--bg-card);
-    }
-    .invite-inactive {
-      background: var(--bg-app);
-      opacity: 0.78;
-    }
-    .invite-row-top {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      flex-wrap: wrap;
-      gap: 0.75rem;
-    }
-    .invite-actions {
-      display: flex;
-      align-items: center;
-      gap: 0.4rem;
-    }
-    .invite-title-row {
-      display: flex;
-      align-items: center;
-      gap: 0.5rem;
-      margin-bottom: 0.18rem;
-    }
-    .invite-label {
-      font-weight: 600;
-      font-size: 0.88rem;
-    }
-    .invite-sub {
-      font-size: 0.77rem;
-      color: var(--text-muted);
-    }
-    .empty-msg {
-      padding: 1.1rem 0;
-      text-align: center;
-      color: var(--text-muted);
-      font-size: 0.86rem;
-    }
-
-    @media (max-width: 1024px) {
-      .team-grid {
-        grid-template-columns: 1fr;
-      }
-    }
-
-    @media (max-width: 980px) {
-      .team-page {
-        background: var(--bg-surface);
-        padding: 0.75rem 0.9rem 2.2rem;
-        min-height: calc(100vh - 54px);
-        gap: 1rem;
-      }
-      .head-left h1 {
-        font-size: 1.15rem;
-      }
-      .invite-panel,
-      .members-panel,
-      .invites-history {
-        border: none;
-        box-shadow: none;
-        background: transparent;
-        padding: 0;
-      }
-      .invite-panel .input {
-        border: 1.5px solid transparent;
-        background: var(--bg-card);
-        border-radius: var(--radius-md);
-        padding: 0.6rem 0.78rem;
-      }
-      .invite-panel .input:focus {
-        background: var(--bg-surface);
-        border-color: var(--brand);
-        box-shadow: none;
-      }
-      .checks-box,
-      .member-card,
-      .invite-card {
-        border: none;
-        border-radius: var(--radius-lg);
-        background: var(--bg-card);
-        padding: 0.85rem;
-      }
-      .owner-perms-note {
-        background: var(--bg-surface);
-        border-radius: var(--radius-md);
-      }
-      .perm-chip {
-        border: none;
-        border-radius: var(--radius-pill);
-        background: var(--bg-surface);
-        padding: 0.34rem 0.68rem;
-      }
-      .perm-chip.chip-on {
-        background: var(--success-soft);
-      }
-    }
-  `],
+  templateUrl: './team.component.html',
+  styleUrl: './team.component.css',
 })
 export class TeamComponent implements OnInit {
   readonly auth = inject(AuthService);
@@ -887,6 +142,37 @@ export class TeamComponent implements OnInit {
     null
   );
 
+  // Organización responsive: pestañas en móvil + desplegables en PC y por tarjeta
+  readonly mobileTab = signal<'members' | 'invite' | 'invites'>('members');
+  readonly membersSectionOpen = signal(true);
+  readonly invitesSectionOpen = signal(false);
+  readonly expandedMemberIds = signal<string[]>([]);
+  readonly expandedInviteIds = signal<string[]>([]);
+  readonly memberSearch = signal('');
+  readonly inviteFilter = signal<'all' | 'active' | 'history'>('all');
+
+  readonly pendingInvitesCount = computed(
+    () => this.invitations().filter((inv) => inv.status === 'active').length
+  );
+
+  readonly filteredMembers = computed(() => {
+    const q = this.memberSearch().trim().toLowerCase();
+    if (!q) return this.members();
+    return this.members().filter(
+      (m) =>
+        m.user.full_name.toLowerCase().includes(q) ||
+        m.user.email.toLowerCase().includes(q)
+    );
+  });
+
+  readonly filteredInvitations = computed(() => {
+    const filter = this.inviteFilter();
+    const list = this.invitations();
+    if (filter === 'active') return list.filter((i) => i.status === 'active');
+    if (filter === 'history') return list.filter((i) => i.status !== 'active');
+    return list;
+  });
+
   // Scopes iniciales por defecto para nuevas invitaciones: ver catálogo y apartar/publicar
   readonly createScopes = signal<PermissionScope[]>(['catalog:view', 'catalog:take']);
 
@@ -897,6 +183,45 @@ export class TeamComponent implements OnInit {
     const initial = this.createScopes().filter((s) => this.canGrantScope(s));
     this.createScopes.set(initial);
     this.loadAll();
+  }
+
+  onMemberSearchInput(event: Event): void {
+    this.memberSearch.set((event.target as HTMLInputElement).value);
+  }
+
+  isMemberExpanded(memberId: string): boolean {
+    return this.expandedMemberIds().includes(memberId);
+  }
+
+  toggleMemberExpanded(memberId: string): void {
+    this.expandedMemberIds.update((list) =>
+      list.includes(memberId) ? list.filter((id) => id !== memberId) : [...list, memberId]
+    );
+  }
+
+  isInviteExpanded(inviteId: string): boolean {
+    return this.expandedInviteIds().includes(inviteId);
+  }
+
+  toggleInviteExpanded(inviteId: string): void {
+    this.expandedInviteIds.update((list) =>
+      list.includes(inviteId) ? list.filter((id) => id !== inviteId) : [...list, inviteId]
+    );
+  }
+
+  memberSummaryLabel(member: TeamMember): string {
+    if (member.is_owner) return 'Control total';
+    const scopes = this.memberScopes(member);
+    const matched = this.roleTemplates().find((r) => this.matchesRole(scopes, r));
+    if (matched) return matched.name;
+    return `${scopes.length} ${scopes.length === 1 ? 'permiso' : 'permisos'}`;
+  }
+
+  inviteSummaryLabel(inv: Invitation): string {
+    const scopes = this.inviteScopes(inv);
+    const matched = this.roleTemplates().find((r) => this.matchesRole(scopes, r));
+    if (matched) return matched.name;
+    return `${scopes.length} ${scopes.length === 1 ? 'permiso' : 'permisos'}`;
   }
 
   isValidEmail(value: string): boolean {
@@ -1056,7 +381,11 @@ export class TeamComponent implements OnInit {
     const targetScopes = role.scopes.filter(
       (s) => this.canGrantScope(s) || this.memberScopes(member).includes(s)
     );
-    this.saveMemberScopes(member, targetScopes, `Rol "${role.name}" aplicado a ${member.user.full_name}.`);
+    this.saveMemberScopes(
+      member,
+      targetScopes,
+      `Rol "${role.name}" aplicado a ${member.user.full_name}.`
+    );
   }
 
   onToggleMemberScope(member: TeamMember, scope: PermissionScope, event: Event): void {
@@ -1167,6 +496,7 @@ export class TeamComponent implements OnInit {
         });
 
         if (created.invitation.status === 'used') {
+          this.membersSectionOpen.set(true);
           this.loadAll();
           this.deliveryFeedback.set({
             sent: created.email_sent,
@@ -1178,6 +508,8 @@ export class TeamComponent implements OnInit {
           this.toast.success('Invitado agregado directamente al espacio.');
           return;
         }
+
+        this.invitesSectionOpen.set(true);
 
         if (created.email_sent) {
           this.deliveryFeedback.set({
@@ -1258,6 +590,7 @@ export class TeamComponent implements OnInit {
       next: () => {
         this.savingMemberId.set(null);
         this.members.update((list) => list.filter((m) => m.id !== member.id));
+        this.expandedMemberIds.update((list) => list.filter((id) => id !== member.id));
         this.toast.success(`${member.user.full_name} ya no tiene acceso a este espacio.`);
       },
       error: (err: HttpErrorResponse) => {
@@ -1290,7 +623,8 @@ export class TeamComponent implements OnInit {
       next: () => {
         this.savingInviteId.set(null);
         this.invitations.update((list) => list.filter((item) => item.id !== inv.id));
-        this.toast.success('Invitación eliminada del historial.');
+        this.expandedInviteIds.update((list) => list.filter((id) => id !== inv.id));
+        this.toast.success('Invitación quitada del historial (el usuario mantiene su acceso).');
       },
       error: (err: HttpErrorResponse) => {
         this.savingInviteId.set(null);
