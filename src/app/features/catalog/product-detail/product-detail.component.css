@@ -782,6 +782,22 @@
       opacity: 0.42;
       transform: scale(0.97);
     }
+    @media (pointer: coarse) {
+      .photo-tile,
+      .photo-tile img {
+        -webkit-touch-callout: none;
+        -webkit-user-select: none;
+        user-select: none;
+        -webkit-user-drag: none;
+      }
+      .photo-tile.is-dragging {
+        touch-action: none;
+        opacity: 0.72;
+        transform: scale(1.03);
+        box-shadow: var(--shadow-md);
+        z-index: 25;
+      }
+    }
     .photo-tile.is-reorder-target {
       outline: 3px dashed var(--brand);
       outline-offset: 2px;

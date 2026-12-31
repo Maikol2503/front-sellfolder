@@ -3,6 +3,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { Component, OnInit, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
+import { firstValueFrom } from 'rxjs';
 
 import {
   ImageOptimizationTestResult,
@@ -290,11 +291,25 @@ type SettingsSection = 'photos' | 'general' | 'ai';
         <!-- SECCIÓN 2: DATOS GENERALES DE LA TIENDA                         -->
         <!-- =============================================================== -->
         @if (activeSection() === 'general') {
-          <form class="general-panel card" (submit)="saveSettings($event)">
-            <h2>Datos de tu espacio</h2>
+          <form class="general-panel card" (submit)="saveGeneralSettings($event)">
+            <h2>Datos de tu cuenta y espacio</h2>
             <p class="panel-desc">
-              Este nombre identifica tu espacio de trabajo cuando compartes fotos con tus invitados.
+              Tu nombre de usuario aparece en ventas, envíos y actividad; el nombre del espacio identifica tu tienda.
             </p>
+
+            <div class="form-field max-420">
+              <label for="usrName">Tu nombre de usuario</label>
+              <input
+                id="usrName"
+                type="text"
+                class="input"
+                name="userFullName"
+                [(ngModel)]="userFullName"
+                minlength="2"
+                maxlength="120"
+                required
+              />
+            </div>
 
             <div class="form-field max-420">
               <label for="stName">Nombre del espacio</label>
@@ -304,6 +319,7 @@ type SettingsSection = 'photos' | 'general' | 'ai';
                 class="input"
                 name="storeName"
                 [(ngModel)]="storeName"
+                minlength="2"
                 maxlength="120"
                 required
               />
@@ -982,6 +998,7 @@ export class SettingsComponent implements OnInit {
   savedStoreName = '';
   confirmDeleteText = '';
 
+  userFullName = '';
   storeName = '';
   enabled = true;
   maxDimensionPx = 1600;
@@ -993,6 +1010,7 @@ export class SettingsComponent implements OnInit {
   readonly isDefaultAiPrompt = signal(true);
 
   ngOnInit(): void {
+    this.userFullName = this.auth.user()?.full_name || '';
     this.settingsService.getSettings().subscribe({
       next: (cfg) => {
         this.storeName = cfg.store_name;
@@ -1039,6 +1057,49 @@ export class SettingsComponent implements OnInit {
       return 'Fidelidad máxima (archivo más pesado)';
     }
     return 'Compresión alta (puede perder nitidez al resubir a Vinted)';
+  }
+
+  async saveGeneralSettings(event: Event): Promise<void> {
+    event.preventDefault();
+    if (this.saving()) return;
+
+    const cleanUser = this.userFullName.trim();
+    const cleanStore = this.storeName.trim();
+    if (cleanUser.length < 2) {
+      this.toast.error('El nombre de usuario debe tener al menos 2 caracteres.');
+      return;
+    }
+    if (cleanStore.length < 2) {
+      this.toast.error('El nombre del espacio debe tener al menos 2 caracteres.');
+      return;
+    }
+
+    this.saving.set(true);
+    try {
+      const updated = await firstValueFrom(
+        this.settingsService.updateSettings({ store_name: cleanStore })
+      );
+      this.savedStoreName = updated.store_name;
+      this.storeName = updated.store_name;
+      this.lastUpdatedAt.set(updated.updated_at);
+
+      if (cleanUser !== (this.auth.user()?.full_name || '').trim()) {
+        const me = await firstValueFrom(this.auth.updateProfile(cleanUser));
+        this.userFullName = me.user.full_name;
+      } else {
+        await firstValueFrom(this.auth.loadMe());
+      }
+
+      this.toast.success('Nombre de usuario y espacio guardados.');
+    } catch (err: unknown) {
+      const detail =
+        err instanceof HttpErrorResponse
+          ? err.error?.detail
+          : null;
+      this.toast.error(detail || 'No se pudieron guardar los cambios.');
+    } finally {
+      this.saving.set(false);
+    }
   }
 
   saveSettings(event: Event): void {

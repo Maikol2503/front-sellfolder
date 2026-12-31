@@ -336,6 +336,27 @@ export class AuthService {
     );
   }
 
+  updateProfile(fullName: string): Observable<MeResponse> {
+    return this.http
+      .patch<MeResponse>(`${this.api}/me`, { full_name: fullName.trim() })
+      .pipe(
+        tap((me) => {
+          this.applySnapshotSignals({
+            user: me.user,
+            active_tenant: me.active_tenant,
+            permissions: me.permissions,
+            available_stores: me.available_stores,
+          });
+          this.persistSnapshot({
+            user: me.user,
+            active_tenant: me.active_tenant,
+            permissions: me.permissions,
+            available_stores: me.available_stores,
+          });
+        })
+      );
+  }
+
   switchTenant(tenantId: string): Observable<AuthResponse> {
     return this.http
       .post<AuthResponse>(`${this.api}/switch-tenant`, { tenant_id: tenantId })

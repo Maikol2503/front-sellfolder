@@ -211,7 +211,10 @@ export class ProductDetailStore {
   private draggedPendingTempId: string | null = null;
   private touchDragTimer: ReturnType<typeof setTimeout> | null = null;
   private touchDragActive = false;
+  private touchDragMoved = false;
+  private touchDragTile: UnifiedPhotoTile | null = null;
   private touchDragStart: { x: number; y: number } | null = null;
+  private touchMoveGuard: ((e: TouchEvent) => void) | null = null;
   private suppressNextClick = false;
   private copiedTimer: ReturnType<typeof setTimeout> | null = null;
   private ensuringDefaultGroup = false;
@@ -1945,19 +1948,30 @@ export class ProductDetailStore {
     this.reorderUnifiedTiles(sourceKey, targetTile.key);
   }
 
-  // Soporte táctil (pulsación larga 260ms + arrastrar) para reordenar también en móvil sin bloquear el scroll
+  // Soporte táctil inteligente (pulsación larga 220ms):
+  // - Si mantienes y arrastras -> drag & drop directo (reordenar o mover a carpeta) sin necesidad de seleccionar antes
+  // - Si mantienes y sueltas en el sitio -> seleccionar / deseleccionar la foto
   onTileTouchStart(event: TouchEvent, tile: UnifiedPhotoTile): void {
-    if (event.touches.length !== 1 || !this.canDragTile(tile)) return;
+    if (event.touches.length !== 1) return;
+    const canDrag = this.canDragTile(tile);
+    const canSelect = tile.kind === 'saved';
+    if (!canDrag && !canSelect) return;
+
     const targetEl = event.target as HTMLElement | null;
     if (targetEl?.closest('button, .photo-card-menu')) return;
 
     const touch = event.touches[0];
     this.cancelTouchDragState();
     this.touchDragStart = { x: touch.clientX, y: touch.clientY };
+    this.touchDragTile = tile;
+    this.touchDragMoved = false;
     this.touchDragTimer = setTimeout(() => {
       this.touchDragTimer = null;
       this.touchDragActive = true;
-      this.draggingTileKey.set(tile.key);
+      if (canDrag) {
+        this.draggingTileKey.set(tile.key);
+        this.attachTouchMoveGuard();
+      }
       if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
         try {
           navigator.vibrate(12);
@@ -1965,7 +1979,7 @@ export class ProductDetailStore {
           // Ignorar navegadores sin vibración
         }
       }
-    }, 260);
+    }, 220);
   }
 
   onTileTouchMove(event: TouchEvent): void {
@@ -1978,7 +1992,7 @@ export class ProductDetailStore {
     if (this.touchDragTimer && this.touchDragStart) {
       const dx = Math.abs(touch.clientX - this.touchDragStart.x);
       const dy = Math.abs(touch.clientY - this.touchDragStart.y);
-      if (dx > 8 || dy > 8) {
+      if (dx > 14 || dy > 14) {
         // El usuario está haciendo scroll normal: cancelar pulsación larga de inmediato
         this.cancelTouchDragState();
       }
@@ -1986,7 +2000,22 @@ export class ProductDetailStore {
     }
 
     if (!this.touchDragActive) return;
-    event.preventDefault();
+    const tile = this.touchDragTile;
+    if (!tile || !this.canDragTile(tile)) return;
+
+    if (event.cancelable) {
+      event.preventDefault();
+    }
+
+    if (this.touchDragStart) {
+      const dist = Math.hypot(
+        touch.clientX - this.touchDragStart.x,
+        touch.clientY - this.touchDragStart.y
+      );
+      if (dist >= 10) {
+        this.touchDragMoved = true;
+      }
+    }
 
     const sourceKey = this.draggingTileKey();
     const els = document.elementsFromPoint(touch.clientX, touch.clientY);
@@ -2023,6 +2052,8 @@ export class ProductDetailStore {
     const targetKey = this.hoveredTileDropKey();
     const dropFolderId = this.hoveredDropTarget();
     const wasActive = this.touchDragActive;
+    const wasMoved = this.touchDragMoved;
+    const touchedTile = this.touchDragTile;
     this.cancelTouchDragState();
 
     if (wasActive) {
@@ -2030,6 +2061,17 @@ export class ProductDetailStore {
       setTimeout(() => {
         this.suppressNextClick = false;
       }, 350);
+
+      // Si mantuvo pulsado SIN arrastrar -> interpretar como selección inteligente
+      if (!wasMoved) {
+        if (touchedTile?.kind === 'saved') {
+          const photoId = touchedTile.photo.id;
+          this.selectedPhotoIds.update((list) =>
+            list.includes(photoId) ? list.filter((id) => id !== photoId) : [...list, photoId]
+          );
+        }
+        return;
+      }
 
       if (sourceKey && dropFolderId) {
         if (dropFolderId === 'new') {
@@ -2110,12 +2152,32 @@ export class ProductDetailStore {
     }
   }
 
+  private attachTouchMoveGuard(): void {
+    if (typeof window === 'undefined' || this.touchMoveGuard) return;
+    this.touchMoveGuard = (ev: TouchEvent) => {
+      if (this.touchDragActive && ev.cancelable) {
+        ev.preventDefault();
+      }
+    };
+    window.addEventListener('touchmove', this.touchMoveGuard, { passive: false });
+  }
+
+  private detachTouchMoveGuard(): void {
+    if (typeof window !== 'undefined' && this.touchMoveGuard) {
+      window.removeEventListener('touchmove', this.touchMoveGuard);
+      this.touchMoveGuard = null;
+    }
+  }
+
   private cancelTouchDragState(): void {
     if (this.touchDragTimer) {
       clearTimeout(this.touchDragTimer);
       this.touchDragTimer = null;
     }
+    this.detachTouchMoveGuard();
     this.touchDragActive = false;
+    this.touchDragMoved = false;
+    this.touchDragTile = null;
     this.touchDragStart = null;
     this.draggingTileKey.set(null);
     this.hoveredTileDropKey.set(null);
