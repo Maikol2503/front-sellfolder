@@ -423,8 +423,20 @@
   color: var(--selected-text);
 }
 .pill-shipped {
+  background: var(--selected-bg);
+  color: var(--selected-text);
+}
+.pill-delivered {
+  background: var(--brand-soft);
+  color: var(--brand-on-soft);
+}
+.pill-completed {
   background: var(--success-soft);
   color: var(--success);
+}
+.pill-warning {
+  background: var(--warning-soft);
+  color: var(--warning);
 }
 .pill-danger {
   background: var(--danger-soft);

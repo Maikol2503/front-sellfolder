@@ -20,6 +20,7 @@ import {
 export interface ListSalesQuery {
   q?: string;
   status?: SaleStatus | null;
+  shipment_status?: string | null;
   marketplace_id?: string | null;
   is_external_product?: boolean | null;
   is_exported_excel?: boolean | null;
@@ -70,6 +71,9 @@ export class SalesService {
     }
     if (query.status) {
       params = params.set('status', query.status);
+    }
+    if (query.shipment_status) {
+      params = params.set('shipment_status', query.shipment_status);
     }
     if (query.marketplace_id) {
       params = params.set('marketplace_id', query.marketplace_id);

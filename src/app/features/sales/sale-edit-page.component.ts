@@ -17,10 +17,16 @@ import {
   SaleAttachment,
   SaleAttachmentKind,
   SaleDetail,
+  ShipmentStatus,
   UpdateSaleRequest,
 } from '../../core/models/commerce.model';
 import { SalesService } from '../../core/services/sales.service';
 import { compressImageForUpload } from '../../core/utils/image-compressor';
+import {
+  SHIPMENT_STATUS_OPTIONS,
+  shipmentBadgeClass,
+  shipmentStatusLabel,
+} from '../../core/utils/shipment-status';
 import { SecureImgComponent } from '../../shared/components/secure-img/secure-img.component';
 import { SalesStore } from './sales.store';
 
@@ -60,7 +66,14 @@ export class SaleEditPageComponent implements OnInit, OnDestroy {
 
   readonly attachmentUrls = signal<Record<string, string>>({});
   readonly cancelConfirmSale = signal<SaleDetail | null>(null);
+  readonly returnRestoreConfirm = signal<{
+    detail: SaleDetail;
+    payload: UpdateSaleRequest;
+    nextStatus: 'returned' | 'not_collected';
+  } | null>(null);
   readonly labelMode = signal<'none' | 'url' | 'file'>('none');
+
+  readonly shipmentStatusOptions = SHIPMENT_STATUS_OPTIONS;
 
   editSku = '';
   editProductDetail = '';
@@ -69,6 +82,7 @@ export class SaleEditPageComponent implements OnInit, OnDestroy {
   editCustomMarketplace = '';
   editSellerUserId = '';
   editSoldAtLocal = '';
+  editShipmentStatus: ShipmentStatus = 'pending_pack';
   editLabelUrl = '';
   editNotes = '';
 
@@ -103,6 +117,7 @@ export class SaleEditPageComponent implements OnInit, OnDestroy {
       this.editPrice = detail.sale_price;
       this.editSellerUserId = detail.seller_user_id || '';
       this.editSoldAtLocal = isoToLocalInput(detail.sold_at);
+      this.editShipmentStatus = detail.shipment_status || 'pending_pack';
       this.editLabelUrl = detail.shipping_label_url || '';
       this.editNotes = detail.notes || '';
 
@@ -168,9 +183,21 @@ export class SaleEditPageComponent implements OnInit, OnDestroy {
 
   @HostListener('document:keydown.escape')
   onEscape(): void {
+    if (this.returnRestoreConfirm()) {
+      this.returnRestoreConfirm.set(null);
+      return;
+    }
     if (this.cancelConfirmSale()) {
       this.cancelConfirmSale.set(null);
     }
+  }
+
+  shipmentStatusLabel(status: ShipmentStatus): string {
+    return shipmentStatusLabel(status);
+  }
+
+  shipmentBadgeClass(status: ShipmentStatus): string {
+    return shipmentBadgeClass(status);
   }
 
   goBack(): void {
@@ -268,10 +295,38 @@ export class SaleEditPageComponent implements OnInit, OnDestroy {
       marketplace_name: marketplaceName,
       seller_user_id: this.editSellerUserId || undefined,
       sold_at: this.editSoldAtLocal ? new Date(this.editSoldAtLocal).toISOString() : undefined,
+      shipment_status: this.editShipmentStatus,
       shipping_label_url: effectiveLabelUrl,
       notes: this.editNotes.trim() || null,
     };
 
+    const statusChangedToReturn =
+      (this.editShipmentStatus === 'returned' || this.editShipmentStatus === 'not_collected') &&
+      this.editShipmentStatus !== detail.shipment_status;
+
+    if (statusChangedToReturn && detail.product_id) {
+      this.returnRestoreConfirm.set({
+        detail,
+        payload,
+        nextStatus: this.editShipmentStatus as 'returned' | 'not_collected',
+      });
+      return;
+    }
+
+    await this.commitSaleEdits(detail, payload);
+  }
+
+  async confirmReturnRestore(restoreProductAvailable: boolean): Promise<void> {
+    const pending = this.returnRestoreConfirm();
+    if (!pending) return;
+    this.returnRestoreConfirm.set(null);
+    await this.commitSaleEdits(pending.detail, {
+      ...pending.payload,
+      restore_product_available: restoreProductAvailable,
+    });
+  }
+
+  private async commitSaleEdits(detail: SaleDetail, payload: UpdateSaleRequest): Promise<void> {
     const ok = await this.store.updateSale(detail.id, payload);
     if (ok) {
       if (this.labelMode() !== 'file') {

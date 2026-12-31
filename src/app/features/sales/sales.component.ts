@@ -21,6 +21,10 @@ import {
   ShipmentStatus,
 } from '../../core/models/commerce.model';
 import { SalesService } from '../../core/services/sales.service';
+import {
+  shipmentBadgeClass,
+  shipmentStatusLabel,
+} from '../../core/utils/shipment-status';
 import { SecureImgComponent } from '../../shared/components/secure-img/secure-img.component';
 import { SalesStore } from './sales.store';
 
@@ -59,6 +63,14 @@ export class SalesComponent implements OnInit, OnDestroy {
     { value: 'cancelled', label: 'Canceladas' },
   ];
 
+  readonly shipmentFilterOptions: { value: string | null; label: string }[] = [
+    { value: null, label: 'Todos los pedidos' },
+    { value: 'awaiting_label,pending_pack,packed', label: 'En preparación' },
+    { value: 'shipped,delivered', label: 'Enviados / Entregados' },
+    { value: 'completed', label: 'Completados' },
+    { value: 'returning,returned,not_collected,lost,issue', label: 'Devoluciones / Incidencias' },
+  ];
+
   readonly excelOptions: { value: boolean | null; label: string }[] = [
     { value: null, label: 'Todas' },
     { value: false, label: 'Sin registrar en Excel' },
@@ -73,6 +85,13 @@ export class SalesComponent implements OnInit, OnDestroy {
     if (excel === true) {
       return 'Registradas en Excel';
     }
+    const shipFilter = this.store.shipmentStatusFilter();
+    if (shipFilter) {
+      const matched = this.shipmentFilterOptions.find((o) => o.value === shipFilter);
+      if (matched) {
+        return matched.label;
+      }
+    }
     const current = this.store.statusFilter();
     if (current === 'confirmed') {
       return 'Ventas confirmadas';
@@ -86,6 +105,7 @@ export class SalesComponent implements OnInit, OnDestroy {
   readonly hasCustomFilter = computed(
     () =>
       this.store.statusFilter() !== null ||
+      this.store.shipmentStatusFilter() !== null ||
       this.store.excelFilter() !== null ||
       this.store.searchQuery().trim().length > 0
   );
@@ -152,6 +172,11 @@ export class SalesComponent implements OnInit, OnDestroy {
     this.filterMenuOpen.set(false);
   }
 
+  selectShipmentFilter(value: string | null): void {
+    this.store.setShipmentStatusFilter(value);
+    this.filterMenuOpen.set(false);
+  }
+
   selectExcelFilter(value: boolean | null): void {
     this.store.setExcelFilter(value);
     this.filterMenuOpen.set(false);
@@ -204,35 +229,10 @@ export class SalesComponent implements OnInit, OnDestroy {
   }
 
   shipmentStatusLabel(status: ShipmentStatus): string {
-    switch (status) {
-      case 'awaiting_label':
-        return 'Sin etiqueta';
-      case 'pending_pack':
-        return 'Por empaquetar';
-      case 'packed':
-        return 'Empaquetado';
-      case 'shipped':
-        return 'Enviado';
-      case 'issue':
-        return 'Incidencia';
-      case 'cancelled':
-        return 'Cancelado';
-    }
+    return shipmentStatusLabel(status);
   }
 
   shipmentBadgeClass(status: ShipmentStatus): string {
-    switch (status) {
-      case 'awaiting_label':
-        return 'pill-channel';
-      case 'pending_pack':
-        return 'pill-pending';
-      case 'packed':
-        return 'pill-packed';
-      case 'shipped':
-        return 'pill-shipped';
-      case 'issue':
-      case 'cancelled':
-        return 'pill-danger';
-    }
+    return shipmentBadgeClass(status);
   }
 }

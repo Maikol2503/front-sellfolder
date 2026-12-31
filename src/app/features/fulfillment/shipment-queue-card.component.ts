@@ -24,6 +24,11 @@ import {
 import { FulfillmentService } from '../../core/services/fulfillment.service';
 import { SalesService } from '../../core/services/sales.service';
 import { compressImageForUpload } from '../../core/utils/image-compressor';
+import {
+  isPostShippingStatus,
+  shipmentBadgeClass,
+  shipmentStatusLabel,
+} from '../../core/utils/shipment-status';
 import { SecureImgComponent } from '../../shared/components/secure-img/secure-img.component';
 import { FulfillmentQueueStore, ShipmentDraft } from './fulfillment-queue.store';
 
@@ -215,7 +220,7 @@ type PreviewKind = 'none' | 'image' | 'pdf' | 'web';
       </div>
 
       <!-- PIE DE TARJETA: Botones de Empaquetado y Enviado abajo del todo (tonos suaves) -->
-      @if (canPack() && item().status !== 'shipped') {
+      @if (canPack() && !isAlreadyShippedOrClosed()) {
         <footer class="card-footer-actions">
           @if (item().status !== 'packed') {
             <button
@@ -321,7 +326,10 @@ type PreviewKind = 'none' | 'image' | 'pdf' | 'web';
     .pill-printed { background: var(--bg-surface); color: var(--text-secondary); }
     .pill-pending { background: var(--warning-soft); color: var(--warning); }
     .pill-packed { background: var(--selected-bg); color: var(--selected-text); }
-    .pill-shipped { background: var(--success-soft); color: var(--success); }
+    .pill-shipped { background: var(--selected-bg); color: var(--selected-text); }
+    .pill-delivered { background: var(--brand-soft); color: var(--brand-on-soft); }
+    .pill-completed { background: var(--success-soft); color: var(--success); }
+    .pill-warning { background: var(--warning-soft); color: var(--warning); }
     .pill-danger { background: var(--danger-soft); color: var(--danger); }
     .item-price {
       font-size: 0.96rem;
@@ -579,6 +587,9 @@ export class ShipmentQueueCardComponent implements OnDestroy {
   );
 
   readonly hasPrice = computed(() => Number(this.item().sale_price || 0) > 0);
+  readonly isAlreadyShippedOrClosed = computed(
+    () => isPostShippingStatus(this.item().status) || this.item().status === 'cancelled'
+  );
   readonly loadingPreview = signal(false);
   readonly previewKind = signal<PreviewKind>('none');
   readonly previewImageUrl = signal<string | null>(null);
@@ -818,35 +829,10 @@ export class ShipmentQueueCardComponent implements OnDestroy {
   }
 
   statusLabel(status: ShipmentStatus): string {
-    switch (status) {
-      case 'awaiting_label':
-        return 'Sin etiqueta';
-      case 'pending_pack':
-        return 'Por empaquetar';
-      case 'packed':
-        return 'Empaquetado';
-      case 'shipped':
-        return 'Enviado';
-      case 'issue':
-        return 'Incidencia';
-      case 'cancelled':
-        return 'Cancelado';
-    }
+    return shipmentStatusLabel(status);
   }
 
   statusBadgeClass(status: ShipmentStatus): string {
-    switch (status) {
-      case 'awaiting_label':
-        return 'pill-channel';
-      case 'pending_pack':
-        return 'pill-pending';
-      case 'packed':
-        return 'pill-packed';
-      case 'shipped':
-        return 'pill-shipped';
-      case 'issue':
-      case 'cancelled':
-        return 'pill-danger';
-    }
+    return shipmentBadgeClass(status);
   }
 }

@@ -38,6 +38,7 @@ export class SalesStore {
 
   readonly searchQuery = signal('');
   readonly statusFilter = signal<SaleStatus | null>(null);
+  readonly shipmentStatusFilter = signal<string | null>(null);
   readonly excelFilter = signal<boolean | null>(null);
   readonly expandedSaleId = signal<string | null>(null);
   readonly expandedDetail = signal<SaleDetail | null>(null);
@@ -107,6 +108,7 @@ export class SalesStore {
       .listSales({
         q: this.searchQuery(),
         status: this.statusFilter(),
+        shipment_status: this.shipmentStatusFilter(),
         is_exported_excel: this.excelFilter(),
         limit: 100,
       })
@@ -151,6 +153,17 @@ export class SalesStore {
 
   setStatusFilter(status: SaleStatus | null): void {
     this.statusFilter.set(status);
+    if (status === 'cancelled') {
+      this.shipmentStatusFilter.set(null);
+    }
+    this.loadSales();
+  }
+
+  setShipmentStatusFilter(shipmentStatus: string | null): void {
+    this.shipmentStatusFilter.set(shipmentStatus);
+    if (shipmentStatus) {
+      this.statusFilter.set(null);
+    }
     this.loadSales();
   }
 

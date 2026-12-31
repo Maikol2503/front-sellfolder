@@ -109,6 +109,22 @@
             }
 
             <div class="popover-divider"></div>
+            <div class="popover-head">SEGUIMIENTO DEL PEDIDO</div>
+            @for (opt of shipmentFilterOptions; track opt.label) {
+              <button
+                type="button"
+                class="popover-option"
+                [class.is-selected]="store.shipmentStatusFilter() === opt.value"
+                (click)="selectShipmentFilter(opt.value)"
+              >
+                <span>{{ opt.label }}</span>
+                @if (store.shipmentStatusFilter() === opt.value) {
+                  <span class="popover-check">✓</span>
+                }
+              </button>
+            }
+
+            <div class="popover-divider"></div>
             <div class="popover-head">ESTADO</div>
             @for (opt of statusOptions; track opt.label) {
               <button

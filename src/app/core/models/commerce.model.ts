@@ -145,6 +145,7 @@ export interface UpdateSaleRequest {
   shipping_label_url?: string | null;
   notes?: string | null;
   status?: SaleStatus;
+  shipment_status?: ShipmentStatus | null;
   restore_product_available?: boolean;
   is_exported_excel?: boolean;
 }
@@ -154,6 +155,12 @@ export type ShipmentStatus =
   | 'pending_pack'
   | 'packed'
   | 'shipped'
+  | 'delivered'
+  | 'completed'
+  | 'returning'
+  | 'returned'
+  | 'not_collected'
+  | 'lost'
   | 'issue'
   | 'cancelled';
 

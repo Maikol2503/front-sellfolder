@@ -227,6 +227,30 @@
               [disabled]="!store.canManage()"
             />
           </label>
+
+          <label class="field field-wide">
+            <span>Estado del pedido</span>
+            <select
+              class="field-input"
+              name="editShipmentStatus"
+              [(ngModel)]="editShipmentStatus"
+              [disabled]="!store.canManage()"
+            >
+              @for (opt of shipmentStatusOptions; track opt.value) {
+                <option [value]="opt.value">{{ opt.label }}</option>
+              }
+            </select>
+          </label>
+
+          @if (editShipmentStatus === 'lost') {
+            <p class="status-hint field-wide">
+              El producto no volverá a disponible. Puedes anotar en Nota si hubo reembolso o indemnización.
+            </p>
+          } @else if (editShipmentStatus === 'returned' || editShipmentStatus === 'not_collected') {
+            <p class="status-hint field-wide">
+              Al guardar te preguntaremos si quieres volver a poner el producto como disponible en el catálogo.
+            </p>
+          }
         </div>
       </section>
 
@@ -455,6 +479,41 @@
   } @else {
     <div class="sf-page-loader">
       <span class="sf-spinner sf-spinner-dark sf-spinner-lg"></span>
+    </div>
+  }
+
+  <!-- Confirmación al marcar Devuelto / No retirado: ¿volver a poner disponible? -->
+  @if (returnRestoreConfirm(); as pendingReturn) {
+    <div class="confirm-backdrop" (click)="returnRestoreConfirm.set(null)">
+      <div class="confirm-dialog" role="dialog" aria-modal="true" (click)="$event.stopPropagation()">
+        <h3>
+          {{ pendingReturn.nextStatus === 'not_collected' ? 'Paquete no retirado' : 'Paquete devuelto' }}
+        </h3>
+        <p>¿Quieres volver a poner el producto como disponible en el catálogo para poder revenderlo?</p>
+        <div class="confirm-actions">
+          <button
+            type="button"
+            class="btn btn-primary"
+            (click)="confirmReturnRestore(true)"
+          >
+            Sí, poner disponible
+          </button>
+          <button
+            type="button"
+            class="btn btn-subtle"
+            (click)="confirmReturnRestore(false)"
+          >
+            No, dejar vendido
+          </button>
+          <button
+            type="button"
+            class="confirm-back-link"
+            (click)="returnRestoreConfirm.set(null)"
+          >
+            Volver
+          </button>
+        </div>
+      </div>
     </div>
   }
 
