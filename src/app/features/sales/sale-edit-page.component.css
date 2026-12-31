@@ -289,6 +289,14 @@
   flex-shrink: 0;
 }
 
+.thumb-empty-label {
+  font-size: 0.68rem;
+  font-weight: 600;
+  color: var(--text-muted);
+  text-align: center;
+  padding: 0 0.2rem;
+}
+
 .bundle-thumb-actions {
   display: flex;
   align-items: center;

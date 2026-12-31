@@ -106,7 +106,7 @@ function currentLocalDateTimeInput(): string {
                         [alt]="productDetail || 'Producto'"
                       />
                     } @else {
-                      <span>#1</span>
+                      <span class="thumb-empty-label">Sin foto</span>
                     }
                   </div>
 
@@ -163,8 +163,8 @@ function currentLocalDateTimeInput(): string {
 
                 <div class="bundle-item-fields">
                   <div class="bundle-item-top">
-                    <div class="sku-readonly">
-                      {{ productCode() ? '#' + productCode() : 'Producto #1' }}
+                    <div class="sku-readonly" [class.is-empty]="!productCode()">
+                      {{ productCode() ? '#' + productCode() : 'Sin código' }}
                     </div>
                     @if (isBundle() && priceMode() === 'individual') {
                       <input
@@ -200,7 +200,7 @@ function currentLocalDateTimeInput(): string {
                       @if (item.match?.cover_photo_id; as cid) {
                         <app-secure-img [photoId]="cid" variant="thumb" [alt]="item.title || item.sku" />
                       } @else {
-                        <span>#{{ idx + 2 }}</span>
+                        <span class="thumb-empty-label">Sin foto</span>
                       }
                     </div>
                   </div>
@@ -212,7 +212,7 @@ function currentLocalDateTimeInput(): string {
                         [name]="'mExtraSku_' + item.key"
                         [ngModel]="item.sku"
                         (ngModelChange)="onExtraSkuChanged(item.key, $event)"
-                        placeholder="SKU producto {{ idx + 2 }}"
+                        placeholder="SKU (opcional)"
                         autocomplete="off"
                       />
                       @if (priceMode() === 'individual') {
@@ -251,7 +251,7 @@ function currentLocalDateTimeInput(): string {
                       <p class="sku-status is-warn">Este producto ya tiene una venta activa.</p>
                     } @else if (item.match?.found) {
                       <p class="sku-status is-ok">
-                        #{{ item.match?.product_code }} · {{ item.match?.product_title || 'En catálogo' }}
+                        {{ item.match?.product_code ? '#' + item.match?.product_code + ' · ' : '' }}{{ item.match?.product_title || 'En catálogo' }}
                       </p>
                     }
                   </div>
@@ -608,6 +608,18 @@ function currentLocalDateTimeInput(): string {
       letter-spacing: -0.01em;
       color: var(--text-primary);
       flex: 1;
+    }
+    .sku-readonly.is-empty {
+      font-size: 0.88rem;
+      font-weight: 600;
+      color: var(--text-muted);
+    }
+    .thumb-empty-label {
+      font-size: 0.66rem;
+      font-weight: 600;
+      color: var(--text-muted);
+      text-align: center;
+      padding: 0 0.2rem;
     }
     .bundle-badge {
       padding: 0.14rem 0.5rem;

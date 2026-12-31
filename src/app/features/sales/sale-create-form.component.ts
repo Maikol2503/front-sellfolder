@@ -330,7 +330,7 @@ export class SaleCreateFormComponent implements OnDestroy {
 
     let queue = [...fresh];
     const primaryEmpty =
-      !this.sku.trim() && !this.skuMatch()?.found && !this.productDetail.trim();
+      !this.sku.trim() && !this.skuMatch()?.found && !this.productDetail.trim() && !this.photoFile();
     if (primaryEmpty) {
       const first = queue.shift()!;
       this.sku = first.code || '';

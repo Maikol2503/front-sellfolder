@@ -33,7 +33,7 @@
                 [alt]="skuMatch()?.product_title || sku"
               />
             } @else {
-              <span>#1</span>
+              <span class="thumb-empty-label">Sin foto</span>
             }
           </div>
 
@@ -131,7 +131,7 @@
               <p class="sku-status is-warn">Este producto ya tiene una venta activa.</p>
             } @else if (match.found) {
               <p class="sku-status is-ok">
-                #{{ match.product_code }} · {{ match.product_title || 'Producto en catálogo' }}
+                {{ match.product_code ? '#' + match.product_code + ' · ' : '' }}{{ match.product_title || 'Producto en catálogo' }}
               </p>
             }
           }
@@ -146,7 +146,7 @@
               @if (item.match?.cover_photo_id; as cid) {
                 <app-secure-img [photoId]="cid" variant="thumb" [alt]="item.title || item.sku" />
               } @else {
-                <span>#{{ idx + 2 }}</span>
+                <span class="thumb-empty-label">Sin foto</span>
               }
             </div>
           </div>
@@ -159,7 +159,7 @@
                 [name]="'extraSku_' + item.key"
                 [ngModel]="item.sku"
                 (ngModelChange)="onExtraSkuChanged(item.key, $event)"
-                placeholder="SKU producto {{ idx + 2 }}"
+                placeholder="SKU (opcional)"
                 autocomplete="off"
               />
               @if (priceMode() === 'individual') {
@@ -199,7 +199,7 @@
               <p class="sku-status is-warn">Este producto ya tiene una venta activa.</p>
             } @else if (item.match?.found) {
               <p class="sku-status is-ok">
-                #{{ item.match?.product_code }} · {{ item.match?.product_title || 'En catálogo' }}
+                {{ item.match?.product_code ? '#' + item.match?.product_code + ' · ' : '' }}{{ item.match?.product_title || 'En catálogo' }}
               </p>
             }
           </div>

@@ -52,10 +52,10 @@
                         (click)="store.openAttachment(detail.id, firstAtt)"
                       />
                     } @else {
-                      <span>#1</span>
+                      <span class="thumb-empty-label">Sin foto</span>
                     }
                   } @else {
-                    <span>#1</span>
+                    <span class="thumb-empty-label">Sin foto</span>
                   }
                 </div>
 
@@ -142,7 +142,7 @@
                     @if (row.coverPhotoId; as cid) {
                       <app-secure-img [photoId]="cid" variant="thumb" [alt]="row.title || row.sku" />
                     } @else {
-                      <span>#{{ idx + 1 }}</span>
+                      <span class="thumb-empty-label">Sin foto</span>
                     }
                   </div>
 
@@ -208,7 +208,7 @@
                       [ngModel]="row.sku"
                       (ngModelChange)="onBundleRowSkuChanged(row.key, $event)"
                       [disabled]="!store.canManage()"
-                      placeholder="SKU producto {{ idx + 1 }}"
+                      placeholder="SKU (opcional)"
                       autocomplete="off"
                     />
                     @if (priceMode() === 'individual') {

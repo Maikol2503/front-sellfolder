@@ -1,13 +1,11 @@
 import { ChangeDetectionStrategy, Component, HostListener, computed, effect, inject, signal, untracked } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { Router } from '@angular/router';
 
 import { ProductSummary } from '../../../core/models/catalog.model';
 import { TeamMember } from '../../../core/models/team.model';
 import { AuthService } from '../../../core/services/auth.service';
 import { CatalogService, ListProductsQuery } from '../../../core/services/catalog.service';
 import { LayoutStateService } from '../../../core/services/layout-state.service';
-import { SaleDraftSelectionService } from '../../../core/services/sale-draft-selection.service';
 import { TeamService } from '../../../core/services/team.service';
 import { CatalogProductCardComponent } from './catalog-product-card.component';
 
@@ -27,17 +25,6 @@ export class CatalogHomeComponent {
   readonly catalog = inject(CatalogService);
   readonly layout = inject(LayoutStateService);
   private readonly teamService = inject(TeamService);
-  private readonly router = inject(Router);
-  private readonly saleDraftSelection = inject(SaleDraftSelectionService);
-
-  readonly canCreateSale = computed(
-    () => this.auth.hasPermission('sales:create') || this.auth.hasPermission('sales:manage')
-  );
-  readonly selectionMode = signal(false);
-  readonly selectedForSale = signal<ProductSummary[]>([]);
-  readonly selectedSaleIdsSet = computed(
-    () => new Set(this.selectedForSale().map((p) => p.id))
-  );
 
   readonly statusOptions: { value: StatusFilter; label: string }[] = [
     { value: 'free', label: 'Disponibles para apartar' },
@@ -121,36 +108,6 @@ export class CatalogHomeComponent {
     if (this.mobileFilterOpen()) {
       this.mobileFilterOpen.set(false);
     }
-  }
-
-  toggleSelectionMode(): void {
-    const next = !this.selectionMode();
-    this.selectionMode.set(next);
-    if (!next) {
-      this.selectedForSale.set([]);
-    }
-  }
-
-  toggleProductForSale(prod: ProductSummary): void {
-    if (prod.status === 'sold') return;
-    this.selectedForSale.update((list) =>
-      list.some((p) => p.id === prod.id)
-        ? list.filter((p) => p.id !== prod.id)
-        : [...list, prod]
-    );
-  }
-
-  clearSelectedForSale(): void {
-    this.selectedForSale.set([]);
-  }
-
-  goToSellSelected(): void {
-    const picked = this.selectedForSale();
-    if (picked.length === 0) return;
-    this.saleDraftSelection.setDraftProducts(picked);
-    this.selectionMode.set(false);
-    this.selectedForSale.set([]);
-    void this.router.navigate(['/sales/new']);
   }
 
   toggleMemberMenu(): void {

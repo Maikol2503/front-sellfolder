@@ -131,47 +131,12 @@
               }
             </div>
           }
-          @if (canCreateSale()) {
-            <button
-              type="button"
-              class="select-sale-btn"
-              [class.is-active]="selectionMode()"
-              (click)="toggleSelectionMode()"
-              title="Seleccionar productos para registrar una venta o lote"
-            >
-              <svg
-                width="15"
-                height="15"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="2"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-                aria-hidden="true"
-              >
-                <polyline points="9 11 12 14 22 4" />
-                <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11" />
-              </svg>
-              <span>{{ selectionMode() ? 'Cancelar' : 'Vender' }}</span>
-            </button>
-          }
         </div>
 
-        <!-- Etiqueta de filtro activo + botón de seleccionar + botón de filtro compacto (móvil) -->
+        <!-- Etiqueta de filtro activo + botón de filtro compacto (móvil) -->
         <div class="mobile-active-filter-label">
-          {{ selectionMode() ? 'Selecciona productos para vender' : activeFilterLabel() }}
+          {{ activeFilterLabel() }}
         </div>
-        @if (canCreateSale()) {
-          <button
-            type="button"
-            class="mobile-select-sale-btn"
-            [class.is-active]="selectionMode()"
-            (click)="toggleSelectionMode()"
-          >
-            {{ selectionMode() ? 'Cancelar' : 'Vender' }}
-          </button>
-        }
         <div class="mobile-filter-host" (click)="$event.stopPropagation()">
           <button
             type="button"
@@ -350,12 +315,7 @@
       } @else {
         <div class="cards-grid">
           @for (item of items(); track item.id) {
-            <app-catalog-product-card
-              [item]="item"
-              [selectionMode]="selectionMode()"
-              [selected]="selectedSaleIdsSet().has(item.id)"
-              (toggleSelect)="toggleProductForSale($event)"
-            />
+            <app-catalog-product-card [item]="item" />
           }
         </div>
 
@@ -376,41 +336,8 @@
         }
       }
 
-      <!-- Barra flotante para vender los productos seleccionados como venta o lote -->
-      @if (selectionMode() && selectedForSale().length > 0) {
-        <div class="sale-selection-bar">
-          <div class="sale-sel-info">
-            <strong>
-              {{
-                selectedForSale().length === 1
-                  ? '1 producto'
-                  : selectedForSale().length + ' productos'
-              }}
-            </strong>
-            <button
-              type="button"
-              class="sale-sel-clear"
-              (click)="clearSelectedForSale()"
-            >
-              Limpiar
-            </button>
-          </div>
-          <button
-            type="button"
-            class="btn btn-primary btn-sm"
-            (click)="goToSellSelected()"
-          >
-            {{
-              selectedForSale().length === 1
-                ? 'Registrar venta'
-                : 'Vender lote (' + selectedForSale().length + ')'
-            }}
-          </button>
-        </div>
-      }
-
       <!-- Botón flotante '+' abajo a la derecha minimalista (solo en móvil / responsive) -->
-      @if (auth.hasPermission('can_create') && !selectionMode()) {
+      @if (auth.hasPermission('can_create')) {
         <label
           class="mobile-sf-fab"
           aria-label="Nuevo producto"
