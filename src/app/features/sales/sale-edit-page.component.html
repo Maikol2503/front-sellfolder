@@ -21,18 +21,100 @@
 
   @if (store.expandedDetail(); as detail) {
     <form class="edit-panel" (submit)="saveSaleEdits($event)">
-      <!-- 1. SKU -->
+      <!-- 1. SKU / Productos del lote -->
       <section class="form-section">
-        <span class="section-title">SKU</span>
-        <input
-          type="text"
-          class="field-input sku-input"
-          name="editSku"
-          [(ngModel)]="editSku"
-          [disabled]="!store.canManage()"
-          placeholder="Ej. 1234"
-          autocomplete="off"
-        />
+        <div class="section-head-row">
+          <span class="section-title">
+            {{ isBundle() ? 'Productos del lote (' + bundleRows().length + ')' : 'SKU' }}
+          </span>
+          @if (isBundle()) {
+            <span class="bundle-badge">Lote</span>
+          }
+        </div>
+
+        @if (!isBundle()) {
+          <input
+            type="text"
+            class="field-input sku-input"
+            name="editSku"
+            [(ngModel)]="editSku"
+            [disabled]="!store.canManage()"
+            placeholder="Ej. 1234"
+            autocomplete="off"
+          />
+        } @else {
+          <div class="bundle-items-list">
+            @for (row of bundleRows(); track row.key; let idx = $index) {
+              <div class="bundle-item-card">
+                <div class="bundle-item-thumb">
+                  @if (row.coverPhotoId; as cid) {
+                    <app-secure-img [photoId]="cid" variant="thumb" [alt]="row.title || row.sku" />
+                  } @else {
+                    <span>#{{ idx + 1 }}</span>
+                  }
+                </div>
+                <div class="bundle-item-fields">
+                  <div class="bundle-item-top">
+                    <input
+                      type="text"
+                      class="field-input bundle-sku-input"
+                      [name]="'ebSku_' + row.key"
+                      [ngModel]="row.sku"
+                      (ngModelChange)="onBundleRowSkuChanged(row.key, $event)"
+                      [disabled]="!store.canManage()"
+                      placeholder="SKU producto {{ idx + 1 }}"
+                      autocomplete="off"
+                    />
+                    @if (priceMode() === 'individual') {
+                      <input
+                        type="number"
+                        step="0.01"
+                        min="0"
+                        class="field-input bundle-price-input"
+                        [name]="'ebPrice_' + row.key"
+                        [(ngModel)]="row.unitPrice"
+                        (ngModelChange)="recalcEditTotalFromIndividual()"
+                        [disabled]="!store.canManage()"
+                        placeholder="0.00 €"
+                      />
+                    } @else {
+                      <span class="bundle-split-pill">{{ splitPreviewForIndex(idx) }} €</span>
+                    }
+                    @if (store.canManage()) {
+                      <button
+                        type="button"
+                        class="bundle-remove-btn"
+                        (click)="removeBundleRow(row.key)"
+                        aria-label="Quitar del lote"
+                      >
+                        ✕
+                      </button>
+                    }
+                  </div>
+                  <input
+                    type="text"
+                    class="field-input bundle-title-input"
+                    [name]="'ebTitle_' + row.key"
+                    [(ngModel)]="row.title"
+                    [disabled]="!store.canManage()"
+                    placeholder="Detalle de la prenda"
+                  />
+                  @if (row.lookingUp) {
+                    <p class="sku-status">Buscando SKU...</p>
+                  } @else if (row.match?.found && row.match?.has_active_sale && row.match?.product_id !== row.productId) {
+                    <p class="sku-status is-warn">Este producto ya tiene otra venta activa.</p>
+                  }
+                </div>
+              </div>
+            }
+          </div>
+        }
+
+        @if (store.canManage()) {
+          <button type="button" class="add-bundle-btn" (click)="addBundleRow()">
+            ＋ Añadir otro producto (lote)
+          </button>
+        }
       </section>
 
       <!-- 2. Foto -->
@@ -203,8 +285,34 @@
             </label>
           }
 
+          @if (isBundle()) {
+            <div class="field field-wide">
+              <span>Cómo repartir el precio del lote</span>
+              <div class="price-mode-toggle">
+                <button
+                  type="button"
+                  class="price-mode-btn"
+                  [class.is-active]="priceMode() === 'split'"
+                  [disabled]="!store.canManage()"
+                  (click)="setEditPriceMode('split')"
+                >
+                  Dividir total
+                </button>
+                <button
+                  type="button"
+                  class="price-mode-btn"
+                  [class.is-active]="priceMode() === 'individual'"
+                  [disabled]="!store.canManage()"
+                  (click)="setEditPriceMode('individual')"
+                >
+                  Precio individual
+                </button>
+              </div>
+            </div>
+          }
+
           <label class="field">
-            <span>Precio (€)</span>
+            <span>{{ isBundle() ? 'Precio total del lote (€)' : 'Precio (€)' }}</span>
             <input
               type="number"
               step="0.01"
@@ -213,6 +321,7 @@
               name="editPrice"
               [(ngModel)]="editPrice"
               [disabled]="!store.canManage()"
+              [readonly]="isBundle() && priceMode() === 'individual'"
               placeholder="0.00"
             />
           </label>
@@ -462,7 +571,7 @@
             <button
               type="submit"
               class="btn btn-primary"
-              [disabled]="store.savingEdit()"
+              [disabled]="store.savingEdit() || hasBlockedBundleSku()"
             >
               {{ store.savingEdit() ? 'Guardando...' : 'Guardar' }}
             </button>

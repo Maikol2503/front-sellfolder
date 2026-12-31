@@ -194,6 +194,9 @@
               <div class="sale-top-line">
                 <div class="sale-identity">
                   <div class="sale-top-left">
+                    @if (sale.is_bundle && sale.items?.length) {
+                      <span class="pill pill-channel">Lote · {{ sale.items!.length }}</span>
+                    }
                     @if (sale.product_code_snapshot) {
                       <span class="sku-tag">#{{ sale.product_code_snapshot }}</span>
                     }

@@ -14,9 +14,12 @@ import { FormsModule } from '@angular/forms';
 
 import {
   CreateSaleRequest,
+  SaleItemInput,
+  SalePriceMode,
   SaleSkuLookupResponse,
   TenantMarketplace,
 } from '../../core/models/commerce.model';
+import { splitTotalEvenly, sumItemPrices } from '../../core/utils/bundle-pricing';
 import { compressImageForUpload } from '../../core/utils/image-compressor';
 import { SecureImgComponent } from '../../shared/components/secure-img/secure-img.component';
 import { SalesStore, SellerOption } from './sales.store';
@@ -26,6 +29,15 @@ export interface CreateSaleSubmitEvent {
   labelFile: File | null;
   itemPhotoFile: File | null;
   packagePhotoFile: File | null;
+}
+
+export interface BundleExtraDraft {
+  key: string;
+  sku: string;
+  title: string;
+  unitPrice: string;
+  lookingUp: boolean;
+  match: SaleSkuLookupResponse | null;
 }
 
 const FALLBACK_CHANNELS = [
@@ -82,9 +94,20 @@ export class SaleCreateFormComponent implements OnDestroy {
   readonly labelPreviewUrl = signal<string | null>(null);
   readonly labelIsPdf = signal(false);
   readonly labelMode = signal<'none' | 'url' | 'file'>('none');
+  readonly extraItems = signal<BundleExtraDraft[]>([]);
+  readonly priceMode = signal<SalePriceMode>('split');
+
+  readonly isBundle = computed(() => this.extraItems().length > 0);
+  readonly totalItemsCount = computed(() => 1 + this.extraItems().length);
+  readonly hasAnyBlockedSku = computed(
+    () =>
+      !!this.skuMatch()?.has_active_sale ||
+      this.extraItems().some((it) => !!it.match?.has_active_sale)
+  );
 
   sku = '';
   productDetail = '';
+  primaryUnitPrice = '';
   sellerUserId = '';
   channelChoice = 'name:Vinted';
   customMarketplaceName = '';
@@ -94,6 +117,8 @@ export class SaleCreateFormComponent implements OnDestroy {
   notes = '';
 
   private skuTimer: ReturnType<typeof setTimeout> | null = null;
+  private readonly extraSkuTimers = new Map<string, ReturnType<typeof setTimeout>>();
+  private extraItemSeq = 0;
 
   constructor() {
     effect(() => {
@@ -123,6 +148,10 @@ export class SaleCreateFormComponent implements OnDestroy {
     if (this.skuTimer) {
       clearTimeout(this.skuTimer);
     }
+    for (const t of this.extraSkuTimers.values()) {
+      clearTimeout(t);
+    }
+    this.extraSkuTimers.clear();
     this.revokePhotoPreview();
     this.revokeLabelPreview();
   }
@@ -244,8 +273,126 @@ export class SaleCreateFormComponent implements OnDestroy {
     this.labelMode.set('none');
   }
 
+  addExtraItem(): void {
+    const wasSingle = this.extraItems().length === 0;
+    const key = `extra-${++this.extraItemSeq}`;
+    if (wasSingle && this.salePrice && !this.primaryUnitPrice) {
+      this.primaryUnitPrice = this.salePrice;
+    }
+    this.extraItems.update((list) => [
+      ...list,
+      {
+        key,
+        sku: '',
+        title: '',
+        unitPrice: '',
+        lookingUp: false,
+        match: null,
+      },
+    ]);
+  }
+
+  removeExtraItem(key: string): void {
+    const timer = this.extraSkuTimers.get(key);
+    if (timer) {
+      clearTimeout(timer);
+      this.extraSkuTimers.delete(key);
+    }
+    this.extraItems.update((list) => list.filter((it) => it.key !== key));
+    if (this.extraItems().length === 0) {
+      if (this.priceMode() === 'individual' && this.primaryUnitPrice) {
+        this.salePrice = this.primaryUnitPrice;
+      }
+      this.priceMode.set('split');
+    } else if (this.priceMode() === 'individual') {
+      this.recalcTotalFromIndividual();
+    }
+  }
+
+  onExtraSkuChanged(key: string, value: string): void {
+    const prevTimer = this.extraSkuTimers.get(key);
+    if (prevTimer) {
+      clearTimeout(prevTimer);
+      this.extraSkuTimers.delete(key);
+    }
+    const cleaned = value.trim();
+    this.extraItems.update((list) =>
+      list.map((it) =>
+        it.key === key
+          ? { ...it, sku: value, lookingUp: !!cleaned, match: cleaned ? it.match : null }
+          : it
+      )
+    );
+    if (!cleaned) return;
+    const timer = setTimeout(() => {
+      this.extraSkuTimers.delete(key);
+      this.store.lookupSku(cleaned).subscribe({
+        next: (res) => {
+          this.extraItems.update((list) =>
+            list.map((it) => {
+              if (it.key !== key) return it;
+              const nextTitle =
+                res.found && res.product_title && !it.title.trim()
+                  ? res.product_title
+                  : it.title;
+              const nextPrice =
+                res.found && res.base_price && !it.unitPrice.trim()
+                  ? res.base_price
+                  : it.unitPrice;
+              return { ...it, lookingUp: false, match: res, title: nextTitle, unitPrice: nextPrice };
+            })
+          );
+          if (this.priceMode() === 'individual') {
+            this.recalcTotalFromIndividual();
+          }
+        },
+        error: () => {
+          this.extraItems.update((list) =>
+            list.map((it) => (it.key === key ? { ...it, lookingUp: false, match: null } : it))
+          );
+        },
+      });
+    }, 260);
+    this.extraSkuTimers.set(key, timer);
+  }
+
+  setPriceMode(mode: SalePriceMode): void {
+    if (this.priceMode() === mode) return;
+    if (mode === 'individual') {
+      const parts = splitTotalEvenly(this.salePrice, this.totalItemsCount());
+      this.primaryUnitPrice = parts[0] || '0.00';
+      this.extraItems.update((list) =>
+        list.map((it, idx) => ({
+          ...it,
+          unitPrice: it.unitPrice.trim() ? it.unitPrice : parts[idx + 1] || '0.00',
+        }))
+      );
+      this.priceMode.set('individual');
+      this.recalcTotalFromIndividual();
+    } else {
+      this.recalcTotalFromIndividual();
+      this.priceMode.set('split');
+    }
+  }
+
+  splitPreviewForIndex(index: number): string {
+    const parts = splitTotalEvenly(this.salePrice, this.totalItemsCount());
+    return parts[index] ?? '0.00';
+  }
+
+  recalcTotalFromIndividual(): void {
+    const prices = [this.primaryUnitPrice, ...this.extraItems().map((it) => it.unitPrice)];
+    this.salePrice = sumItemPrices(prices);
+  }
+
   onSubmit(event: Event): void {
     event.preventDefault();
+    const extras = this.extraItems();
+    const isBundle = extras.length > 0;
+    const mode = this.priceMode();
+    if (isBundle && mode === 'individual') {
+      this.recalcTotalFromIndividual();
+    }
     const salePrice = String(this.salePrice ?? '').trim();
 
     let marketplaceId: string | null = null;
@@ -261,11 +408,35 @@ export class SaleCreateFormComponent implements OnDestroy {
     const soldAtIso = this.soldAtLocal ? new Date(this.soldAtLocal).toISOString() : null;
     const match = this.skuMatch();
 
+    let itemsPayload: SaleItemInput[] | null = null;
+    if (isBundle) {
+      const splitParts = splitTotalEvenly(salePrice || '0.00', 1 + extras.length);
+      itemsPayload = [
+        {
+          sku: this.sku.trim() || null,
+          product_id: match?.found ? match.product_id : null,
+          product_title_snapshot: this.productDetail.trim() || null,
+          unit_price: mode === 'individual' ? (String(this.primaryUnitPrice || '').trim() || '0.00') : splitParts[0],
+        },
+        ...extras.map((it, idx) => ({
+          sku: it.sku.trim() || null,
+          product_id: it.match?.found ? it.match.product_id : null,
+          product_title_snapshot: it.title.trim() || null,
+          unit_price:
+            mode === 'individual'
+              ? (String(it.unitPrice || '').trim() || '0.00')
+              : splitParts[idx + 1],
+        })),
+      ];
+    }
+
     this.submitSale.emit({
       payload: {
         sku: this.sku.trim() || null,
         product_id: match?.found ? match.product_id : null,
-        product_title_snapshot: this.productDetail.trim() || null,
+        product_title_snapshot: isBundle ? null : (this.productDetail.trim() || null),
+        items: itemsPayload,
+        price_mode: isBundle ? mode : null,
         marketplace_id: marketplaceId,
         marketplace_name: marketplaceName,
         seller_user_id: this.sellerUserId || null,

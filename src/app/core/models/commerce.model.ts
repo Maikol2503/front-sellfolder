@@ -32,7 +32,29 @@ export interface TenantCarrierListResponse {
 }
 
 export type SaleStatus = 'confirmed' | 'cancelled';
+export type SalePriceMode = 'split' | 'individual';
 export type SaleAttachmentKind = 'shipping_label' | 'item_reference' | 'package_evidence';
+
+export interface SaleItemInput {
+  sku?: string | null;
+  product_id?: string | null;
+  folder_id?: string | null;
+  product_code_snapshot?: string | null;
+  product_title_snapshot?: string | null;
+  unit_price?: string | null;
+}
+
+export interface SaleItem {
+  id: string;
+  sale_id: string;
+  product_id: string | null;
+  folder_id: string | null;
+  product_code_snapshot: string | null;
+  product_title_snapshot: string | null;
+  unit_price: string;
+  position: number;
+  cover_photo_id: string | null;
+}
 
 export interface SaleAttachment {
   id: string;
@@ -82,6 +104,8 @@ export interface SaleSummary {
   shipment_id: string | null;
   shipment_status: ShipmentStatus | null;
   product_cover_photo_id: string | null;
+  is_bundle?: boolean;
+  items?: SaleItem[];
   attachments_count: number;
   attachments?: SaleAttachment[];
   created_at: string;
@@ -121,6 +145,8 @@ export interface CreateSaleRequest {
   folder_id?: string | null;
   product_code_snapshot?: string | null;
   product_title_snapshot?: string | null;
+  items?: SaleItemInput[] | null;
+  price_mode?: SalePriceMode | null;
   marketplace_id?: string | null;
   marketplace_name?: string | null;
   seller_user_id?: string | null;
@@ -136,6 +162,8 @@ export interface UpdateSaleRequest {
   sale_code?: string;
   product_code_snapshot?: string | null;
   product_title_snapshot?: string | null;
+  items?: SaleItemInput[] | null;
+  price_mode?: SalePriceMode | null;
   marketplace_id?: string | null;
   marketplace_name?: string | null;
   sale_price?: string;
@@ -200,6 +228,8 @@ export interface ShipmentQueueItem {
   shipping_label_url: string | null;
   sale_notes: string | null;
   product_cover_photo_id: string | null;
+  is_bundle?: boolean;
+  items?: SaleItem[];
   attachments: SaleAttachment[];
 }
 

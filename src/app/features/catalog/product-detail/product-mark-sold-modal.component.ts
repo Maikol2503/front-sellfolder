@@ -14,11 +14,15 @@ import { FormsModule } from '@angular/forms';
 
 import {
   CreateSaleRequest,
+  SaleItemInput,
+  SalePriceMode,
+  SaleSkuLookupResponse,
   TenantMarketplace,
 } from '../../../core/models/commerce.model';
 import { AuthService } from '../../../core/services/auth.service';
 import { SalesService } from '../../../core/services/sales.service';
 import { TeamService } from '../../../core/services/team.service';
+import { splitTotalEvenly, sumItemPrices } from '../../../core/utils/bundle-pricing';
 import { compressImageForUpload } from '../../../core/utils/image-compressor';
 import { SecureImgComponent } from '../../../shared/components/secure-img/secure-img.component';
 
@@ -26,6 +30,15 @@ export interface MarkSoldSaleSubmitEvent {
   payload: CreateSaleRequest;
   labelFile: File | null;
   packagePhotoFile: File | null;
+}
+
+interface ModalBundleExtra {
+  key: string;
+  sku: string;
+  title: string;
+  unitPrice: string;
+  lookingUp: boolean;
+  match: SaleSkuLookupResponse | null;
 }
 
 const FALLBACK_CHANNELS = [
@@ -57,13 +70,108 @@ function currentLocalDateTimeInput(): string {
         </header>
 
         <div class="sold-body">
-          <!-- 1. SKU (solo lectura desde la ficha del producto) -->
-          @if (productCode(); as code) {
-            <section class="form-section">
-              <span class="section-title">SKU</span>
-              <div class="sku-readonly">#{{ code }}</div>
-            </section>
-          }
+          <!-- 1. SKU / Productos (lote opcional) -->
+          <section class="form-section">
+            <div class="section-head-row">
+              <span class="section-title">
+                {{ isBundle() ? 'Productos del lote (' + totalItemsCount() + ')' : 'SKU' }}
+              </span>
+              @if (isBundle()) {
+                <span class="bundle-badge">Lote</span>
+              }
+            </div>
+
+            @if (productCode(); as code) {
+              <div class="bundle-primary-row">
+                <div class="sku-readonly">#{{ code }}</div>
+                @if (isBundle() && priceMode() === 'individual') {
+                  <input
+                    type="number"
+                    step="0.01"
+                    min="0"
+                    class="field-input bundle-price-input"
+                    name="primaryUnitPrice"
+                    [(ngModel)]="primaryUnitPrice"
+                    (ngModelChange)="recalcTotalFromIndividual()"
+                    placeholder="0.00 €"
+                  />
+                } @else if (isBundle()) {
+                  <span class="bundle-split-pill">{{ splitPreviewForIndex(0) }} €</span>
+                }
+              </div>
+            }
+
+            @if (extraItems().length > 0) {
+              <div class="bundle-items-list">
+                @for (item of extraItems(); track item.key; let idx = $index) {
+                  <div class="bundle-item-card">
+                    <div class="bundle-item-thumb">
+                      @if (item.match?.cover_photo_id; as cid) {
+                        <app-secure-img [photoId]="cid" variant="thumb" [alt]="item.title || item.sku" />
+                      } @else {
+                        <span>#{{ idx + 2 }}</span>
+                      }
+                    </div>
+                    <div class="bundle-item-fields">
+                      <div class="bundle-item-top">
+                        <input
+                          type="text"
+                          class="field-input bundle-sku-input"
+                          [name]="'mExtraSku_' + item.key"
+                          [ngModel]="item.sku"
+                          (ngModelChange)="onExtraSkuChanged(item.key, $event)"
+                          placeholder="SKU producto {{ idx + 2 }}"
+                          autocomplete="off"
+                        />
+                        @if (priceMode() === 'individual') {
+                          <input
+                            type="number"
+                            step="0.01"
+                            min="0"
+                            class="field-input bundle-price-input"
+                            [name]="'mExtraPrice_' + item.key"
+                            [(ngModel)]="item.unitPrice"
+                            (ngModelChange)="recalcTotalFromIndividual()"
+                            placeholder="0.00 €"
+                          />
+                        } @else {
+                          <span class="bundle-split-pill">{{ splitPreviewForIndex(idx + 1) }} €</span>
+                        }
+                        <button
+                          type="button"
+                          class="bundle-remove-btn"
+                          (click)="removeExtraItem(item.key)"
+                          aria-label="Quitar del lote"
+                        >
+                          ✕
+                        </button>
+                      </div>
+                      <input
+                        type="text"
+                        class="field-input bundle-title-input"
+                        [name]="'mExtraTitle_' + item.key"
+                        [(ngModel)]="item.title"
+                        placeholder="Detalle de la prenda (opcional)"
+                      />
+                      @if (item.lookingUp) {
+                        <p class="sku-status">Buscando SKU...</p>
+                      } @else if (item.match?.found && item.match?.has_active_sale) {
+                        <p class="sku-status is-warn">Este producto ya tiene una venta activa.</p>
+                      } @else if (item.match?.found) {
+                        <p class="sku-status is-ok">
+                          #{{ item.match?.product_code }} · {{ item.match?.product_title || 'En catálogo' }}
+                        </p>
+                      }
+                    </div>
+                  </div>
+                }
+              </div>
+            }
+
+            <button type="button" class="add-bundle-btn" (click)="addExtraItem()">
+              ＋ Añadir otro producto (lote)
+            </button>
+          </section>
 
           <!-- 2. Foto -->
           <section class="form-section">
@@ -203,8 +311,32 @@ function currentLocalDateTimeInput(): string {
                 </label>
               }
 
+              @if (isBundle()) {
+                <div class="field field-wide">
+                  <span>Cómo repartir el precio del lote</span>
+                  <div class="price-mode-toggle">
+                    <button
+                      type="button"
+                      class="price-mode-btn"
+                      [class.is-active]="priceMode() === 'split'"
+                      (click)="setPriceMode('split')"
+                    >
+                      Dividir total
+                    </button>
+                    <button
+                      type="button"
+                      class="price-mode-btn"
+                      [class.is-active]="priceMode() === 'individual'"
+                      (click)="setPriceMode('individual')"
+                    >
+                      Precio individual
+                    </button>
+                  </div>
+                </div>
+              }
+
               <label class="field">
-                <span>Precio (€)</span>
+                <span>{{ isBundle() ? 'Precio total del lote (€)' : 'Precio (€)' }}</span>
                 <input
                   type="number"
                   step="0.01"
@@ -212,6 +344,7 @@ function currentLocalDateTimeInput(): string {
                   class="field-input"
                   name="salePrice"
                   [(ngModel)]="salePrice"
+                  [readonly]="isBundle() && priceMode() === 'individual'"
                   placeholder="0.00"
                 />
               </label>
@@ -355,7 +488,7 @@ function currentLocalDateTimeInput(): string {
             <button type="button" class="btn btn-subtle" [disabled]="saving()" (click)="close.emit()">
               Cancelar
             </button>
-            <button type="submit" class="btn btn-primary" [disabled]="saving()">
+            <button type="submit" class="btn btn-primary" [disabled]="saving() || hasAnyBlockedSku()">
               {{ saving() ? 'Guardando...' : 'Guardar' }}
             </button>
           </div>
@@ -452,6 +585,141 @@ function currentLocalDateTimeInput(): string {
       font-weight: 800;
       letter-spacing: -0.01em;
       color: var(--text-primary);
+      flex: 1;
+    }
+    .bundle-badge {
+      padding: 0.14rem 0.5rem;
+      border-radius: var(--radius-pill);
+      background: var(--brand-soft);
+      color: var(--brand-on-soft);
+      font-size: 0.72rem;
+      font-weight: 700;
+    }
+    .bundle-primary-row {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+    }
+    .bundle-price-input {
+      width: 92px;
+      flex-shrink: 0;
+      text-align: right;
+      font-variant-numeric: tabular-nums;
+    }
+    .bundle-split-pill {
+      padding: 0.32rem 0.58rem;
+      border-radius: var(--radius-pill);
+      background: var(--bg-card);
+      border: 1px solid var(--border-color);
+      color: var(--text-secondary);
+      font-size: 0.76rem;
+      font-weight: 700;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    .bundle-items-list {
+      display: flex;
+      flex-direction: column;
+      gap: 0.5rem;
+      margin-top: 0.25rem;
+    }
+    .bundle-item-card {
+      display: flex;
+      align-items: flex-start;
+      gap: 0.55rem;
+      padding: 0.55rem;
+      border-radius: var(--radius-md);
+      background: var(--bg-card);
+      border: 1px solid var(--border-subtle);
+    }
+    .bundle-item-thumb {
+      width: 44px;
+      height: 55px;
+      border-radius: var(--radius-sm);
+      overflow: hidden;
+      background: var(--bg-media);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 0.74rem;
+      font-weight: 700;
+      color: var(--text-muted);
+      flex-shrink: 0;
+    }
+    .bundle-item-fields {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 0.35rem;
+    }
+    .bundle-item-top {
+      display: flex;
+      align-items: center;
+      gap: 0.4rem;
+    }
+    .bundle-sku-input {
+      flex: 1;
+      min-width: 0;
+      font-weight: 600;
+    }
+    .bundle-title-input {
+      font-size: 0.82rem;
+      padding: 0.42rem 0.65rem;
+    }
+    .bundle-remove-btn {
+      width: 28px;
+      height: 28px;
+      border: none;
+      border-radius: var(--radius-pill);
+      background: var(--bg-surface);
+      color: var(--text-muted);
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+    .bundle-remove-btn:hover {
+      background: var(--danger-soft);
+      color: var(--danger);
+    }
+    .add-bundle-btn {
+      align-self: flex-start;
+      border: none;
+      background: transparent;
+      color: var(--brand);
+      font-size: 0.8rem;
+      font-weight: 600;
+      padding: 0.22rem 0.1rem;
+      cursor: pointer;
+    }
+    .add-bundle-btn:hover {
+      text-decoration: underline;
+    }
+    .sku-status {
+      margin: 0;
+      font-size: 0.76rem;
+      color: var(--text-muted);
+    }
+    .sku-status.is-ok { color: var(--success); font-weight: 600; }
+    .sku-status.is-warn { color: var(--danger); font-weight: 600; }
+    .price-mode-toggle {
+      display: flex;
+      gap: 0.42rem;
+    }
+    .price-mode-btn {
+      flex: 1;
+      padding: 0.44rem 0.7rem;
+      border-radius: var(--radius-md);
+      border: 1px solid var(--border-color);
+      background: var(--bg-surface);
+      color: var(--text-secondary);
+      font-size: 0.8rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .price-mode-btn.is-active {
+      background: var(--selected-bg);
+      color: var(--selected-text);
+      border-color: var(--brand);
     }
     .photo-block {
       display: flex;
@@ -740,6 +1008,14 @@ export class ProductMarkSoldModalComponent implements OnInit, OnDestroy {
   readonly labelPreviewUrl = signal<string | null>(null);
   readonly labelIsPdf = signal(false);
   readonly labelMode = signal<'none' | 'url' | 'file'>('none');
+  readonly extraItems = signal<ModalBundleExtra[]>([]);
+  readonly priceMode = signal<SalePriceMode>('split');
+
+  readonly isBundle = computed(() => this.extraItems().length > 0);
+  readonly totalItemsCount = computed(() => 1 + this.extraItems().length);
+  readonly hasAnyBlockedSku = computed(() =>
+    this.extraItems().some((it) => !!it.match?.has_active_sale)
+  );
 
   readonly channelOptions = computed(() => {
     const mps = this.marketplaces();
@@ -754,6 +1030,7 @@ export class ProductMarkSoldModalComponent implements OnInit, OnDestroy {
   });
 
   productDetail = '';
+  primaryUnitPrice = '';
   sellerUserId = '';
   channelChoice = 'name:Vinted';
   customChannel = '';
@@ -761,6 +1038,9 @@ export class ProductMarkSoldModalComponent implements OnInit, OnDestroy {
   soldAtLocal = currentLocalDateTimeInput();
   labelUrl = '';
   notes = '';
+
+  private readonly extraSkuTimers = new Map<string, ReturnType<typeof setTimeout>>();
+  private extraSeq = 0;
 
   ngOnInit(): void {
     this.productDetail = this.productTitle() || '';
@@ -803,8 +1083,115 @@ export class ProductMarkSoldModalComponent implements OnInit, OnDestroy {
   }
 
   ngOnDestroy(): void {
+    for (const t of this.extraSkuTimers.values()) {
+      clearTimeout(t);
+    }
+    this.extraSkuTimers.clear();
     this.revokePhotoPreview();
     this.revokeLabelPreview();
+  }
+
+  addExtraItem(): void {
+    const wasSingle = this.extraItems().length === 0;
+    const key = `mextra-${++this.extraSeq}`;
+    if (wasSingle && this.salePrice && !this.primaryUnitPrice) {
+      this.primaryUnitPrice = this.salePrice;
+    }
+    this.extraItems.update((list) => [
+      ...list,
+      { key, sku: '', title: '', unitPrice: '', lookingUp: false, match: null },
+    ]);
+  }
+
+  removeExtraItem(key: string): void {
+    const t = this.extraSkuTimers.get(key);
+    if (t) {
+      clearTimeout(t);
+      this.extraSkuTimers.delete(key);
+    }
+    this.extraItems.update((list) => list.filter((it) => it.key !== key));
+    if (this.extraItems().length === 0) {
+      if (this.priceMode() === 'individual' && this.primaryUnitPrice) {
+        this.salePrice = this.primaryUnitPrice;
+      }
+      this.priceMode.set('split');
+    } else if (this.priceMode() === 'individual') {
+      this.recalcTotalFromIndividual();
+    }
+  }
+
+  onExtraSkuChanged(key: string, value: string): void {
+    const prev = this.extraSkuTimers.get(key);
+    if (prev) {
+      clearTimeout(prev);
+      this.extraSkuTimers.delete(key);
+    }
+    const cleaned = value.trim();
+    this.extraItems.update((list) =>
+      list.map((it) =>
+        it.key === key
+          ? { ...it, sku: value, lookingUp: !!cleaned, match: cleaned ? it.match : null }
+          : it
+      )
+    );
+    if (!cleaned) return;
+    const timer = setTimeout(() => {
+      this.extraSkuTimers.delete(key);
+      this.salesService.lookupSku(cleaned).subscribe({
+        next: (res) => {
+          this.extraItems.update((list) =>
+            list.map((it) => {
+              if (it.key !== key) return it;
+              const nextTitle =
+                res.found && res.product_title && !it.title.trim() ? res.product_title : it.title;
+              const nextPrice =
+                res.found && res.base_price && !it.unitPrice.trim() ? res.base_price : it.unitPrice;
+              return { ...it, lookingUp: false, match: res, title: nextTitle, unitPrice: nextPrice };
+            })
+          );
+          if (this.priceMode() === 'individual') {
+            this.recalcTotalFromIndividual();
+          }
+        },
+        error: () => {
+          this.extraItems.update((list) =>
+            list.map((it) => (it.key === key ? { ...it, lookingUp: false, match: null } : it))
+          );
+        },
+      });
+    }, 260);
+    this.extraSkuTimers.set(key, timer);
+  }
+
+  setPriceMode(mode: SalePriceMode): void {
+    if (this.priceMode() === mode) return;
+    if (mode === 'individual') {
+      const parts = splitTotalEvenly(this.salePrice, this.totalItemsCount());
+      this.primaryUnitPrice = parts[0] || '0.00';
+      this.extraItems.update((list) =>
+        list.map((it, idx) => ({
+          ...it,
+          unitPrice: it.unitPrice.trim() ? it.unitPrice : parts[idx + 1] || '0.00',
+        }))
+      );
+      this.priceMode.set('individual');
+      this.recalcTotalFromIndividual();
+    } else {
+      this.recalcTotalFromIndividual();
+      this.priceMode.set('split');
+    }
+  }
+
+  splitPreviewForIndex(index: number): string {
+    const parts = splitTotalEvenly(this.salePrice, this.totalItemsCount());
+    return parts[index] ?? '0.00';
+  }
+
+  recalcTotalFromIndividual(): void {
+    this.salePrice = sumItemPrices([
+      this.primaryUnitPrice,
+      ...this.extraItems().map((it) => it.unitPrice),
+    ]);
   }
 
   private revokePhotoPreview(): void {
@@ -895,6 +1282,12 @@ export class ProductMarkSoldModalComponent implements OnInit, OnDestroy {
 
   onSubmit(event: Event): void {
     event.preventDefault();
+    const extras = this.extraItems();
+    const isBundle = extras.length > 0;
+    const mode = this.priceMode();
+    if (isBundle && mode === 'individual') {
+      this.recalcTotalFromIndividual();
+    }
     const salePrice = String(this.salePrice ?? '').trim();
 
     let marketplaceId: string | null = null;
@@ -907,12 +1300,37 @@ export class ProductMarkSoldModalComponent implements OnInit, OnDestroy {
       marketplaceName = this.channelChoice.slice(5);
     }
 
+    let itemsPayload: SaleItemInput[] | null = null;
+    if (isBundle) {
+      const splitParts = splitTotalEvenly(salePrice || '0.00', 1 + extras.length);
+      itemsPayload = [
+        {
+          product_id: this.productId(),
+          folder_id: this.folderId(),
+          sku: this.productCode(),
+          product_title_snapshot: this.productDetail.trim() || null,
+          unit_price: mode === 'individual' ? (String(this.primaryUnitPrice || '').trim() || '0.00') : splitParts[0],
+        },
+        ...extras.map((it, idx) => ({
+          sku: it.sku.trim() || null,
+          product_id: it.match?.found ? it.match.product_id : null,
+          product_title_snapshot: it.title.trim() || null,
+          unit_price:
+            mode === 'individual'
+              ? (String(it.unitPrice || '').trim() || '0.00')
+              : splitParts[idx + 1],
+        })),
+      ];
+    }
+
     this.confirmSale.emit({
       payload: {
         product_id: this.productId(),
         folder_id: this.folderId(),
         sku: this.productCode(),
-        product_title_snapshot: this.productDetail.trim() || null,
+        product_title_snapshot: isBundle ? null : (this.productDetail.trim() || null),
+        items: itemsPayload,
+        price_mode: isBundle ? mode : null,
         marketplace_id: marketplaceId,
         marketplace_name: marketplaceName,
         seller_user_id: this.sellerUserId || null,

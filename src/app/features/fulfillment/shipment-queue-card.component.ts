@@ -234,6 +234,9 @@ type PreviewKind = 'none' | 'image' | 'pdf' | 'web';
           <div class="head-info">
             <div class="card-top">
               <div class="card-top-left">
+                @if (item().is_bundle && item().items?.length) {
+                  <span class="pill pill-channel">Lote · {{ item().items!.length }} prendas</span>
+                }
                 @if (item().product_code_snapshot) {
                   <span class="sale-code">#{{ item().product_code_snapshot }}</span>
                 }
@@ -356,6 +359,37 @@ type PreviewKind = 'none' | 'image' | 'pdf' | 'web';
             } @else if (item().packer_notes) {
               <div class="packer-note-banner">
                 <strong>Nota:</strong> {{ item().packer_notes }}
+              </div>
+            }
+
+            @if (item().is_bundle && item().items?.length) {
+              <div class="bundle-items-strip">
+                @for (bi of item().items!; track bi.id) {
+                  @if (bi.product_id) {
+                    <a
+                      class="bundle-mini-chip"
+                      [routerLink]="['/products', bi.product_id]"
+                      [title]="bi.product_title_snapshot || bi.product_code_snapshot || 'Ver producto'"
+                    >
+                      @if (bi.cover_photo_id; as cid) {
+                        <span class="bundle-mini-thumb">
+                          <app-secure-img [photoId]="cid" variant="thumb" [alt]="bi.product_code_snapshot || ''" />
+                        </span>
+                      }
+                      <span class="bundle-mini-code">
+                        {{ bi.product_code_snapshot ? '#' + bi.product_code_snapshot : 'Prenda' }}
+                      </span>
+                      <span class="bundle-mini-price">{{ bi.unit_price }} {{ item().currency }}</span>
+                    </a>
+                  } @else {
+                    <div class="bundle-mini-chip">
+                      <span class="bundle-mini-code">
+                        {{ bi.product_code_snapshot ? '#' + bi.product_code_snapshot : (bi.product_title_snapshot || 'Prenda') }}
+                      </span>
+                      <span class="bundle-mini-price">{{ bi.unit_price }} {{ item().currency }}</span>
+                    </div>
+                  }
+                }
               </div>
             }
 
@@ -893,6 +927,45 @@ type PreviewKind = 'none' | 'image' | 'pdf' | 'web';
     .sale-link-subtle:hover {
       color: var(--brand);
       text-decoration: underline;
+    }
+    .bundle-items-strip {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.4rem;
+      margin-top: 0.28rem;
+    }
+    .bundle-mini-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.36rem;
+      padding: 0.22rem 0.5rem 0.22rem 0.24rem;
+      border-radius: var(--radius-md);
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      text-decoration: none;
+      color: var(--text-primary);
+      font-size: 0.76rem;
+      transition: background 0.14s ease, border-color 0.14s ease;
+    }
+    a.bundle-mini-chip:hover {
+      background: var(--bg-card-hover);
+      border-color: var(--brand);
+    }
+    .bundle-mini-thumb {
+      width: 28px;
+      height: 34px;
+      border-radius: var(--radius-sm);
+      overflow: hidden;
+      background: var(--bg-media);
+      flex-shrink: 0;
+      display: block;
+    }
+    .bundle-mini-code {
+      font-weight: 700;
+    }
+    .bundle-mini-price {
+      color: var(--text-muted);
+      font-variant-numeric: tabular-nums;
     }
     .btn-subtle { background: var(--bg-surface); color: var(--text-primary); }
     .btn-quiet {
