@@ -582,12 +582,14 @@ function currentLocalDateTimeInput(): string {
       background: var(--brand-soft);
     }
     .label-mode-picker {
-      display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 0.55rem;
+      display: flex;
+      align-items: center;
+      gap: 0.6rem;
+      flex-wrap: wrap;
     }
     .label-choice-btn {
-      width: 100%;
+      flex: 1 1 0;
+      min-width: 140px;
       border: none;
     }
     .label-file-btn {
