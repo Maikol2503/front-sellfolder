@@ -461,6 +461,56 @@ export class FulfillmentQueueStore {
       });
   }
 
+  savePackerNote(item: ShipmentQueueItem, note: string): void {
+    const cleaned = note.trim() || null;
+    const draft = this.draftFor(item);
+    draft.packer_notes = cleaned || '';
+    this.busyId.set(item.id);
+    this.fulfillmentService
+      .updateShipment(item.id, {
+        carrier_id: draft.carrier_id || null,
+        tracking_number: draft.tracking_number.trim() || null,
+        packer_notes: cleaned,
+      })
+      .subscribe({
+        next: (updated) => {
+          this.replaceItem(updated);
+          this.toast.success(cleaned ? 'Nota guardada.' : 'Nota eliminada.');
+          this.busyId.set(null);
+        },
+        error: () => {
+          this.toast.error('No se pudo guardar la nota.');
+          this.busyId.set(null);
+        },
+      });
+  }
+
+  reportIssue(item: ShipmentQueueItem, reason: string): void {
+    const cleaned = reason.trim();
+    if (!cleaned) return;
+    const draft = this.draftFor(item);
+    draft.packer_notes = cleaned;
+    this.busyId.set(item.id);
+    this.fulfillmentService
+      .updateShipment(item.id, {
+        status: 'issue',
+        carrier_id: draft.carrier_id || null,
+        tracking_number: draft.tracking_number.trim() || null,
+        packer_notes: cleaned,
+      })
+      .subscribe({
+        next: () => {
+          this.toast.success(`Incidencia reportada en ${item.sale_code}.`);
+          this.busyId.set(null);
+          this.loadQueue();
+        },
+        error: () => {
+          this.toast.error('No se pudo reportar la incidencia.');
+          this.busyId.set(null);
+        },
+      });
+  }
+
   transitionStatus(item: ShipmentQueueItem, nextStatus: ShipmentStatus): void {
     const draft = this.draftFor(item);
     this.busyId.set(item.id);

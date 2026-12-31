@@ -2,6 +2,7 @@ import { CommonModule } from '@angular/common';
 import {
   ChangeDetectionStrategy,
   Component,
+  HostListener,
   OnDestroy,
   computed,
   effect,
@@ -232,12 +233,112 @@ type PreviewKind = 'none' | 'image' | 'pdf' | 'web';
 
           <div class="head-info">
             <div class="card-top">
-              @if (item().product_code_snapshot) {
-                <span class="sale-code">#{{ item().product_code_snapshot }}</span>
+              <div class="card-top-left">
+                @if (item().product_code_snapshot) {
+                  <span class="sale-code">#{{ item().product_code_snapshot }}</span>
+                }
+                <span class="pill" [ngClass]="statusBadgeClass(item().status)">
+                  {{ statusLabel(item().status) }}
+                </span>
+              </div>
+
+              @if (canPack()) {
+                <div class="card-menu-host" (click)="$event.stopPropagation()">
+                  <button
+                    type="button"
+                    class="card-menu-btn"
+                    [disabled]="busy()"
+                    (click)="toggleCardMenu($event)"
+                    aria-label="Más opciones"
+                    title="Más opciones"
+                  >
+                    <svg
+                      width="17"
+                      height="17"
+                      viewBox="0 0 24 24"
+                      fill="currentColor"
+                      aria-hidden="true"
+                    >
+                      <circle cx="12" cy="5" r="1.8" />
+                      <circle cx="12" cy="12" r="1.8" />
+                      <circle cx="12" cy="19" r="1.8" />
+                    </svg>
+                  </button>
+
+                  @if (cardMenuOpen()) {
+                    <div class="card-menu-popover">
+                      <button
+                        type="button"
+                        class="card-menu-item"
+                        (click)="openNoteModal()"
+                      >
+                        <svg
+                          width="15"
+                          height="15"
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          stroke-width="2"
+                          stroke-linecap="round"
+                          stroke-linejoin="round"
+                          aria-hidden="true"
+                        >
+                          <path d="M12 20h9" />
+                          <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z" />
+                        </svg>
+                        <span>{{ item().packer_notes ? 'Editar nota' : 'Agregar nota' }}</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        class="card-menu-item is-danger"
+                        (click)="openIssueModal()"
+                      >
+                        <svg
+                          width="15"
+                          height="15"
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          stroke-width="2"
+                          stroke-linecap="round"
+                          stroke-linejoin="round"
+                          aria-hidden="true"
+                        >
+                          <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" />
+                          <line x1="12" y1="9" x2="12" y2="13" />
+                          <line x1="12" y1="17" x2="12.01" y2="17" />
+                        </svg>
+                        <span>{{ item().status === 'issue' ? 'Editar incidencia' : 'Reportar incidencia' }}</span>
+                      </button>
+
+                      @if (item().status === 'issue') {
+                        <button
+                          type="button"
+                          class="card-menu-item"
+                          (click)="resolveIssueToPending()"
+                        >
+                          <svg
+                            width="15"
+                            height="15"
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            stroke-width="2"
+                            stroke-linecap="round"
+                            stroke-linejoin="round"
+                            aria-hidden="true"
+                          >
+                            <polyline points="1 4 1 10 7 10" />
+                            <path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10" />
+                          </svg>
+                          <span>Resolver (por empaquetar)</span>
+                        </button>
+                      }
+                    </div>
+                  }
+                </div>
               }
-              <span class="pill" [ngClass]="statusBadgeClass(item().status)">
-                {{ statusLabel(item().status) }}
-              </span>
             </div>
 
             @if (hasPrice()) {
@@ -246,6 +347,16 @@ type PreviewKind = 'none' | 'image' | 'pdf' | 'web';
 
             @if (item().sale_notes) {
               <p class="sale-note">{{ item().sale_notes }}</p>
+            }
+
+            @if (item().status === 'issue' && item().packer_notes) {
+              <div class="issue-banner">
+                <strong>Incidencia:</strong> {{ item().packer_notes }}
+              </div>
+            } @else if (item().packer_notes) {
+              <div class="packer-note-banner">
+                <strong>Nota:</strong> {{ item().packer_notes }}
+              </div>
             }
 
             <a
@@ -323,6 +434,138 @@ type PreviewKind = 'none' | 'image' | 'pdf' | 'web';
         </div>
       </aside>
       </div>
+
+      <!-- MODAL AGREGAR / EDITAR NOTA -->
+      @if (noteModalOpen()) {
+        <div class="issue-backdrop" (click)="closeNoteModal()">
+          <form
+            class="issue-modal"
+            role="dialog"
+            aria-modal="true"
+            (click)="$event.stopPropagation()"
+            (submit)="submitNote($event)"
+          >
+            <header class="issue-modal-head">
+              <div>
+                <h3>{{ item().packer_notes ? 'Editar nota' : 'Agregar nota' }}</h3>
+                <p class="issue-modal-sub">
+                  {{ item().product_code_snapshot ? '#' + item().product_code_snapshot : item().sale_code }}
+                </p>
+              </div>
+              <button
+                type="button"
+                class="issue-close-btn"
+                (click)="closeNoteModal()"
+                aria-label="Cerrar"
+              >
+                ✕
+              </button>
+            </header>
+
+            <label class="issue-field">
+              <span>Nota del envío</span>
+              <textarea
+                class="issue-textarea"
+                name="packerNote"
+                rows="3"
+                [(ngModel)]="noteText"
+                placeholder="Ej. Caja mediana, peso 600 g, dejar en punto pack..."
+              ></textarea>
+            </label>
+
+            <footer class="issue-modal-footer">
+              <button
+                type="button"
+                class="btn btn-subtle"
+                [disabled]="busy()"
+                (click)="closeNoteModal()"
+              >
+                Cancelar
+              </button>
+              <button
+                type="submit"
+                class="btn btn-primary"
+                [disabled]="busy()"
+              >
+                {{ busy() ? 'Guardando...' : 'Guardar nota' }}
+              </button>
+            </footer>
+          </form>
+        </div>
+      }
+
+      <!-- MODAL REPORTAR INCIDENCIA -->
+      @if (issueModalOpen()) {
+        <div class="issue-backdrop" (click)="closeIssueModal()">
+          <form
+            class="issue-modal"
+            role="dialog"
+            aria-modal="true"
+            (click)="$event.stopPropagation()"
+            (submit)="submitIssue($event)"
+          >
+            <header class="issue-modal-head">
+              <div>
+                <h3>Reportar incidencia</h3>
+                <p class="issue-modal-sub">
+                  {{ item().product_code_snapshot ? '#' + item().product_code_snapshot : item().sale_code }}
+                </p>
+              </div>
+              <button
+                type="button"
+                class="issue-close-btn"
+                (click)="closeIssueModal()"
+                aria-label="Cerrar"
+              >
+                ✕
+              </button>
+            </header>
+
+            <div class="issue-chips">
+              @for (preset of issuePresets; track preset) {
+                <button
+                  type="button"
+                  class="issue-chip"
+                  [class.is-active]="selectedIssuePreset() === preset"
+                  (click)="pickIssuePreset(preset)"
+                >
+                  {{ preset }}
+                </button>
+              }
+            </div>
+
+            <label class="issue-field">
+              <span>Describe qué ocurrió</span>
+              <textarea
+                class="issue-textarea"
+                name="issueReason"
+                rows="3"
+                [(ngModel)]="issueReasonText"
+                placeholder="Ej. La etiqueta no se puede leer, falta una prenda o tiene una mancha..."
+                required
+              ></textarea>
+            </label>
+
+            <footer class="issue-modal-footer">
+              <button
+                type="button"
+                class="btn btn-subtle"
+                [disabled]="busy()"
+                (click)="closeIssueModal()"
+              >
+                Cancelar
+              </button>
+              <button
+                type="submit"
+                class="btn btn-danger-soft"
+                [disabled]="busy() || !issueReasonText.trim()"
+              >
+                {{ busy() ? 'Enviando...' : 'Reportar incidencia' }}
+              </button>
+            </footer>
+          </form>
+        </div>
+      }
     </article>
   `,
   styles: [`
@@ -413,7 +656,205 @@ type PreviewKind = 'none' | 'image' | 'pdf' | 'web';
       flex-direction: column;
       gap: 0.28rem;
     }
-    .card-top { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
+    .card-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.5rem;
+    }
+    .card-top-left {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      flex-wrap: wrap;
+      min-width: 0;
+    }
+    .card-menu-host {
+      position: relative;
+      flex-shrink: 0;
+    }
+    .card-menu-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 32px;
+      height: 32px;
+      border: none;
+      border-radius: var(--radius-pill);
+      background: transparent;
+      color: var(--text-muted);
+      cursor: pointer;
+      transition: background 0.14s ease, color 0.14s ease;
+    }
+    .card-menu-btn:hover:not(:disabled) {
+      background: var(--bg-surface);
+      color: var(--text-primary);
+    }
+    .card-menu-popover {
+      position: absolute;
+      top: calc(100% + 4px);
+      right: 0;
+      z-index: 40;
+      min-width: 200px;
+      padding: 0.35rem;
+      border-radius: var(--radius-md);
+      background: var(--bg-surface);
+      border: 1px solid var(--border-color);
+      box-shadow: var(--shadow-md);
+      display: flex;
+      flex-direction: column;
+      gap: 0.2rem;
+    }
+    .card-menu-item {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      width: 100%;
+      padding: 0.52rem 0.68rem;
+      border: none;
+      border-radius: var(--radius-sm);
+      background: transparent;
+      color: var(--text-primary);
+      font-size: 0.83rem;
+      font-weight: 600;
+      text-align: left;
+      cursor: pointer;
+    }
+    .card-menu-item:hover {
+      background: var(--bg-card);
+    }
+    .card-menu-item.is-danger {
+      color: var(--danger);
+    }
+    .card-menu-item.is-danger:hover {
+      background: var(--danger-soft);
+    }
+    .issue-banner {
+      margin-top: 0.22rem;
+      padding: 0.48rem 0.68rem;
+      border-radius: var(--radius-md);
+      background: var(--danger-soft);
+      color: var(--danger);
+      font-size: 0.8rem;
+      line-height: 1.35;
+      white-space: pre-line;
+      word-break: break-word;
+    }
+    .packer-note-banner {
+      margin-top: 0.22rem;
+      padding: 0.45rem 0.65rem;
+      border-radius: var(--radius-md);
+      background: var(--bg-surface);
+      color: var(--text-secondary);
+      border: 1px solid var(--border-subtle);
+      font-size: 0.8rem;
+      line-height: 1.35;
+      white-space: pre-line;
+      word-break: break-word;
+    }
+    .issue-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 950;
+      background: rgba(15, 23, 42, 0.45);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 1rem;
+    }
+    .issue-modal {
+      width: 100%;
+      max-width: 440px;
+      background: var(--bg-surface);
+      border-radius: var(--radius-lg);
+      box-shadow: var(--shadow-md);
+      padding: 1.15rem 1.2rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.85rem;
+    }
+    .issue-modal-head {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 0.6rem;
+    }
+    .issue-modal-head h3 {
+      margin: 0;
+      font-size: 1.05rem;
+      font-weight: 800;
+      color: var(--text-primary);
+    }
+    .issue-modal-sub {
+      margin: 0.15rem 0 0;
+      font-size: 0.8rem;
+      color: var(--text-muted);
+    }
+    .issue-close-btn {
+      width: 30px;
+      height: 30px;
+      border: none;
+      border-radius: var(--radius-pill);
+      background: var(--bg-card);
+      color: var(--text-secondary);
+      cursor: pointer;
+    }
+    .issue-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.4rem;
+    }
+    .issue-chip {
+      padding: 0.36rem 0.68rem;
+      border-radius: var(--radius-pill);
+      border: 1px solid var(--border-color);
+      background: var(--bg-card);
+      color: var(--text-secondary);
+      font-size: 0.78rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.14s ease, color 0.14s ease, border-color 0.14s ease;
+    }
+    .issue-chip:hover {
+      background: var(--bg-card-hover);
+      color: var(--text-primary);
+    }
+    .issue-chip.is-active {
+      background: var(--danger-soft);
+      color: var(--danger);
+      border-color: var(--danger);
+    }
+    .issue-field {
+      display: flex;
+      flex-direction: column;
+      gap: 0.32rem;
+      font-size: 0.8rem;
+      font-weight: 600;
+      color: var(--text-secondary);
+    }
+    .issue-textarea {
+      width: 100%;
+      padding: 0.6rem 0.78rem;
+      border-radius: var(--radius-md);
+      border: 1px solid var(--border-color);
+      background: var(--bg-card);
+      color: var(--text-primary);
+      font-size: 0.88rem;
+      font-family: inherit;
+      resize: vertical;
+      min-height: 78px;
+      outline: none;
+    }
+    .issue-textarea:focus {
+      border-color: var(--brand);
+      background: var(--bg-surface);
+    }
+    .issue-modal-footer {
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 0.5rem;
+    }
     .sale-code { font-weight: 800; font-size: 1.55rem; line-height: 1.1; letter-spacing: -0.02em; color: var(--text-primary); }
     .pill { display: inline-flex; align-items: center; padding: 0.16rem 0.56rem; border-radius: var(--radius-pill); font-size: 0.74rem; font-weight: 600; }
     .pill-channel { background: var(--brand-soft); color: var(--brand-on-soft); }
@@ -644,6 +1085,15 @@ type PreviewKind = 'none' | 'image' | 'pdf' | 'web';
       .label-preview-frame {
         height: 360px;
       }
+      .issue-backdrop {
+        align-items: flex-end;
+        padding: 0;
+      }
+      .issue-modal {
+        max-width: 100%;
+        border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+        padding: 1.1rem 1rem calc(1.3rem + env(safe-area-inset-bottom));
+      }
     }
   `],
 })
@@ -666,6 +1116,23 @@ export class ShipmentQueueCardComponent implements OnDestroy {
   readonly uploadEvidence = output<File>();
   readonly saveDetails = output<void>();
   readonly changeStatus = output<ShipmentStatus>();
+  readonly reportIssue = output<string>();
+  readonly saveNote = output<string>();
+
+  readonly cardMenuOpen = signal(false);
+  readonly issueModalOpen = signal(false);
+  readonly noteModalOpen = signal(false);
+  readonly selectedIssuePreset = signal<string | null>(null);
+  issueReasonText = '';
+  noteText = '';
+
+  readonly issuePresets = [
+    'Etiqueta ilegible o caducada',
+    'Prenda dañada o manchada',
+    'No se encuentra la prenda',
+    'Producto incorrecto',
+    'Otro motivo',
+  ];
 
   readonly primaryLabelAttachment = computed<SaleAttachment | null>(
     () => this.item().attachments.find((a) => a.kind === 'shipping_label') ?? null
@@ -918,6 +1385,89 @@ export class ShipmentQueueCardComponent implements OnDestroy {
         : rawFile;
       this.uploadEvidence.emit(readyFile);
     }
+  }
+
+  @HostListener('document:click')
+  onDocumentClick(): void {
+    if (this.cardMenuOpen()) {
+      this.cardMenuOpen.set(false);
+    }
+  }
+
+  @HostListener('document:keydown.escape')
+  onEscape(): void {
+    if (this.noteModalOpen()) {
+      this.noteModalOpen.set(false);
+      return;
+    }
+    if (this.issueModalOpen()) {
+      this.issueModalOpen.set(false);
+      return;
+    }
+    if (this.cardMenuOpen()) {
+      this.cardMenuOpen.set(false);
+    }
+  }
+
+  openNoteModal(): void {
+    this.cardMenuOpen.set(false);
+    this.noteText = this.item().packer_notes || '';
+    this.noteModalOpen.set(true);
+  }
+
+  closeNoteModal(): void {
+    this.noteModalOpen.set(false);
+  }
+
+  submitNote(ev: Event): void {
+    ev.preventDefault();
+    if (this.busy()) return;
+    this.noteModalOpen.set(false);
+    this.saveNote.emit(this.noteText.trim());
+  }
+
+  toggleCardMenu(ev: Event): void {
+    ev.stopPropagation();
+    this.cardMenuOpen.update((v) => !v);
+  }
+
+  openIssueModal(): void {
+    this.cardMenuOpen.set(false);
+    this.issueReasonText = this.item().packer_notes || '';
+    this.selectedIssuePreset.set(
+      this.issuePresets.includes(this.issueReasonText.trim())
+        ? this.issueReasonText.trim()
+        : null
+    );
+    this.issueModalOpen.set(true);
+  }
+
+  closeIssueModal(): void {
+    this.issueModalOpen.set(false);
+  }
+
+  pickIssuePreset(preset: string): void {
+    this.selectedIssuePreset.set(preset);
+    if (preset === 'Otro motivo') {
+      if (this.issuePresets.includes(this.issueReasonText.trim())) {
+        this.issueReasonText = '';
+      }
+      return;
+    }
+    this.issueReasonText = preset;
+  }
+
+  submitIssue(ev: Event): void {
+    ev.preventDefault();
+    const cleaned = this.issueReasonText.trim();
+    if (!cleaned || this.busy()) return;
+    this.issueModalOpen.set(false);
+    this.reportIssue.emit(cleaned);
+  }
+
+  resolveIssueToPending(): void {
+    this.cardMenuOpen.set(false);
+    this.changeStatus.emit('pending_pack');
   }
 
   statusLabel(status: ShipmentStatus): string {

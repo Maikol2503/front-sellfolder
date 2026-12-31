@@ -155,6 +155,8 @@
           (uploadEvidence)="store.uploadPackageEvidence(item, $event)"
           (saveDetails)="store.saveDetails(item)"
           (changeStatus)="store.transitionStatus(item, $event)"
+          (reportIssue)="store.reportIssue(item, $event)"
+          (saveNote)="store.savePackerNote(item, $event)"
         />
       }
     </div>
