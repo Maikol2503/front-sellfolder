@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, input, output } from '@angular/core';
 import { RouterLink } from '@angular/router';
 
 import { ProductSummary } from '../../../core/models/catalog.model';
@@ -11,9 +11,13 @@ import { SecureImgComponent } from '../../../shared/components/secure-img/secure
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <a
-      [routerLink]="['/products', item().id]"
+      [routerLink]="selectionMode() ? null : ['/products', item().id]"
       class="product-tile card"
       [class.tile-is-sold]="item().status === 'sold'"
+      [class.tile-is-selectable]="selectionMode() && item().status !== 'sold'"
+      [class.tile-is-selected]="selectionMode() && selected()"
+      [class.tile-is-disabled-pick]="selectionMode() && item().status === 'sold'"
+      (click)="onCardClick($event)"
     >
       <div class="tile-media">
         @if (item().cover_photo_id; as coverId) {
@@ -44,7 +48,13 @@ import { SecureImgComponent } from '../../../shared/components/secure-img/secure
             <span></span>
           }
 
-          @if (item().status === 'sold') {
+          @if (selectionMode() && item().status !== 'sold') {
+            <span class="select-check-badge" [class.is-checked]="selected()" aria-hidden="true">
+              @if (selected()) {
+                ✓
+              }
+            </span>
+          } @else if (item().status === 'sold') {
             <span class="sold-badge">VENDIDO</span>
           }
         </div>
@@ -103,6 +113,36 @@ import { SecureImgComponent } from '../../../shared/components/secure-img/secure
     }
     .tile-is-sold {
       opacity: 0.78;
+    }
+    .tile-is-selectable {
+      cursor: pointer;
+    }
+    .tile-is-selected {
+      background: var(--selected-bg) !important;
+      outline: 2px solid var(--brand);
+      outline-offset: -2px;
+    }
+    .tile-is-disabled-pick {
+      opacity: 0.42;
+      cursor: not-allowed;
+    }
+    .select-check-badge {
+      width: 24px;
+      height: 24px;
+      border-radius: 999px;
+      border: 2px solid rgba(255, 255, 255, 0.94);
+      background: rgba(15, 23, 42, 0.36);
+      color: #ffffff;
+      font-size: 0.78rem;
+      font-weight: 800;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+    .select-check-badge.is-checked {
+      background: var(--brand);
+      border-color: var(--brand);
     }
     .tile-media {
       position: relative;
@@ -258,4 +298,15 @@ import { SecureImgComponent } from '../../../shared/components/secure-img/secure
 })
 export class CatalogProductCardComponent {
   readonly item = input.required<ProductSummary>();
+  readonly selectionMode = input(false);
+  readonly selected = input(false);
+  readonly toggleSelect = output<ProductSummary>();
+
+  onCardClick(event: MouseEvent): void {
+    if (!this.selectionMode()) return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (this.item().status === 'sold') return;
+    this.toggleSelect.emit(this.item());
+  }
 }

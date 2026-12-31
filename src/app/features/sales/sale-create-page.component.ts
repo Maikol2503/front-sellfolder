@@ -1,7 +1,9 @@
 import { CommonModule } from '@angular/common';
-import { ChangeDetectionStrategy, Component, OnInit, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 
+import { ProductSummary } from '../../core/models/catalog.model';
+import { SaleDraftSelectionService } from '../../core/services/sale-draft-selection.service';
 import {
   CreateSaleSubmitEvent,
   SaleCreateFormComponent,
@@ -25,6 +27,7 @@ import { SalesStore } from './sales.store';
         [marketplaces]="store.marketplaces()"
         [sellers]="store.sellers()"
         [defaultSellerId]="store.currentUserId()"
+        [initialProducts]="initialProducts()"
         [saving]="store.savingSale()"
         (submitSale)="onCreateSubmit($event)"
         (cancel)="goBack()"
@@ -78,8 +81,12 @@ import { SalesStore } from './sales.store';
 export class SaleCreatePageComponent implements OnInit {
   readonly store = inject(SalesStore);
   private readonly router = inject(Router);
+  private readonly draftSelection = inject(SaleDraftSelectionService);
+
+  readonly initialProducts = signal<ProductSummary[]>([]);
 
   ngOnInit(): void {
+    this.initialProducts.set(this.draftSelection.consumeDraftProducts());
     this.store.initCreateForm();
   }
 

@@ -518,7 +518,95 @@
       display: none;
     }
 
+    .select-sale-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.4rem;
+      padding: 0.44rem 0.85rem;
+      border-radius: var(--radius-pill);
+      border: 1px solid var(--border-color);
+      background: var(--bg-surface);
+      color: var(--text-primary);
+      font-size: 0.8rem;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background 0.14s ease, color 0.14s ease, border-color 0.14s ease;
+    }
+    .select-sale-btn:hover {
+      background: var(--bg-hover);
+    }
+    .select-sale-btn.is-active {
+      background: var(--selected-bg);
+      color: var(--selected-text);
+      border-color: var(--brand);
+    }
+    .mobile-select-sale-btn {
+      display: none;
+    }
+
+    .sale-selection-bar {
+      position: fixed;
+      left: 50%;
+      bottom: 1.25rem;
+      transform: translateX(-50%);
+      z-index: 70;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1rem;
+      min-width: min(420px, calc(100vw - 1.8rem));
+      max-width: calc(100vw - 1.8rem);
+      padding: 0.65rem 0.85rem 0.65rem 1.05rem;
+      border-radius: var(--radius-pill);
+      background: var(--bg-surface);
+      border: 1px solid var(--border-color);
+      box-shadow: var(--shadow-md);
+    }
+    .sale-sel-info {
+      display: flex;
+      align-items: center;
+      gap: 0.65rem;
+      font-size: 0.86rem;
+      color: var(--text-primary);
+    }
+    .sale-sel-clear {
+      border: none;
+      background: transparent;
+      color: var(--text-muted);
+      font-size: 0.8rem;
+      font-weight: 600;
+      cursor: pointer;
+      padding: 0.15rem 0.25rem;
+    }
+    .sale-sel-clear:hover {
+      color: var(--text-primary);
+      text-decoration: underline;
+    }
+
     @media (max-width: 960px) {
+      .mobile-select-sale-btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        padding: 0.38rem 0.78rem;
+        border-radius: var(--radius-pill);
+        border: 1px solid var(--border-color);
+        background: var(--bg-card);
+        color: var(--text-primary);
+        font-size: 0.78rem;
+        font-weight: 600;
+        cursor: pointer;
+        flex-shrink: 0;
+      }
+      .mobile-select-sale-btn.is-active {
+        background: var(--selected-bg);
+        color: var(--selected-text);
+        border-color: var(--brand);
+      }
+      :host-context(.has-mobile-bottom-nav) .sale-selection-bar {
+        bottom: calc(4.85rem + env(safe-area-inset-bottom, 0px));
+      }
       .catalog-page {
         background: var(--bg-surface);
         border-radius: 0;

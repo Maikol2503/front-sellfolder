@@ -13,6 +13,7 @@ import {
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 
+import { ProductSummary } from '../../core/models/catalog.model';
 import {
   SaleAttachment,
   SaleAttachmentKind,
@@ -32,6 +33,7 @@ import {
   shipmentStatusLabel,
 } from '../../core/utils/shipment-status';
 import { SecureImgComponent } from '../../shared/components/secure-img/secure-img.component';
+import { ProductPickerModalComponent } from './product-picker-modal.component';
 import { SalesStore } from './sales.store';
 
 interface EditBundleRow {
@@ -67,7 +69,7 @@ function isoToLocalInput(iso: string): string {
 @Component({
   selector: 'app-sale-edit-page',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink, SecureImgComponent],
+  imports: [CommonModule, FormsModule, RouterLink, SecureImgComponent, ProductPickerModalComponent],
   providers: [SalesStore],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './sale-edit-page.component.html',
@@ -90,8 +92,22 @@ export class SaleEditPageComponent implements OnInit, OnDestroy {
   readonly labelMode = signal<'none' | 'url' | 'file'>('none');
   readonly bundleRows = signal<EditBundleRow[]>([]);
   readonly priceMode = signal<SalePriceMode>('split');
+  readonly pickerOpen = signal(false);
 
   readonly isBundle = computed(() => this.bundleRows().length > 1);
+  readonly selectedCatalogProductIds = computed(() => {
+    const ids: string[] = [];
+    const rows = this.bundleRows();
+    if (rows.length > 0) {
+      for (const r of rows) {
+        if (r.productId) ids.push(r.productId);
+      }
+    } else {
+      const pid = this.store.expandedDetail()?.product_id;
+      if (pid) ids.push(pid);
+    }
+    return ids;
+  });
   readonly hasBlockedBundleSku = computed(() =>
     this.bundleRows().some((r) => !!r.match?.has_active_sale && r.match.product_id !== r.productId)
   );
@@ -230,6 +246,58 @@ export class SaleEditPageComponent implements OnInit, OnDestroy {
       URL.revokeObjectURL(url);
     }
     this.objectUrlsToRevoke.length = 0;
+  }
+
+  onProductsPicked(picked: ProductSummary[]): void {
+    this.pickerOpen.set(false);
+    const alreadyIds = new Set(this.selectedCatalogProductIds());
+    const fresh = picked.filter((p) => !alreadyIds.has(p.id));
+    if (fresh.length === 0) return;
+
+    const detail = this.store.expandedDetail();
+    const toRow = (prod: ProductSummary): EditBundleRow => ({
+      key: `eb-${++this.bundleRowSeq}`,
+      productId: prod.id,
+      folderId: null,
+      sku: prod.code || '',
+      title: prod.name || '',
+      unitPrice: prod.base_price || '',
+      coverPhotoId: prod.cover_photo_id,
+      lookingUp: false,
+      match: {
+        found: true,
+        sku: prod.code || '',
+        product_id: prod.id,
+        product_code: prod.code,
+        product_title: prod.name,
+        product_status: prod.status,
+        base_price: prod.base_price,
+        cover_photo_id: prod.cover_photo_id,
+        has_active_sale: false,
+      },
+    });
+
+    if (this.bundleRows().length === 0 && detail) {
+      const firstRow: EditBundleRow = {
+        key: `eb-${++this.bundleRowSeq}`,
+        productId: detail.product_id,
+        folderId: detail.folder_id,
+        sku: this.editSku.trim(),
+        title: this.editProductDetail.trim(),
+        unitPrice: this.editPrice || '0.00',
+        coverPhotoId: detail.product_cover_photo_id,
+        lookingUp: false,
+        match: null,
+      };
+      this.bundleRows.set([firstRow, ...fresh.map(toRow)]);
+      this.priceMode.set('split');
+      return;
+    }
+
+    this.bundleRows.update((list) => [...list, ...fresh.map(toRow)]);
+    if (this.priceMode() === 'individual') {
+      this.recalcEditTotalFromIndividual();
+    }
   }
 
   addBundleRow(): void {

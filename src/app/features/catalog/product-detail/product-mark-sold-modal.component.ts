@@ -12,6 +12,7 @@ import {
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 
+import { ProductSummary } from '../../../core/models/catalog.model';
 import {
   CreateSaleRequest,
   SaleItemInput,
@@ -25,6 +26,7 @@ import { TeamService } from '../../../core/services/team.service';
 import { splitTotalEvenly, sumItemPrices } from '../../../core/utils/bundle-pricing';
 import { compressImageForUpload } from '../../../core/utils/image-compressor';
 import { SecureImgComponent } from '../../../shared/components/secure-img/secure-img.component';
+import { ProductPickerModalComponent } from '../../sales/product-picker-modal.component';
 
 export interface MarkSoldSaleSubmitEvent {
   payload: CreateSaleRequest;
@@ -59,7 +61,7 @@ function currentLocalDateTimeInput(): string {
 @Component({
   selector: 'app-product-mark-sold-modal',
   standalone: true,
-  imports: [CommonModule, FormsModule, SecureImgComponent],
+  imports: [CommonModule, FormsModule, SecureImgComponent, ProductPickerModalComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="sold-backdrop" (click)="close.emit()">
@@ -70,41 +72,130 @@ function currentLocalDateTimeInput(): string {
         </header>
 
         <div class="sold-body">
-          <!-- 1. SKU / Productos (lote opcional) -->
+          <!-- 1. Producto(s) (tarjeta unificada para 1 producto o lote) -->
           <section class="form-section">
             <div class="section-head-row">
               <span class="section-title">
-                {{ isBundle() ? 'Productos del lote (' + totalItemsCount() + ')' : 'SKU' }}
+                {{ isBundle() ? 'Productos del lote (' + totalItemsCount() + ')' : 'Producto' }}
               </span>
               @if (isBundle()) {
                 <span class="bundle-badge">Lote</span>
               }
             </div>
 
-            @if (productCode(); as code) {
-              <div class="bundle-primary-row">
-                <div class="sku-readonly">#{{ code }}</div>
-                @if (isBundle() && priceMode() === 'individual') {
-                  <input
-                    type="number"
-                    step="0.01"
-                    min="0"
-                    class="field-input bundle-price-input"
-                    name="primaryUnitPrice"
-                    [(ngModel)]="primaryUnitPrice"
-                    (ngModelChange)="recalcTotalFromIndividual()"
-                    placeholder="0.00 €"
-                  />
-                } @else if (isBundle()) {
-                  <span class="bundle-split-pill">{{ splitPreviewForIndex(0) }} €</span>
-                }
-              </div>
-            }
+            <div class="bundle-items-list">
+              <!-- Producto principal (#1, de la carpeta actual) -->
+              <div class="bundle-item-card">
+                <div class="bundle-item-media">
+                  <div class="bundle-item-thumb">
+                    @if (photoPreviewUrl(); as customUrl) {
+                      <img [src]="customUrl" class="photo-img" alt="Foto adjunta" />
+                      <button
+                        type="button"
+                        class="thumb-clear-btn"
+                        (click)="clearProductPhoto($event)"
+                        title="Quitar foto"
+                        aria-label="Quitar foto"
+                      >
+                        ✕
+                      </button>
+                    } @else if (coverPhotoId(); as coverId) {
+                      <app-secure-img
+                        [photoId]="coverId"
+                        variant="thumb"
+                        [alt]="productDetail || 'Producto'"
+                      />
+                    } @else {
+                      <span>#1</span>
+                    }
+                  </div>
 
-            @if (extraItems().length > 0) {
-              <div class="bundle-items-list">
-                @for (item of extraItems(); track item.key; let idx = $index) {
-                  <div class="bundle-item-card">
+                  <div class="bundle-thumb-actions">
+                    <label class="thumb-icon-btn" title="Hacer foto con la cámara" aria-label="Cámara">
+                      <svg
+                        width="14"
+                        height="14"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="2"
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                        aria-hidden="true"
+                      >
+                        <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z" />
+                        <circle cx="12" cy="13" r="4" />
+                      </svg>
+                      <input
+                        type="file"
+                        accept="image/*"
+                        capture="environment"
+                        (change)="onPickProductPhoto($event)"
+                        hidden
+                      />
+                    </label>
+
+                    <label class="thumb-icon-btn" title="Elegir de la galería" aria-label="Galería">
+                      <svg
+                        width="14"
+                        height="14"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="2"
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                        aria-hidden="true"
+                      >
+                        <rect x="3" y="3" width="18" height="18" rx="2" ry="2" />
+                        <circle cx="8.5" cy="8.5" r="1.5" />
+                        <polyline points="21 15 16 10 5 21" />
+                      </svg>
+                      <input
+                        type="file"
+                        accept="image/jpeg,image/png,image/webp"
+                        (change)="onPickProductPhoto($event)"
+                        hidden
+                      />
+                    </label>
+                  </div>
+                </div>
+
+                <div class="bundle-item-fields">
+                  <div class="bundle-item-top">
+                    <div class="sku-readonly">
+                      {{ productCode() ? '#' + productCode() : 'Producto #1' }}
+                    </div>
+                    @if (isBundle() && priceMode() === 'individual') {
+                      <input
+                        type="number"
+                        step="0.01"
+                        min="0"
+                        class="field-input bundle-price-input"
+                        name="primaryUnitPrice"
+                        [(ngModel)]="primaryUnitPrice"
+                        (ngModelChange)="recalcTotalFromIndividual()"
+                        placeholder="0.00 €"
+                      />
+                    } @else if (isBundle()) {
+                      <span class="bundle-split-pill">{{ splitPreviewForIndex(0) }} €</span>
+                    }
+                  </div>
+
+                  <input
+                    type="text"
+                    class="field-input bundle-title-input"
+                    name="productDetail"
+                    [(ngModel)]="productDetail"
+                    placeholder="Detalle de la prenda / producto"
+                  />
+                </div>
+              </div>
+
+              <!-- Productos adicionales del lote (#2, #3...) -->
+              @for (item of extraItems(); track item.key; let idx = $index) {
+                <div class="bundle-item-card">
+                  <div class="bundle-item-media">
                     <div class="bundle-item-thumb">
                       @if (item.match?.cover_photo_id; as cid) {
                         <app-secure-img [photoId]="cid" variant="thumb" [alt]="item.title || item.sku" />
@@ -112,167 +203,90 @@ function currentLocalDateTimeInput(): string {
                         <span>#{{ idx + 2 }}</span>
                       }
                     </div>
-                    <div class="bundle-item-fields">
-                      <div class="bundle-item-top">
-                        <input
-                          type="text"
-                          class="field-input bundle-sku-input"
-                          [name]="'mExtraSku_' + item.key"
-                          [ngModel]="item.sku"
-                          (ngModelChange)="onExtraSkuChanged(item.key, $event)"
-                          placeholder="SKU producto {{ idx + 2 }}"
-                          autocomplete="off"
-                        />
-                        @if (priceMode() === 'individual') {
-                          <input
-                            type="number"
-                            step="0.01"
-                            min="0"
-                            class="field-input bundle-price-input"
-                            [name]="'mExtraPrice_' + item.key"
-                            [(ngModel)]="item.unitPrice"
-                            (ngModelChange)="recalcTotalFromIndividual()"
-                            placeholder="0.00 €"
-                          />
-                        } @else {
-                          <span class="bundle-split-pill">{{ splitPreviewForIndex(idx + 1) }} €</span>
-                        }
-                        <button
-                          type="button"
-                          class="bundle-remove-btn"
-                          (click)="removeExtraItem(item.key)"
-                          aria-label="Quitar del lote"
-                        >
-                          ✕
-                        </button>
-                      </div>
+                  </div>
+                  <div class="bundle-item-fields">
+                    <div class="bundle-item-top">
                       <input
                         type="text"
-                        class="field-input bundle-title-input"
-                        [name]="'mExtraTitle_' + item.key"
-                        [(ngModel)]="item.title"
-                        placeholder="Detalle de la prenda (opcional)"
+                        class="field-input bundle-sku-input"
+                        [name]="'mExtraSku_' + item.key"
+                        [ngModel]="item.sku"
+                        (ngModelChange)="onExtraSkuChanged(item.key, $event)"
+                        placeholder="SKU producto {{ idx + 2 }}"
+                        autocomplete="off"
                       />
-                      @if (item.lookingUp) {
-                        <p class="sku-status">Buscando SKU...</p>
-                      } @else if (item.match?.found && item.match?.has_active_sale) {
-                        <p class="sku-status is-warn">Este producto ya tiene una venta activa.</p>
-                      } @else if (item.match?.found) {
-                        <p class="sku-status is-ok">
-                          #{{ item.match?.product_code }} · {{ item.match?.product_title || 'En catálogo' }}
-                        </p>
+                      @if (priceMode() === 'individual') {
+                        <input
+                          type="number"
+                          step="0.01"
+                          min="0"
+                          class="field-input bundle-price-input"
+                          [name]="'mExtraPrice_' + item.key"
+                          [(ngModel)]="item.unitPrice"
+                          (ngModelChange)="recalcTotalFromIndividual()"
+                          placeholder="0.00 €"
+                        />
+                      } @else {
+                        <span class="bundle-split-pill">{{ splitPreviewForIndex(idx + 1) }} €</span>
                       }
-                    </div>
-                  </div>
-                }
-              </div>
-            }
-
-            <button type="button" class="add-bundle-btn" (click)="addExtraItem()">
-              ＋ Añadir otro producto (lote)
-            </button>
-          </section>
-
-          <!-- 2. Foto -->
-          <section class="form-section">
-            <span class="section-title">Foto</span>
-
-            <div class="photo-block">
-              <div class="photo-actions">
-                <label class="media-action-btn" title="Hacer foto con la cámara">
-                  <svg
-                    width="17"
-                    height="17"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    stroke-width="2"
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                    aria-hidden="true"
-                  >
-                    <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z" />
-                    <circle cx="12" cy="13" r="4" />
-                  </svg>
-                  <span>Cámara</span>
-                  <input
-                    type="file"
-                    accept="image/*"
-                    capture="environment"
-                    (change)="onPickProductPhoto($event)"
-                    hidden
-                  />
-                </label>
-
-                <label class="media-action-btn" title="Elegir de la galería">
-                  <svg
-                    width="17"
-                    height="17"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    stroke-width="2"
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                    aria-hidden="true"
-                  >
-                    <rect x="3" y="3" width="18" height="18" rx="2" ry="2" />
-                    <circle cx="8.5" cy="8.5" r="1.5" />
-                    <polyline points="21 15 16 10 5 21" />
-                  </svg>
-                  <span>Galería</span>
-                  <input
-                    type="file"
-                    accept="image/jpeg,image/png,image/webp"
-                    (change)="onPickProductPhoto($event)"
-                    hidden
-                  />
-                </label>
-              </div>
-
-              @if (photoPreviewUrl() || coverPhotoId()) {
-                <div class="media-strip">
-                  @if (coverPhotoId(); as coverId) {
-                    <div class="photo-frame">
-                      <app-secure-img
-                        [photoId]="coverId"
-                        variant="thumb"
-                        [alt]="productDetail || 'Producto'"
-                      />
-                    </div>
-                  }
-
-                  @if (photoPreviewUrl(); as customUrl) {
-                    <div class="photo-frame">
-                      <img [src]="customUrl" class="photo-img" alt="Foto adjunta" />
                       <button
                         type="button"
-                        class="media-remove-btn"
-                        (click)="clearProductPhoto($event)"
-                        aria-label="Quitar foto"
+                        class="bundle-remove-btn"
+                        (click)="removeExtraItem(item.key)"
+                        aria-label="Quitar del lote"
                       >
                         ✕
                       </button>
                     </div>
-                  }
+                    <input
+                      type="text"
+                      class="field-input bundle-title-input"
+                      [name]="'mExtraTitle_' + item.key"
+                      [(ngModel)]="item.title"
+                      placeholder="Detalle de la prenda / producto"
+                    />
+                    @if (item.lookingUp) {
+                      <p class="sku-status">Buscando SKU...</p>
+                    } @else if (item.match?.found && item.match?.has_active_sale) {
+                      <p class="sku-status is-warn">Este producto ya tiene una venta activa.</p>
+                    } @else if (item.match?.found) {
+                      <p class="sku-status is-ok">
+                        #{{ item.match?.product_code }} · {{ item.match?.product_title || 'En catálogo' }}
+                      </p>
+                    }
+                  </div>
                 </div>
               }
             </div>
+
+            <div class="product-picker-actions">
+              <button type="button" class="picker-catalog-btn" (click)="pickerOpen.set(true)">
+                <svg
+                  width="15"
+                  height="15"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  aria-hidden="true"
+                >
+                  <rect x="3" y="3" width="7" height="7" rx="1.5" />
+                  <rect x="14" y="3" width="7" height="7" rx="1.5" />
+                  <rect x="3" y="14" width="7" height="7" rx="1.5" />
+                  <rect x="14" y="14" width="7" height="7" rx="1.5" />
+                </svg>
+                <span>Elegir del catálogo</span>
+              </button>
+
+              <button type="button" class="add-bundle-btn" (click)="addExtraItem()">
+                ＋ Añadir manualmente
+              </button>
+            </div>
           </section>
 
-          <!-- 3. Detalle de la prenda / producto -->
-          <section class="form-section">
-            <span class="section-title">Detalle de la prenda / producto</span>
-            <input
-              type="text"
-              class="field-input"
-              name="productDetail"
-              [(ngModel)]="productDetail"
-              placeholder="Ej. Sudadera azul talla M"
-            />
-          </section>
-
-          <!-- 4. Datos de la venta -->
+          <!-- 2. Datos de la venta -->
           <section class="form-section">
             <span class="section-title">Datos de la venta</span>
 
@@ -495,6 +509,14 @@ function currentLocalDateTimeInput(): string {
         </footer>
       </form>
     </div>
+
+    @if (pickerOpen()) {
+      <app-product-picker-modal
+        [excludeProductIds]="selectedCatalogProductIds()"
+        (confirm)="onProductsPicked($event)"
+        (close)="pickerOpen.set(false)"
+      />
+    }
   `,
   styles: [`
     :host {
@@ -626,25 +648,71 @@ function currentLocalDateTimeInput(): string {
     .bundle-item-card {
       display: flex;
       align-items: flex-start;
-      gap: 0.55rem;
-      padding: 0.55rem;
+      gap: 0.65rem;
+      padding: 0.6rem;
       border-radius: var(--radius-md);
       background: var(--bg-card);
       border: 1px solid var(--border-subtle);
     }
+    .bundle-item-media {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 0.32rem;
+      flex-shrink: 0;
+    }
     .bundle-item-thumb {
-      width: 44px;
-      height: 55px;
+      position: relative;
+      width: 62px;
+      height: 78px;
       border-radius: var(--radius-sm);
       overflow: hidden;
       background: var(--bg-media);
       display: flex;
       align-items: center;
       justify-content: center;
-      font-size: 0.74rem;
+      font-size: 0.76rem;
       font-weight: 700;
       color: var(--text-muted);
       flex-shrink: 0;
+    }
+    .thumb-clear-btn {
+      position: absolute;
+      top: 4px;
+      right: 4px;
+      width: 20px;
+      height: 20px;
+      border-radius: var(--radius-pill);
+      border: none;
+      background: rgba(15, 23, 42, 0.72);
+      color: var(--text-on-brand);
+      font-size: 0.66rem;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .bundle-thumb-actions {
+      display: flex;
+      align-items: center;
+      gap: 0.25rem;
+      width: 62px;
+    }
+    .thumb-icon-btn {
+      flex: 1;
+      height: 25px;
+      border-radius: var(--radius-sm);
+      background: var(--bg-surface);
+      color: var(--text-secondary);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: background 0.14s ease, color 0.14s ease;
+    }
+    .thumb-icon-btn:hover {
+      background: var(--bg-card-hover);
+      color: var(--brand);
     }
     .bundle-item-fields {
       flex: 1;
@@ -680,6 +748,31 @@ function currentLocalDateTimeInput(): string {
     .bundle-remove-btn:hover {
       background: var(--danger-soft);
       color: var(--danger);
+    }
+    .product-picker-actions {
+      display: flex;
+      align-items: center;
+      gap: 0.55rem;
+      flex-wrap: wrap;
+      margin-top: 0.15rem;
+    }
+    .picker-catalog-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.4rem;
+      padding: 0.4rem 0.78rem;
+      border-radius: var(--radius-md);
+      border: 1px solid var(--border-color);
+      background: var(--bg-surface);
+      color: var(--text-primary);
+      font-size: 0.78rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .picker-catalog-btn:hover {
+      background: var(--bg-card-hover);
+      border-color: var(--brand);
+      color: var(--brand);
     }
     .add-bundle-btn {
       align-self: flex-start;
@@ -1010,9 +1103,21 @@ export class ProductMarkSoldModalComponent implements OnInit, OnDestroy {
   readonly labelMode = signal<'none' | 'url' | 'file'>('none');
   readonly extraItems = signal<ModalBundleExtra[]>([]);
   readonly priceMode = signal<SalePriceMode>('split');
+  readonly pickerOpen = signal(false);
 
   readonly isBundle = computed(() => this.extraItems().length > 0);
   readonly totalItemsCount = computed(() => 1 + this.extraItems().length);
+  readonly selectedCatalogProductIds = computed(() => {
+    const ids: string[] = [];
+    const pid = this.productId();
+    if (pid) ids.push(pid);
+    for (const it of this.extraItems()) {
+      if (it.match?.found && it.match.product_id) {
+        ids.push(it.match.product_id);
+      }
+    }
+    return ids;
+  });
   readonly hasAnyBlockedSku = computed(() =>
     this.extraItems().some((it) => !!it.match?.has_active_sale)
   );
@@ -1089,6 +1194,40 @@ export class ProductMarkSoldModalComponent implements OnInit, OnDestroy {
     this.extraSkuTimers.clear();
     this.revokePhotoPreview();
     this.revokeLabelPreview();
+  }
+
+  onProductsPicked(picked: ProductSummary[]): void {
+    this.pickerOpen.set(false);
+    const alreadyIds = new Set(this.selectedCatalogProductIds());
+    const fresh = picked.filter((p) => !alreadyIds.has(p.id));
+    if (fresh.length === 0) return;
+
+    const wasSingle = this.extraItems().length === 0;
+    if (wasSingle && this.salePrice && !this.primaryUnitPrice) {
+      this.primaryUnitPrice = this.salePrice;
+    }
+    const additions: ModalBundleExtra[] = fresh.map((prod) => ({
+      key: `mextra-${++this.extraSeq}`,
+      sku: prod.code || '',
+      title: prod.name || '',
+      unitPrice: prod.base_price || '',
+      lookingUp: false,
+      match: {
+        found: true,
+        sku: prod.code || '',
+        product_id: prod.id,
+        product_code: prod.code,
+        product_title: prod.name,
+        product_status: prod.status,
+        base_price: prod.base_price,
+        cover_photo_id: prod.cover_photo_id,
+        has_active_sale: false,
+      },
+    }));
+    this.extraItems.update((list) => [...list, ...additions]);
+    if (this.priceMode() === 'individual') {
+      this.recalcTotalFromIndividual();
+    }
   }
 
   addExtraItem(): void {

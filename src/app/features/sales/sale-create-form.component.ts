@@ -12,6 +12,7 @@ import {
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 
+import { ProductSummary } from '../../core/models/catalog.model';
 import {
   CreateSaleRequest,
   SaleItemInput,
@@ -22,6 +23,7 @@ import {
 import { splitTotalEvenly, sumItemPrices } from '../../core/utils/bundle-pricing';
 import { compressImageForUpload } from '../../core/utils/image-compressor';
 import { SecureImgComponent } from '../../shared/components/secure-img/secure-img.component';
+import { ProductPickerModalComponent } from './product-picker-modal.component';
 import { SalesStore, SellerOption } from './sales.store';
 
 export interface CreateSaleSubmitEvent {
@@ -58,7 +60,7 @@ function currentLocalDateTimeInput(): string {
 @Component({
   selector: 'app-sale-create-form',
   standalone: true,
-  imports: [CommonModule, FormsModule, SecureImgComponent],
+  imports: [CommonModule, FormsModule, SecureImgComponent, ProductPickerModalComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './sale-create-form.component.html',
   styleUrl: './sale-create-form.component.css',
@@ -69,6 +71,7 @@ export class SaleCreateFormComponent implements OnDestroy {
   readonly marketplaces = input<TenantMarketplace[]>([]);
   readonly sellers = input<SellerOption[]>([]);
   readonly defaultSellerId = input('');
+  readonly initialProducts = input<ProductSummary[]>([]);
   readonly saving = input(false);
 
   readonly submitSale = output<CreateSaleSubmitEvent>();
@@ -96,9 +99,23 @@ export class SaleCreateFormComponent implements OnDestroy {
   readonly labelMode = signal<'none' | 'url' | 'file'>('none');
   readonly extraItems = signal<BundleExtraDraft[]>([]);
   readonly priceMode = signal<SalePriceMode>('split');
+  readonly pickerOpen = signal(false);
 
   readonly isBundle = computed(() => this.extraItems().length > 0);
   readonly totalItemsCount = computed(() => 1 + this.extraItems().length);
+  readonly selectedCatalogProductIds = computed(() => {
+    const ids: string[] = [];
+    const primary = this.skuMatch();
+    if (primary?.found && primary.product_id) {
+      ids.push(primary.product_id);
+    }
+    for (const it of this.extraItems()) {
+      if (it.match?.found && it.match.product_id) {
+        ids.push(it.match.product_id);
+      }
+    }
+    return ids;
+  });
   readonly hasAnyBlockedSku = computed(
     () =>
       !!this.skuMatch()?.has_active_sale ||
@@ -119,8 +136,17 @@ export class SaleCreateFormComponent implements OnDestroy {
   private skuTimer: ReturnType<typeof setTimeout> | null = null;
   private readonly extraSkuTimers = new Map<string, ReturnType<typeof setTimeout>>();
   private extraItemSeq = 0;
+  private appliedInitialProducts = false;
 
   constructor() {
+    effect(() => {
+      const preselected = this.initialProducts();
+      if (!this.appliedInitialProducts && preselected.length > 0) {
+        this.appliedInitialProducts = true;
+        this.applyPickedProducts(preselected);
+      }
+    });
+
     effect(() => {
       const defSeller = this.defaultSellerId();
       if (!this.sellerUserId && defSeller) {
@@ -271,6 +297,71 @@ export class SaleCreateFormComponent implements OnDestroy {
     this.labelFile.set(null);
     this.labelIsPdf.set(false);
     this.labelMode.set('none');
+  }
+
+  openProductPicker(): void {
+    this.pickerOpen.set(true);
+  }
+
+  onProductsPicked(picked: ProductSummary[]): void {
+    this.pickerOpen.set(false);
+    this.applyPickedProducts(picked);
+  }
+
+  private productToMatch(prod: ProductSummary): SaleSkuLookupResponse {
+    return {
+      found: true,
+      sku: prod.code || '',
+      product_id: prod.id,
+      product_code: prod.code,
+      product_title: prod.name,
+      product_status: prod.status,
+      base_price: prod.base_price,
+      cover_photo_id: prod.cover_photo_id,
+      has_active_sale: false,
+    };
+  }
+
+  private applyPickedProducts(picked: ProductSummary[]): void {
+    if (picked.length === 0) return;
+    const alreadyIds = new Set(this.selectedCatalogProductIds());
+    const fresh = picked.filter((p) => !alreadyIds.has(p.id));
+    if (fresh.length === 0) return;
+
+    let queue = [...fresh];
+    const primaryEmpty =
+      !this.sku.trim() && !this.skuMatch()?.found && !this.productDetail.trim();
+    if (primaryEmpty) {
+      const first = queue.shift()!;
+      this.sku = first.code || '';
+      this.productDetail = first.name || '';
+      this.skuMatch.set(this.productToMatch(first));
+      if (first.base_price) {
+        this.primaryUnitPrice = first.base_price;
+        if (!this.salePrice) {
+          this.salePrice = first.base_price;
+        }
+      }
+    }
+
+    if (queue.length > 0) {
+      const wasSingle = this.extraItems().length === 0;
+      if (wasSingle && this.salePrice && !this.primaryUnitPrice) {
+        this.primaryUnitPrice = this.salePrice;
+      }
+      const additions: BundleExtraDraft[] = queue.map((prod) => ({
+        key: `extra-${++this.extraItemSeq}`,
+        sku: prod.code || '',
+        title: prod.name || '',
+        unitPrice: prod.base_price || '',
+        lookingUp: false,
+        match: this.productToMatch(prod),
+      }));
+      this.extraItems.update((list) => [...list, ...additions]);
+      if (this.priceMode() === 'individual') {
+        this.recalcTotalFromIndividual();
+      }
+    }
   }
 
   addExtraItem(): void {
