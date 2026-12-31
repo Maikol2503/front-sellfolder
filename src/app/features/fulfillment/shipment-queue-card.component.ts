@@ -42,8 +42,113 @@ type PreviewKind = 'none' | 'image' | 'pdf' | 'web';
   template: `
     <article class="queue-card">
       <div class="card-main">
-      <!-- IZQUIERDA: Portada + detalles + controles -->
+      <!-- IZQUIERDA: Acciones arriba + Portada + detalles -->
       <div class="card-details-col">
+        @if (canPack() && showPackActions()) {
+          <div class="pack-quick-actions">
+            @if (item().status === 'packed') {
+              <button
+                type="button"
+                class="btn btn-neutral-action pack-action-btn"
+                [disabled]="busy()"
+                (click)="changeStatus.emit('pending_pack')"
+              >
+                <svg
+                  width="17"
+                  height="17"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  aria-hidden="true"
+                >
+                  <polyline points="1 4 1 10 7 10" />
+                  <path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10" />
+                </svg>
+                <span>Por empaquetar</span>
+              </button>
+            } @else if (item().status === 'shipped') {
+              <button
+                type="button"
+                class="btn btn-neutral-action pack-action-btn"
+                [disabled]="busy()"
+                (click)="changeStatus.emit('packed')"
+              >
+                <svg
+                  width="17"
+                  height="17"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  aria-hidden="true"
+                >
+                  <polyline points="1 4 1 10 7 10" />
+                  <path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10" />
+                </svg>
+                <span>Volver a empaquetado</span>
+              </button>
+            }
+
+            @if (item().status !== 'packed' && item().status !== 'shipped') {
+              <button
+                type="button"
+                class="btn btn-neutral-action pack-action-btn"
+                [disabled]="busy()"
+                (click)="changeStatus.emit('packed')"
+              >
+                <svg
+                  width="17"
+                  height="17"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z" />
+                  <polyline points="3.27 6.96 12 12.01 20.73 6.96" />
+                  <line x1="12" y1="22.08" x2="12" y2="12" />
+                </svg>
+                <span>Empaquetado</span>
+              </button>
+            }
+
+            @if (item().status !== 'shipped') {
+              <button
+                type="button"
+                class="btn btn-neutral-action pack-action-btn"
+                [disabled]="busy()"
+                (click)="changeStatus.emit('shipped')"
+              >
+                <svg
+                  width="17"
+                  height="17"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  aria-hidden="true"
+                >
+                  <rect x="1" y="3" width="15" height="13" rx="1" />
+                  <polygon points="16 8 20 8 23 11 23 16 16 16 16 8" />
+                  <circle cx="5.5" cy="18.5" r="2.5" />
+                  <circle cx="18.5" cy="18.5" r="2.5" />
+                </svg>
+                <span>Enviado</span>
+              </button>
+            }
+          </div>
+        }
+
         <div class="details-head">
           <div class="thumbs-group">
             @if (item().product_cover_photo_id; as coverId) {
@@ -218,30 +323,6 @@ type PreviewKind = 'none' | 'image' | 'pdf' | 'web';
         </div>
       </aside>
       </div>
-
-      <!-- PIE DE TARJETA: Botones de Empaquetado y Enviado abajo del todo (tonos suaves) -->
-      @if (canPack() && !isAlreadyShippedOrClosed()) {
-        <footer class="card-footer-actions">
-          @if (item().status !== 'packed') {
-            <button
-              type="button"
-              class="btn btn-quiet btn-sm footer-action-btn"
-              [disabled]="busy()"
-              (click)="changeStatus.emit('packed')"
-            >
-              ✓ Empaquetado
-            </button>
-          }
-          <button
-            type="button"
-            class="btn btn-quiet-success btn-sm footer-action-btn"
-            [disabled]="busy()"
-            (click)="changeStatus.emit('shipped')"
-          >
-            🚚 Enviado
-          </button>
-        </footer>
-      }
     </article>
   `,
   styles: [`
@@ -259,25 +340,38 @@ type PreviewKind = 'none' | 'image' | 'pdf' | 'web';
       gap: 1.25rem;
       align-items: stretch;
     }
-    .card-footer-actions {
+    .pack-quick-actions {
       display: flex;
-      justify-content: flex-end;
+      align-items: center;
       gap: 0.55rem;
-      padding-top: 0.72rem;
-      border-top: 1px solid var(--border-subtle);
+      flex-wrap: wrap;
     }
-    .footer-action-btn {
-      min-width: 170px;
-      flex: 0 1 200px;
+    .pack-action-btn {
+      flex: 1 1 160px;
+      min-height: 42px;
+      padding: 0.56rem 1rem;
+      font-size: 0.87rem;
+      gap: 0.48rem;
+      border-radius: var(--radius-md);
       justify-content: center;
+    }
+    .btn-neutral-action {
+      background: var(--bg-surface);
+      color: var(--text-secondary);
+      border: 1px solid var(--border-color);
+      font-weight: 600;
+    }
+    .btn-neutral-action:hover:not(:disabled) {
+      background: var(--bg-hover);
+      color: var(--text-primary);
     }
     .card-details-col {
       flex: 1;
       min-width: 0;
       display: flex;
       flex-direction: column;
-      justify-content: space-between;
-      gap: 0.85rem;
+      justify-content: flex-start;
+      gap: 0.72rem;
     }
     .details-head {
       display: flex;
@@ -502,13 +596,10 @@ type PreviewKind = 'none' | 'image' | 'pdf' | 'web';
         flex-direction: column;
         gap: 0.65rem;
       }
-      .card-footer-actions {
-        justify-content: stretch;
-        padding-top: 0.65rem;
-        border-top: 1px solid var(--border-color);
+      .pack-quick-actions {
+        width: 100%;
       }
-      .footer-action-btn {
-        min-width: 0;
+      .pack-action-btn {
         flex: 1;
       }
       .details-head {
@@ -587,9 +678,10 @@ export class ShipmentQueueCardComponent implements OnDestroy {
   );
 
   readonly hasPrice = computed(() => Number(this.item().sale_price || 0) > 0);
-  readonly isAlreadyShippedOrClosed = computed(
-    () => isPostShippingStatus(this.item().status) || this.item().status === 'cancelled'
-  );
+  readonly showPackActions = computed(() => {
+    const st = this.item().status;
+    return st === 'shipped' || (!isPostShippingStatus(st) && st !== 'cancelled');
+  });
   readonly loadingPreview = signal(false);
   readonly previewKind = signal<PreviewKind>('none');
   readonly previewImageUrl = signal<string | null>(null);
