@@ -81,6 +81,7 @@ export class SaleCreateFormComponent implements OnDestroy {
   readonly labelFile = signal<File | null>(null);
   readonly labelPreviewUrl = signal<string | null>(null);
   readonly labelIsPdf = signal(false);
+  readonly labelMode = signal<'none' | 'url' | 'file'>('none');
 
   sku = '';
   productDetail = '';
@@ -194,12 +195,32 @@ export class SaleCreateFormComponent implements OnDestroy {
     this.photoFile.set(null);
   }
 
+  selectLabelMode(mode: 'url' | 'file'): void {
+    if (mode === 'url') {
+      this.revokeLabelPreview();
+      this.labelFile.set(null);
+      this.labelIsPdf.set(false);
+    } else {
+      this.labelUrl = '';
+    }
+    this.labelMode.set(mode);
+  }
+
+  resetLabelMode(): void {
+    this.labelUrl = '';
+    this.revokeLabelPreview();
+    this.labelFile.set(null);
+    this.labelIsPdf.set(false);
+    this.labelMode.set('none');
+  }
+
   async onPickLabelFile(event: Event): Promise<void> {
     const input = event.target as HTMLInputElement;
     const rawFile = input.files?.[0] ?? null;
     input.value = '';
     if (!rawFile) return;
 
+    this.labelUrl = '';
     this.revokeLabelPreview();
     const file = rawFile.type.startsWith('image/')
       ? await compressImageForUpload(rawFile)
@@ -211,6 +232,7 @@ export class SaleCreateFormComponent implements OnDestroy {
     if (!isPdf) {
       this.labelPreviewUrl.set(URL.createObjectURL(file));
     }
+    this.labelMode.set('file');
   }
 
   clearLabelFile(event: Event): void {
@@ -219,6 +241,7 @@ export class SaleCreateFormComponent implements OnDestroy {
     this.revokeLabelPreview();
     this.labelFile.set(null);
     this.labelIsPdf.set(false);
+    this.labelMode.set('none');
   }
 
   onSubmit(event: Event): void {
@@ -249,10 +272,10 @@ export class SaleCreateFormComponent implements OnDestroy {
         sale_price: salePrice || '0.00',
         currency: 'EUR',
         sold_at: soldAtIso,
-        shipping_label_url: this.labelUrl.trim() || null,
+        shipping_label_url: this.labelMode() === 'url' ? (this.labelUrl.trim() || null) : null,
         notes: this.notes.trim() || null,
       },
-      labelFile: this.labelFile(),
+      labelFile: this.labelMode() === 'file' ? this.labelFile() : null,
       itemPhotoFile: null,
       packagePhotoFile: this.photoFile(),
     });

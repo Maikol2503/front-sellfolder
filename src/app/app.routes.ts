@@ -68,6 +68,14 @@ export const routes: Routes = [
           ),
       },
       {
+        path: 'sales/:id',
+        canActivate: [permissionGuard('sales:view')],
+        loadComponent: () =>
+          import('./features/sales/sale-edit-page.component').then(
+            (m) => m.SaleEditPageComponent
+          ),
+      },
+      {
         path: 'sales',
         canActivate: [permissionGuard('sales:view')],
         component: SalesComponent,

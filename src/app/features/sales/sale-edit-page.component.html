@@ -1,0 +1,513 @@
+<section class="sale-edit-page">
+  <header class="edit-head">
+    <button type="button" class="back-btn" (click)="goBack()" aria-label="Volver">
+      ← Volver
+    </button>
+    <div class="edit-head-copy">
+      <h1>
+        @if (store.expandedDetail(); as d) {
+          {{ d.product_code_snapshot ? '#' + d.product_code_snapshot : 'Editar venta' }}
+        } @else {
+          Editar venta
+        }
+      </h1>
+      @if (store.expandedDetail()?.product_id; as pid) {
+        <a [routerLink]="['/products', pid]" class="meta-link">
+          Ver ficha del producto ↗
+        </a>
+      }
+    </div>
+  </header>
+
+  @if (store.expandedDetail(); as detail) {
+    <form class="edit-panel" (submit)="saveSaleEdits($event)">
+      <!-- 1. SKU -->
+      <section class="form-section">
+        <span class="section-title">SKU</span>
+        <input
+          type="text"
+          class="field-input sku-input"
+          name="editSku"
+          [(ngModel)]="editSku"
+          [disabled]="!store.canManage()"
+          placeholder="Ej. 1234"
+          autocomplete="off"
+        />
+      </section>
+
+      <!-- 2. Foto -->
+      <section class="form-section">
+        <span class="section-title">Foto</span>
+
+        @if (store.canCreate()) {
+          <div class="photo-actions">
+            <label class="media-action-btn" title="Hacer foto con la cámara">
+              <svg
+                width="17"
+                height="17"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z" />
+                <circle cx="12" cy="13" r="4" />
+              </svg>
+              <span>Cámara</span>
+              <input
+                type="file"
+                accept="image/*"
+                capture="environment"
+                (change)="onUploadAttachment(detail.id, 'package_evidence', $event)"
+                hidden
+              />
+            </label>
+
+            <label class="media-action-btn" title="Elegir de la galería">
+              <svg
+                width="17"
+                height="17"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <rect x="3" y="3" width="18" height="18" rx="2" ry="2" />
+                <circle cx="8.5" cy="8.5" r="1.5" />
+                <polyline points="21 15 16 10 5 21" />
+              </svg>
+              <span>Galería</span>
+              <input
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                (change)="onUploadAttachment(detail.id, 'package_evidence', $event)"
+                hidden
+              />
+            </label>
+          </div>
+        }
+
+        @if (detail.product_cover_photo_id || productPhotoAttachments(detail).length > 0) {
+          <div class="media-strip">
+            @if (detail.product_cover_photo_id; as coverId) {
+              <div class="media-card">
+                <app-secure-img
+                  [photoId]="coverId"
+                  variant="thumb"
+                  [alt]="detail.product_title_snapshot || 'Foto del producto'"
+                />
+              </div>
+            }
+
+            @for (att of productPhotoAttachments(detail); track att.id) {
+              <div class="media-card">
+                @if (attachmentUrls()[att.id]; as imgUrl) {
+                  <img
+                    [src]="imgUrl"
+                    class="media-img"
+                    alt="Foto"
+                    (click)="store.openAttachment(detail.id, att)"
+                  />
+                } @else {
+                  <button
+                    type="button"
+                    class="media-pdf"
+                    (click)="store.openAttachment(detail.id, att)"
+                  >
+                    <span class="pdf-label">Cargando...</span>
+                  </button>
+                }
+
+                @if (store.canManage()) {
+                  <button
+                    type="button"
+                    class="media-del"
+                    (click)="store.deleteAttachment(detail.id, att)"
+                    title="Eliminar foto"
+                    aria-label="Eliminar foto"
+                  >
+                    ✕
+                  </button>
+                }
+              </div>
+            }
+          </div>
+        }
+      </section>
+
+      <!-- 3. Detalle de la prenda / producto -->
+      <section class="form-section">
+        <span class="section-title">Detalle de la prenda / producto</span>
+        <input
+          type="text"
+          class="field-input"
+          name="editProductDetail"
+          [(ngModel)]="editProductDetail"
+          [disabled]="!store.canManage()"
+          placeholder="Ej. Sudadera azul talla M"
+        />
+      </section>
+
+      <!-- 4. Datos de la venta -->
+      <section class="form-section">
+        <span class="section-title">Datos de la venta</span>
+        <div class="details-grid">
+          <label class="field">
+            <span>Vendedor</span>
+            <select
+              class="field-input"
+              name="editSellerUserId"
+              [(ngModel)]="editSellerUserId"
+              [disabled]="!store.canManage()"
+            >
+              <option value="">Sin especificar</option>
+              @for (s of store.sellers(); track s.id) {
+                <option [value]="s.id">{{ s.full_name }}</option>
+              }
+            </select>
+          </label>
+
+          <label class="field">
+            <span>Dónde se vendió</span>
+            <select
+              class="field-input"
+              name="editChannelChoice"
+              [(ngModel)]="editChannelChoice"
+              [disabled]="!store.canManage()"
+            >
+              <option value="">Sin especificar</option>
+              @for (opt of channelOptions(); track opt.value) {
+                <option [value]="opt.value">{{ opt.label }}</option>
+              }
+              <option value="__custom__">Otro...</option>
+            </select>
+          </label>
+
+          @if (editChannelChoice === '__custom__') {
+            <label class="field field-wide">
+              <span>Nombre del lugar</span>
+              <input
+                type="text"
+                class="field-input"
+                name="editCustomMarketplace"
+                [(ngModel)]="editCustomMarketplace"
+                [disabled]="!store.canManage()"
+                placeholder="Ej. Depop, eBay, Feria..."
+              />
+            </label>
+          }
+
+          <label class="field">
+            <span>Precio (€)</span>
+            <input
+              type="number"
+              step="0.01"
+              min="0"
+              class="field-input"
+              name="editPrice"
+              [(ngModel)]="editPrice"
+              [disabled]="!store.canManage()"
+              placeholder="0.00"
+            />
+          </label>
+
+          <label class="field">
+            <span>Fecha</span>
+            <input
+              type="datetime-local"
+              class="field-input"
+              name="editSoldAtLocal"
+              [(ngModel)]="editSoldAtLocal"
+              [disabled]="!store.canManage()"
+            />
+          </label>
+        </div>
+      </section>
+
+      <!-- 5. Etiqueta (elegir URL o Foto/PDF) -->
+      <section class="form-section">
+        <div class="section-head-row">
+          <span class="section-title">Etiqueta</span>
+          <div class="label-head-actions">
+            @if (labelMode() === 'url' && editLabelUrl.trim()) {
+              <a
+                [href]="editLabelUrl.trim()"
+                target="_blank"
+                rel="external noopener noreferrer"
+                class="meta-link"
+              >
+                Abrir ↗
+              </a>
+            }
+            @if (labelMode() !== 'none' && store.canManage()) {
+              <button
+                type="button"
+                class="label-change-btn"
+                (click)="resetLabelMode()"
+              >
+                Cambiar
+              </button>
+            }
+          </div>
+        </div>
+
+        @if (labelMode() === 'none') {
+          @if (store.canManage() || store.canCreate()) {
+            <div class="label-mode-picker">
+              @if (store.canManage()) {
+                <button
+                  type="button"
+                  class="media-action-btn label-choice-btn"
+                  (click)="selectLabelMode('url')"
+                >
+                  <svg
+                    width="17"
+                    height="17"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                  >
+                    <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
+                    <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
+                  </svg>
+                  <span>URL de etiqueta</span>
+                </button>
+              }
+
+              @if (store.canCreate()) {
+                <label class="media-action-btn label-choice-btn">
+                  <svg
+                    width="17"
+                    height="17"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                  >
+                    <rect x="3" y="3" width="18" height="18" rx="2" ry="2" />
+                    <circle cx="8.5" cy="8.5" r="1.5" />
+                    <polyline points="21 15 16 10 5 21" />
+                  </svg>
+                  <span>Foto / PDF</span>
+                  <input
+                    type="file"
+                    accept="application/pdf,image/jpeg,image/png,image/webp"
+                    (change)="onUploadAttachment(detail.id, 'shipping_label', $event)"
+                    hidden
+                  />
+                </label>
+              }
+            </div>
+          }
+        } @else if (labelMode() === 'url') {
+          <input
+            type="url"
+            class="field-input"
+            name="editLabelUrl"
+            [(ngModel)]="editLabelUrl"
+            [disabled]="!store.canManage()"
+            placeholder="URL de etiqueta (https://...)"
+          />
+        } @else {
+          @if (labelAttachments(detail).length > 0) {
+            <div class="media-strip">
+              @for (att of labelAttachments(detail); track att.id) {
+                <div class="media-card">
+                  @if (att.mime_type.startsWith('image/') && attachmentUrls()[att.id]; as imgUrl) {
+                    <img
+                      [src]="imgUrl"
+                      class="media-img"
+                      alt="Etiqueta"
+                      (click)="store.openAttachment(detail.id, att)"
+                    />
+                  } @else if (att.mime_type === 'application/pdf') {
+                    <button
+                      type="button"
+                      class="media-pdf"
+                      (click)="store.openAttachment(detail.id, att)"
+                    >
+                      <span class="pdf-tag">PDF</span>
+                      <span class="pdf-label">Abrir</span>
+                    </button>
+                  } @else {
+                    <button
+                      type="button"
+                      class="media-pdf"
+                      (click)="store.openAttachment(detail.id, att)"
+                    >
+                      <span class="pdf-label">Cargando...</span>
+                    </button>
+                  }
+
+                  @if (store.canManage()) {
+                    <button
+                      type="button"
+                      class="media-del"
+                      (click)="onDeleteLabelAttachment(detail.id, att, labelAttachments(detail).length)"
+                      title="Eliminar etiqueta"
+                      aria-label="Eliminar etiqueta"
+                    >
+                      ✕
+                    </button>
+                  }
+                </div>
+              }
+            </div>
+          } @else if (store.canCreate()) {
+            <label class="media-action-btn label-upload-btn">
+              <svg
+                width="17"
+                height="17"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                <polyline points="17 8 12 3 7 8" />
+                <line x1="12" y1="3" x2="12" y2="15" />
+              </svg>
+              <span>Subir foto o PDF de etiqueta</span>
+              <input
+                type="file"
+                accept="application/pdf,image/jpeg,image/png,image/webp"
+                (change)="onUploadAttachment(detail.id, 'shipping_label', $event)"
+                hidden
+              />
+            </label>
+          }
+        }
+      </section>
+
+      <!-- 6. Nota -->
+      <section class="form-section">
+        <span class="section-title">Nota</span>
+        <textarea
+          class="field-input note-input"
+          name="editNotes"
+          rows="2"
+          [(ngModel)]="editNotes"
+          [disabled]="!store.canManage()"
+          placeholder="Nota opcional..."
+        ></textarea>
+      </section>
+
+      <!-- 7. Acciones -->
+      <footer class="form-footer">
+        @if (store.canManage()) {
+          <div class="danger-actions">
+            @if (detail.status === 'confirmed') {
+              <button
+                type="button"
+                class="btn btn-danger-soft btn-sm"
+                (click)="requestCancelSale(detail)"
+              >
+                Cancelar venta
+              </button>
+            } @else {
+              <button
+                type="button"
+                class="btn btn-danger-soft btn-sm"
+                (click)="deleteCurrentSale(detail)"
+              >
+                Eliminar
+              </button>
+            }
+          </div>
+
+          <div class="footer-right">
+            <button type="button" class="btn btn-subtle" (click)="goBack()">
+              Cancelar
+            </button>
+            <button
+              type="submit"
+              class="btn btn-primary"
+              [disabled]="store.savingEdit()"
+            >
+              {{ store.savingEdit() ? 'Guardando...' : 'Guardar' }}
+            </button>
+          </div>
+        } @else {
+          <div class="footer-right">
+            <button type="button" class="btn btn-subtle" (click)="goBack()">
+              Volver
+            </button>
+          </div>
+        }
+      </footer>
+    </form>
+  } @else {
+    <div class="sf-page-loader">
+      <span class="sf-spinner sf-spinner-dark sf-spinner-lg"></span>
+    </div>
+  }
+
+  <!-- Confirmación al cancelar venta -->
+  @if (cancelConfirmSale(); as saleToCancel) {
+    <div class="confirm-backdrop" (click)="cancelConfirmSale.set(null)">
+      <div class="confirm-dialog" role="dialog" aria-modal="true" (click)="$event.stopPropagation()">
+        <h3>Cancelar venta</h3>
+        @if (saleToCancel.product_id && saleToCancel.shipment_status !== 'shipped') {
+          <p>¿Quieres volver a poner el producto como disponible?</p>
+          <div class="confirm-actions">
+            <button
+              type="button"
+              class="btn btn-primary"
+              (click)="confirmCancelSale(true)"
+            >
+              Sí, poner disponible
+            </button>
+            <button
+              type="button"
+              class="btn btn-subtle"
+              (click)="confirmCancelSale(false)"
+            >
+              No, dejar vendido
+            </button>
+            <button
+              type="button"
+              class="confirm-back-link"
+              (click)="cancelConfirmSale.set(null)"
+            >
+              Volver
+            </button>
+          </div>
+        } @else {
+          <p>¿Seguro que quieres cancelar esta venta?</p>
+          <div class="confirm-actions">
+            <button
+              type="button"
+              class="btn btn-danger-soft"
+              (click)="confirmCancelSale(false)"
+            >
+              Sí, cancelar venta
+            </button>
+            <button
+              type="button"
+              class="confirm-back-link"
+              (click)="cancelConfirmSale.set(null)"
+            >
+              Volver
+            </button>
+          </div>
+        }
+      </div>
+    </div>
+  }
+</section>

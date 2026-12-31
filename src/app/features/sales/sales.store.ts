@@ -246,13 +246,31 @@ export class SalesStore {
   }
 
   async openAttachment(saleId: string, att: SaleAttachment): Promise<void> {
+    // Abrir pestaña síncronamente dentro del gesto del usuario para evitar bloqueos de popups en iOS/móvil
+    const popup = window.open('', '_blank');
+    if (popup) {
+      popup.opener = null;
+    }
     try {
       const resolved = await this.salesService.resolveAttachmentViewUrl(saleId, att.id, false);
-      window.open(resolved.url, '_blank', 'noopener,noreferrer');
+      if (popup && !popup.closed) {
+        popup.location.href = resolved.url;
+      } else {
+        const a = document.createElement('a');
+        a.href = resolved.url;
+        a.target = '_blank';
+        a.rel = 'external noopener noreferrer';
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+      }
       if (resolved.isObjectUrl) {
         setTimeout(() => URL.revokeObjectURL(resolved.url), 60_000);
       }
     } catch {
+      if (popup && !popup.closed) {
+        popup.close();
+      }
       this.toast.error('No se pudo abrir el archivo privado.');
     }
   }

@@ -228,46 +228,24 @@ function currentLocalDateTimeInput(): string {
             </div>
           </section>
 
-          <!-- 5. Etiqueta (URL o foto/PDF) -->
+          <!-- 5. Etiqueta (elegir URL o Foto/PDF) -->
           <section class="form-section">
-            <span class="section-title">Etiqueta</span>
+            <div class="section-head-row">
+              <span class="section-title">Etiqueta</span>
+              @if (labelMode() !== 'none') {
+                <button type="button" class="label-change-btn" (click)="resetLabelMode()">
+                  Cambiar
+                </button>
+              }
+            </div>
 
-            <input
-              type="url"
-              class="field-input"
-              name="labelUrl"
-              [(ngModel)]="labelUrl"
-              placeholder="URL de etiqueta (https://...)"
-            />
-
-            <div class="label-upload-row">
-              @if (labelPreviewUrl(); as url) {
-                <div class="label-thumb-wrap">
-                  <img [src]="url" class="photo-img" alt="Etiqueta" />
-                  <button
-                    type="button"
-                    class="media-remove-btn"
-                    (click)="clearLabelFile($event)"
-                    aria-label="Quitar etiqueta"
-                  >
-                    ✕
-                  </button>
-                </div>
-              } @else if (labelFile() && labelIsPdf()) {
-                <div class="label-pdf-pill">
-                  <span class="pdf-tag">PDF</span>
-                  <span>Etiqueta adjunta</span>
-                  <button
-                    type="button"
-                    class="pdf-remove-btn"
-                    (click)="clearLabelFile($event)"
-                    aria-label="Quitar etiqueta"
-                  >
-                    ✕
-                  </button>
-                </div>
-              } @else {
-                <label class="media-action-btn label-file-btn">
+            @if (labelMode() === 'none') {
+              <div class="label-mode-picker">
+                <button
+                  type="button"
+                  class="media-action-btn label-choice-btn"
+                  (click)="selectLabelMode('url')"
+                >
                   <svg
                     width="17"
                     height="17"
@@ -279,11 +257,29 @@ function currentLocalDateTimeInput(): string {
                     stroke-linejoin="round"
                     aria-hidden="true"
                   >
-                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-                    <polyline points="17 8 12 3 7 8" />
-                    <line x1="12" y1="3" x2="12" y2="15" />
+                    <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
+                    <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
                   </svg>
-                  <span>Subir foto o PDF de etiqueta</span>
+                  <span>URL de etiqueta</span>
+                </button>
+
+                <label class="media-action-btn label-choice-btn">
+                  <svg
+                    width="17"
+                    height="17"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                  >
+                    <rect x="3" y="3" width="18" height="18" rx="2" ry="2" />
+                    <circle cx="8.5" cy="8.5" r="1.5" />
+                    <polyline points="21 15 16 10 5 21" />
+                  </svg>
+                  <span>Foto / PDF</span>
                   <input
                     type="file"
                     accept="application/pdf,image/jpeg,image/png,image/webp"
@@ -291,8 +287,45 @@ function currentLocalDateTimeInput(): string {
                     hidden
                   />
                 </label>
-              }
-            </div>
+              </div>
+            } @else if (labelMode() === 'url') {
+              <input
+                type="url"
+                class="field-input"
+                name="labelUrl"
+                [(ngModel)]="labelUrl"
+                placeholder="URL de etiqueta (https://...)"
+              />
+            } @else {
+              <div class="label-upload-row">
+                @if (labelPreviewUrl(); as url) {
+                  <div class="label-thumb-wrap">
+                    <img [src]="url" class="photo-img" alt="Etiqueta" />
+                    <button
+                      type="button"
+                      class="media-remove-btn"
+                      (click)="clearLabelFile($event)"
+                      aria-label="Quitar etiqueta"
+                    >
+                      ✕
+                    </button>
+                  </div>
+                } @else if (labelFile() && labelIsPdf()) {
+                  <div class="label-pdf-pill">
+                    <span class="pdf-tag">PDF</span>
+                    <span>Etiqueta adjunta</span>
+                    <button
+                      type="button"
+                      class="pdf-remove-btn"
+                      (click)="clearLabelFile($event)"
+                      aria-label="Quitar etiqueta"
+                    >
+                      ✕
+                    </button>
+                  </div>
+                }
+              </div>
+            }
           </section>
 
           <!-- 6. Nota -->
@@ -529,6 +562,34 @@ function currentLocalDateTimeInput(): string {
       gap: 0.6rem;
       min-width: 0;
     }
+    .section-head-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.5rem;
+    }
+    .label-change-btn {
+      border: none;
+      background: transparent;
+      color: var(--brand);
+      font-size: 0.78rem;
+      font-weight: 600;
+      cursor: pointer;
+      padding: 0.15rem 0.35rem;
+      border-radius: var(--radius-sm);
+    }
+    .label-change-btn:hover {
+      background: var(--brand-soft);
+    }
+    .label-mode-picker {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 0.55rem;
+    }
+    .label-choice-btn {
+      width: 100%;
+      border: none;
+    }
     .label-file-btn {
       width: 100%;
     }
@@ -676,6 +737,7 @@ export class ProductMarkSoldModalComponent implements OnInit, OnDestroy {
   readonly labelFile = signal<File | null>(null);
   readonly labelPreviewUrl = signal<string | null>(null);
   readonly labelIsPdf = signal(false);
+  readonly labelMode = signal<'none' | 'url' | 'file'>('none');
 
   readonly channelOptions = computed(() => {
     const mps = this.marketplaces();
@@ -780,12 +842,32 @@ export class ProductMarkSoldModalComponent implements OnInit, OnDestroy {
     this.photoFile.set(null);
   }
 
+  selectLabelMode(mode: 'url' | 'file'): void {
+    if (mode === 'url') {
+      this.revokeLabelPreview();
+      this.labelFile.set(null);
+      this.labelIsPdf.set(false);
+    } else {
+      this.labelUrl = '';
+    }
+    this.labelMode.set(mode);
+  }
+
+  resetLabelMode(): void {
+    this.labelUrl = '';
+    this.revokeLabelPreview();
+    this.labelFile.set(null);
+    this.labelIsPdf.set(false);
+    this.labelMode.set('none');
+  }
+
   async onPickLabelFile(event: Event): Promise<void> {
     const input = event.target as HTMLInputElement;
     const rawFile = input.files?.[0] ?? null;
     input.value = '';
     if (!rawFile) return;
 
+    this.labelUrl = '';
     this.revokeLabelPreview();
     const file = rawFile.type.startsWith('image/')
       ? await compressImageForUpload(rawFile)
@@ -797,6 +879,7 @@ export class ProductMarkSoldModalComponent implements OnInit, OnDestroy {
     if (!isPdf) {
       this.labelPreviewUrl.set(URL.createObjectURL(file));
     }
+    this.labelMode.set('file');
   }
 
   clearLabelFile(event: Event): void {
@@ -805,6 +888,7 @@ export class ProductMarkSoldModalComponent implements OnInit, OnDestroy {
     this.revokeLabelPreview();
     this.labelFile.set(null);
     this.labelIsPdf.set(false);
+    this.labelMode.set('none');
   }
 
   onSubmit(event: Event): void {
@@ -833,10 +917,10 @@ export class ProductMarkSoldModalComponent implements OnInit, OnDestroy {
         sale_price: salePrice || '0.00',
         currency: 'EUR',
         sold_at: this.soldAtLocal ? new Date(this.soldAtLocal).toISOString() : null,
-        shipping_label_url: this.labelUrl.trim() || null,
+        shipping_label_url: this.labelMode() === 'url' ? (this.labelUrl.trim() || null) : null,
         notes: this.notes.trim() || null,
       },
-      labelFile: this.labelFile(),
+      labelFile: this.labelMode() === 'file' ? this.labelFile() : null,
       packagePhotoFile: this.photoFile(),
     });
   }

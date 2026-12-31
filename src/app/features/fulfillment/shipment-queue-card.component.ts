@@ -12,6 +12,7 @@ import {
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { DomSanitizer, SafeResourceUrl } from '@angular/platform-browser';
+import { RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 
 import {
@@ -31,7 +32,7 @@ type PreviewKind = 'none' | 'image' | 'pdf' | 'web';
 @Component({
   selector: 'app-shipment-queue-card',
   standalone: true,
-  imports: [CommonModule, FormsModule, SecureImgComponent],
+  imports: [CommonModule, FormsModule, RouterLink, SecureImgComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <article class="queue-card">
@@ -41,37 +42,81 @@ type PreviewKind = 'none' | 'image' | 'pdf' | 'web';
         <div class="details-head">
           <div class="thumbs-group">
             @if (item().product_cover_photo_id; as coverId) {
-              <div class="thumb-box" title="Foto de la prenda">
-                <app-secure-img
-                  [photoId]="coverId"
-                  variant="thumb"
-                  [alt]="item().product_title_snapshot || 'Prenda'"
-                />
-              </div>
+              @if (item().product_id; as pid) {
+                <a
+                  class="thumb-box thumb-clickable"
+                  [routerLink]="['/products', pid]"
+                  title="Ver producto"
+                >
+                  <app-secure-img
+                    [photoId]="coverId"
+                    variant="thumb"
+                    [alt]="item().product_title_snapshot || 'Prenda'"
+                  />
+                </a>
+              } @else {
+                <div class="thumb-box" title="Foto de la prenda">
+                  <app-secure-img
+                    [photoId]="coverId"
+                    variant="thumb"
+                    [alt]="item().product_title_snapshot || 'Prenda'"
+                  />
+                </div>
+              }
             } @else if (itemRefPhotoUrl(); as refUrl) {
-              <div
-                class="thumb-box thumb-clickable"
-                (click)="openItemRefPhoto()"
-                title="Foto de la prenda"
-              >
-                <img [src]="refUrl" alt="Prenda" />
-              </div>
+              @if (item().product_id; as pid) {
+                <a
+                  class="thumb-box thumb-clickable"
+                  [routerLink]="['/products', pid]"
+                  title="Ver producto"
+                >
+                  <img [src]="refUrl" alt="Prenda" />
+                </a>
+              } @else {
+                <div
+                  class="thumb-box thumb-clickable"
+                  (click)="openItemRefPhoto()"
+                  title="Foto de la prenda"
+                >
+                  <img [src]="refUrl" alt="Prenda" />
+                </div>
+              }
             }
 
             @if (packagePhotoUrl(); as pkgUrl) {
-              <div
-                class="thumb-box thumb-clickable"
-                (click)="openPackagePhoto()"
-                title="Foto del paquete"
-              >
-                <img [src]="pkgUrl" alt="Paquete" />
-              </div>
+              @if (item().product_id; as pid) {
+                <a
+                  class="thumb-box thumb-clickable"
+                  [routerLink]="['/products', pid]"
+                  title="Ver producto"
+                >
+                  <img [src]="pkgUrl" alt="Paquete" />
+                </a>
+              } @else {
+                <div
+                  class="thumb-box thumb-clickable"
+                  (click)="openPackagePhoto()"
+                  title="Foto del paquete"
+                >
+                  <img [src]="pkgUrl" alt="Paquete" />
+                </div>
+              }
             }
 
             @if (!item().product_cover_photo_id && !itemRefPhotoUrl() && !packagePhotoUrl()) {
-              <div class="thumb-placeholder">
-                <span>📦</span>
-              </div>
+              @if (item().product_id; as pid) {
+                <a
+                  class="thumb-placeholder thumb-clickable"
+                  [routerLink]="['/products', pid]"
+                  title="Ver producto"
+                >
+                  <span>📦</span>
+                </a>
+              } @else {
+                <div class="thumb-placeholder">
+                  <span>📦</span>
+                </div>
+              }
             }
           </div>
 
@@ -85,151 +130,55 @@ type PreviewKind = 'none' | 'image' | 'pdf' | 'web';
               </span>
             </div>
 
-            @if (item().product_title_snapshot) {
-              <div class="item-title">
-                {{ item().product_title_snapshot }}
-              </div>
-            }
-
-            @if (hasPrice() || item().seller_name_snapshot || item().tracking_url) {
-              <div class="item-meta">
-                @if (hasPrice()) {
-                  <span>{{ item().sale_price }} {{ item().currency }}</span>
-                }
-                @if (hasPrice() && item().seller_name_snapshot) {
-                  <span>·</span>
-                }
-                @if (item().seller_name_snapshot) {
-                  <span>{{ item().seller_name_snapshot }}</span>
-                }
-                @if (item().tracking_url) {
-                  @if (hasPrice() || item().seller_name_snapshot) {
-                    <span>·</span>
-                  }
-                  <a
-                    [href]="item().tracking_url"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    class="tracking-link"
-                  >
-                    Seguir ↗
-                  </a>
-                }
-              </div>
+            @if (hasPrice()) {
+              <div class="item-price">{{ item().sale_price }} {{ item().currency }}</div>
             }
 
             @if (item().sale_notes) {
               <p class="sale-note">{{ item().sale_notes }}</p>
             }
 
-            <button
-              type="button"
-              class="btn btn-subtle btn-sm details-toggle-btn"
-              (click)="detailsOpen.set(!detailsOpen())"
+            <a
+              [routerLink]="['/sales', item().sale_id]"
+              class="sale-link-subtle"
+              title="Ver venta"
             >
-              {{ detailsOpen() ? 'Menos ▴' : 'Detalles ▾' }}
-              @if (hasExtraDetails() && !detailsOpen()) {
-                <span class="details-alert-dot" aria-hidden="true"></span>
-              }
-            </button>
+              Ver venta ↗
+            </a>
           </div>
-        </div>
-
-        <!-- Detalles secundarios (plegados por defecto en móvil para no saturar) -->
-        <div class="extra-details" [class.is-open]="detailsOpen()">
-          <div class="extra-meta">
-            <span>Pedido: {{ item().sale_code }}</span>
-            <span>·</span>
-            <span>Vendido: {{ item().sold_at | date: 'dd/MM HH:mm' }}</span>
-          </div>
-
-          <div class="notes-row">
-            <input
-              type="text"
-              class="ctrl-input ctrl-notes"
-              [disabled]="!canPack()"
-              [(ngModel)]="draft().packer_notes"
-              placeholder="Notas del empaquetador (caja, peso, incidencia...)"
-            />
-            @if (canPack()) {
-              <button
-                type="button"
-                class="btn btn-subtle btn-sm"
-                [disabled]="busy()"
-                (click)="saveDetails.emit()"
-              >
-                Guardar datos
-              </button>
-            }
-          </div>
-
-          @if (canPack()) {
-            <div class="secondary-status-row">
-              @if (item().status !== 'issue' && item().status !== 'shipped') {
-                <button
-                  type="button"
-                  class="btn btn-danger-soft btn-sm"
-                  [disabled]="busy()"
-                  (click)="changeStatus.emit('issue')"
-                >
-                  ⚠ Incidencia
-                </button>
-              }
-              @if (item().status !== 'pending_pack' && item().status !== 'cancelled') {
-                <button
-                  type="button"
-                  class="btn btn-subtle btn-sm"
-                  [disabled]="busy()"
-                  (click)="changeStatus.emit('pending_pack')"
-                >
-                  ↩ Volver a pendiente
-                </button>
-              }
-            </div>
-          }
         </div>
       </div>
 
-      <!-- DERECHA: Vista previa visual de la etiqueta + botón Imprimir directo -->
+      <!-- DERECHA: Vista previa visual de la etiqueta + botón único Imprimir -->
       <aside class="card-label-col">
         <div class="label-box-head">
           <span class="label-box-title">🏷️ Etiqueta de envío</span>
-          <div class="label-head-actions">
-            @if (primaryLabelAttachment(); as lblAtt) {
-              <button
-                type="button"
-                class="label-head-print"
-                [disabled]="!canPrintLabel()"
-                (click)="printPrivate.emit(lblAtt)"
+          @if (primaryLabelAttachment() || item().shipping_label_url) {
+            <button
+              type="button"
+              class="label-print-icon-btn"
+              [disabled]="!canPrintLabel()"
+              (click)="onPrimaryPrint()"
+              title="Imprimir etiqueta"
+              aria-label="Imprimir etiqueta"
+            >
+              <svg
+                width="17"
+                height="17"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
               >
-                🖨️ Imprimir
-              </button>
-              <button
-                type="button"
-                class="label-open-link"
-                (click)="openAttachment.emit(lblAtt)"
-              >
-                Abrir ↗
-              </button>
-            } @else if (item().shipping_label_url; as extUrl) {
-              <button
-                type="button"
-                class="label-head-print"
-                [disabled]="!canPrintLabel()"
-                (click)="printExternal.emit()"
-              >
-                🖨️ Imprimir
-              </button>
-              <a
-                [href]="extUrl"
-                target="_blank"
-                rel="external noopener noreferrer"
-                class="label-open-link"
-              >
-                Abrir ↗
-              </a>
-            }
-          </div>
+                <polyline points="6 9 6 2 18 2 18 9" />
+                <path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2" />
+                <rect x="6" y="14" width="12" height="8" />
+              </svg>
+            </button>
+          }
         </div>
 
         <div class="label-preview-stage">
@@ -240,7 +189,8 @@ type PreviewKind = 'none' | 'image' | 'pdf' | 'web';
               [src]="previewImageUrl()!"
               class="label-preview-img"
               [alt]="'Etiqueta ' + item().sale_code"
-              (click)="onPrimaryPrint()"
+              title="Abrir etiqueta"
+              (click)="onOpenLabel()"
             />
           } @else if ((previewKind() === 'pdf' || previewKind() === 'web') && previewFrameUrl()) {
             <iframe
@@ -250,30 +200,15 @@ type PreviewKind = 'none' | 'image' | 'pdf' | 'web';
               loading="lazy"
               referrerpolicy="no-referrer"
             ></iframe>
+            <button
+              type="button"
+              class="label-iframe-open-overlay"
+              (click)="onOpenLabel()"
+              title="Abrir etiqueta"
+              aria-label="Abrir etiqueta"
+            ></button>
           } @else {
             <div class="label-placeholder">Sin etiqueta adjunta</div>
-          }
-        </div>
-
-        <div class="label-print-actions">
-          @if (primaryLabelAttachment(); as lblAtt) {
-            <button
-              type="button"
-              class="btn btn-quiet btn-sm btn-print-full"
-              [disabled]="!canPrintLabel()"
-              (click)="printPrivate.emit(lblAtt)"
-            >
-              🖨️ Imprimir etiqueta
-            </button>
-          } @else if (item().shipping_label_url) {
-            <button
-              type="button"
-              class="btn btn-quiet btn-sm btn-print-full"
-              [disabled]="!canPrintLabel()"
-              (click)="printExternal.emit()"
-            >
-              🖨️ Imprimir etiqueta
-            </button>
           }
         </div>
       </aside>
@@ -370,6 +305,7 @@ type PreviewKind = 'none' | 'image' | 'pdf' | 'web';
     }
     .thumb-clickable {
       cursor: pointer;
+      text-decoration: none;
     }
     .head-info {
       flex: 1;
@@ -387,45 +323,33 @@ type PreviewKind = 'none' | 'image' | 'pdf' | 'web';
     .pill-packed { background: var(--selected-bg); color: var(--selected-text); }
     .pill-shipped { background: var(--success-soft); color: var(--success); }
     .pill-danger { background: var(--danger-soft); color: var(--danger); }
-    .item-title { font-weight: 600; color: var(--text-primary); font-size: 0.95rem; }
-    .item-meta { display: flex; gap: 0.4rem; flex-wrap: wrap; font-size: 0.8rem; color: var(--text-muted); }
-    .sale-note { margin: 0; font-size: 0.83rem; color: var(--text-secondary); }
-    .label-actions, .packer-controls, .notes-row, .quick-status-row, .secondary-status-row {
-      display: flex;
-      gap: 0.45rem;
-      flex-wrap: wrap;
+    .item-price {
+      font-size: 0.96rem;
+      font-weight: 700;
+      color: var(--text-primary);
+    }
+    .sale-note {
+      margin: 0.15rem 0 0;
+      font-size: 0.84rem;
+      line-height: 1.35;
+      color: var(--text-secondary);
+      white-space: pre-line;
+      word-break: break-word;
+    }
+    .sale-link-subtle {
+      display: inline-flex;
       align-items: center;
-      margin-top: 0.15rem;
-    }
-    .extra-details {
-      display: flex;
-      flex-direction: column;
-      gap: 0.52rem;
-      padding-top: 0.72rem;
-      border-top: 1px solid var(--border-subtle);
-    }
-    .extra-meta {
-      display: flex;
-      gap: 0.35rem;
-      flex-wrap: wrap;
-      font-size: 0.76rem;
-      color: var(--text-muted);
-    }
-    .details-toggle-btn {
-      display: none;
-      position: relative;
       align-self: flex-start;
       margin-top: 0.25rem;
+      font-size: 0.76rem;
+      font-weight: 600;
+      color: var(--text-muted);
+      text-decoration: none;
+      transition: color 0.14s ease;
     }
-    .details-alert-dot {
-      position: absolute;
-      top: -2px;
-      right: -2px;
-      width: 8px;
-      height: 8px;
-      border-radius: var(--radius-pill);
-      background: var(--file-badge);
-      border: 1.5px solid var(--bg-card);
+    .sale-link-subtle:hover {
+      color: var(--brand);
+      text-decoration: underline;
     }
     .btn-subtle { background: var(--bg-surface); color: var(--text-primary); }
     .btn-quiet {
@@ -484,44 +408,30 @@ type PreviewKind = 'none' | 'image' | 'pdf' | 'web';
       font-weight: 700;
       color: var(--text-secondary);
     }
-    .label-head-actions {
+    .label-print-icon-btn {
       display: inline-flex;
       align-items: center;
-      gap: 0.65rem;
-      flex-shrink: 0;
-    }
-    .label-head-print {
-      display: inline-flex;
-      align-items: center;
-      gap: 0.28rem;
-      font-size: 0.76rem;
-      font-weight: 600;
-      color: var(--text-primary);
-      background: var(--bg-card);
+      justify-content: center;
+      width: 32px;
+      height: 32px;
+      border-radius: var(--radius-md);
       border: 1px solid var(--border-color);
-      border-radius: var(--radius-pill);
-      padding: 0.22rem 0.62rem;
+      background: var(--bg-card);
+      color: var(--text-primary);
       cursor: pointer;
+      flex-shrink: 0;
+      transition: background 0.14s ease, color 0.14s ease;
     }
-    .label-head-print:hover:not(:disabled) {
+    .label-print-icon-btn:hover:not(:disabled) {
       background: var(--bg-card-hover);
       color: var(--brand);
     }
-    .label-head-print:disabled {
-      opacity: 0.5;
+    .label-print-icon-btn:disabled {
+      opacity: 0.45;
       cursor: not-allowed;
     }
-    .label-open-link {
-      font-size: 0.76rem;
-      font-weight: 600;
-      color: var(--brand);
-      text-decoration: none;
-      border: none;
-      background: transparent;
-      padding: 0;
-      cursor: pointer;
-    }
     .label-preview-stage {
+      position: relative;
       flex: 1;
       min-height: 260px;
       max-height: 360px;
@@ -548,19 +458,19 @@ type PreviewKind = 'none' | 'image' | 'pdf' | 'web';
       display: block;
       background: var(--bg-surface);
     }
+    .label-iframe-open-overlay {
+      position: absolute;
+      inset: 0;
+      border: none;
+      background: transparent;
+      cursor: pointer;
+      padding: 0;
+    }
     .label-placeholder {
       padding: 1rem;
       text-align: center;
       font-size: 0.8rem;
       color: var(--text-muted);
-    }
-    .label-print-actions {
-      display: flex;
-      gap: 0.4rem;
-    }
-    .btn-print-full {
-      width: 100%;
-      justify-content: center;
     }
 
     @media (max-width: 1180px) and (min-width: 981px) {
@@ -614,39 +524,12 @@ type PreviewKind = 'none' | 'image' | 'pdf' | 'web';
         font-size: 0.68rem;
         padding: 0.1rem 0.44rem;
       }
-      .item-title {
-        font-size: 0.8rem;
-        line-height: 1.25;
-        display: -webkit-box;
-        -webkit-line-clamp: 2;
-        -webkit-box-orient: vertical;
-        overflow: hidden;
-      }
-      .item-meta {
-        font-size: 0.72rem;
-        gap: 0.3rem;
+      .item-price {
+        font-size: 0.88rem;
       }
       .sale-note {
-        font-size: 0.74rem;
-        line-height: 1.25;
-        display: -webkit-box;
-        -webkit-line-clamp: 2;
-        -webkit-box-orient: vertical;
-        overflow: hidden;
-      }
-      .details-toggle-btn {
-        display: inline-flex;
-      }
-      .extra-details {
-        display: none;
-        padding-top: 0.45rem;
-        border-top: 1px solid var(--border-color);
-      }
-      .extra-details.is-open {
-        display: flex;
-      }
-      .ctrl-input {
-        width: 100%;
+        font-size: 0.78rem;
+        line-height: 1.3;
       }
       .card-label-col {
         width: 100%;
@@ -696,14 +579,6 @@ export class ShipmentQueueCardComponent implements OnDestroy {
   );
 
   readonly hasPrice = computed(() => Number(this.item().sale_price || 0) > 0);
-  readonly hasExtraDetails = computed(
-    () =>
-      Boolean(this.item().packer_notes?.trim()) ||
-      Boolean(this.item().sale_notes?.trim()) ||
-      Boolean(this.item().tracking_number?.trim()) ||
-      this.item().status === 'issue'
-  );
-  readonly detailsOpen = signal(false);
   readonly loadingPreview = signal(false);
   readonly previewKind = signal<PreviewKind>('none');
   readonly previewImageUrl = signal<string | null>(null);
@@ -911,6 +786,18 @@ export class ShipmentQueueCardComponent implements OnDestroy {
       this.printPrivate.emit(att);
     } else if (this.item().shipping_label_url) {
       this.printExternal.emit();
+    }
+  }
+
+  onOpenLabel(): void {
+    const att = this.primaryLabelAttachment();
+    if (att) {
+      this.openAttachment.emit(att);
+      return;
+    }
+    const extUrl = this.item().shipping_label_url?.trim();
+    if (extUrl) {
+      window.open(extUrl, '_blank', 'noopener,noreferrer');
     }
   }
 

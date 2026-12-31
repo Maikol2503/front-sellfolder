@@ -1,0 +1,302 @@
+import { CommonModule, Location } from '@angular/common';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  HostListener,
+  OnDestroy,
+  OnInit,
+  computed,
+  effect,
+  inject,
+  signal,
+} from '@angular/core';
+import { FormsModule } from '@angular/forms';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+
+import {
+  SaleAttachment,
+  SaleAttachmentKind,
+  SaleDetail,
+  UpdateSaleRequest,
+} from '../../core/models/commerce.model';
+import { SalesService } from '../../core/services/sales.service';
+import { compressImageForUpload } from '../../core/utils/image-compressor';
+import { SecureImgComponent } from '../../shared/components/secure-img/secure-img.component';
+import { SalesStore } from './sales.store';
+
+const FALLBACK_CHANNELS = [
+  'Vinted',
+  'Wallapop',
+  'Milanuncios',
+  'Vestiaire Collective',
+  'Instagram',
+  'Tienda física',
+];
+
+function isoToLocalInput(iso: string): string {
+  const dt = new Date(iso);
+  if (Number.isNaN(dt.getTime())) {
+    return '';
+  }
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${dt.getFullYear()}-${pad(dt.getMonth() + 1)}-${pad(dt.getDate())}T${pad(dt.getHours())}:${pad(dt.getMinutes())}`;
+}
+
+@Component({
+  selector: 'app-sale-edit-page',
+  standalone: true,
+  imports: [CommonModule, FormsModule, RouterLink, SecureImgComponent],
+  providers: [SalesStore],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  templateUrl: './sale-edit-page.component.html',
+  styleUrl: './sale-edit-page.component.css',
+})
+export class SaleEditPageComponent implements OnInit, OnDestroy {
+  readonly store = inject(SalesStore);
+  private readonly salesService = inject(SalesService);
+  private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
+  private readonly location = inject(Location);
+
+  readonly attachmentUrls = signal<Record<string, string>>({});
+  readonly cancelConfirmSale = signal<SaleDetail | null>(null);
+  readonly labelMode = signal<'none' | 'url' | 'file'>('none');
+
+  editSku = '';
+  editProductDetail = '';
+  editPrice = '';
+  editChannelChoice = '';
+  editCustomMarketplace = '';
+  editSellerUserId = '';
+  editSoldAtLocal = '';
+  editLabelUrl = '';
+  editNotes = '';
+
+  readonly channelOptions = computed(() => {
+    const mps = this.store.marketplaces();
+    if (mps.length > 0) {
+      return mps.map((m) => ({ value: `id:${m.id}`, label: m.name, code: m.code }));
+    }
+    return FALLBACK_CHANNELS.map((name) => ({
+      value: `name:${name}`,
+      label: name,
+      code: name.toLowerCase(),
+    }));
+  });
+
+  private lastLoadedSaleId = '';
+  private readonly objectUrlsToRevoke: string[] = [];
+
+  constructor() {
+    effect(() => {
+      const detail = this.store.expandedDetail();
+      if (!detail) {
+        this.lastLoadedSaleId = '';
+        return;
+      }
+      if (detail.id === this.lastLoadedSaleId) {
+        return;
+      }
+      this.lastLoadedSaleId = detail.id;
+      this.editSku = detail.product_code_snapshot || '';
+      this.editProductDetail = detail.product_title_snapshot || '';
+      this.editPrice = detail.sale_price;
+      this.editSellerUserId = detail.seller_user_id || '';
+      this.editSoldAtLocal = isoToLocalInput(detail.sold_at);
+      this.editLabelUrl = detail.shipping_label_url || '';
+      this.editNotes = detail.notes || '';
+
+      const hasLabelFiles = detail.attachments.some((a) => a.kind === 'shipping_label');
+      if (hasLabelFiles) {
+        this.labelMode.set('file');
+      } else if (detail.shipping_label_url?.trim()) {
+        this.labelMode.set('url');
+      } else {
+        this.labelMode.set('none');
+      }
+
+      const opts = this.channelOptions();
+      const rawName = (detail.marketplace_name_snapshot || '').trim();
+      if (detail.marketplace_id && opts.some((o) => o.value === `id:${detail.marketplace_id}`)) {
+        this.editChannelChoice = `id:${detail.marketplace_id}`;
+        this.editCustomMarketplace = '';
+      } else if (!rawName || rawName.toLowerCase() === 'sin especificar') {
+        this.editChannelChoice = '';
+        this.editCustomMarketplace = '';
+      } else {
+        const matched = opts.find((o) => o.label.toLowerCase() === rawName.toLowerCase());
+        if (matched) {
+          this.editChannelChoice = matched.value;
+          this.editCustomMarketplace = '';
+        } else {
+          this.editChannelChoice = '__custom__';
+          this.editCustomMarketplace = rawName;
+        }
+      }
+    });
+
+    effect(() => {
+      const detail = this.store.expandedDetail();
+      if (!detail) {
+        return;
+      }
+      const existing = this.attachmentUrls();
+      for (const att of detail.attachments) {
+        if (!att.mime_type.startsWith('image/') || existing[att.id]) {
+          continue;
+        }
+        void this.resolveAttachmentPreview(detail.id, att.id);
+      }
+    });
+  }
+
+  ngOnInit(): void {
+    const saleId = this.route.snapshot.paramMap.get('id');
+    if (!saleId) {
+      void this.router.navigate(['/sales']);
+      return;
+    }
+    this.store.openEditor(saleId);
+  }
+
+  ngOnDestroy(): void {
+    for (const url of this.objectUrlsToRevoke) {
+      URL.revokeObjectURL(url);
+    }
+    this.objectUrlsToRevoke.length = 0;
+  }
+
+  @HostListener('document:keydown.escape')
+  onEscape(): void {
+    if (this.cancelConfirmSale()) {
+      this.cancelConfirmSale.set(null);
+    }
+  }
+
+  goBack(): void {
+    if (window.history.length > 1) {
+      this.location.back();
+    } else {
+      void this.router.navigate(['/sales']);
+    }
+  }
+
+  private async resolveAttachmentPreview(saleId: string, attachmentId: string): Promise<void> {
+    try {
+      const resolved = await this.salesService.resolveAttachmentViewUrl(saleId, attachmentId, false);
+      if (resolved.isObjectUrl) {
+        this.objectUrlsToRevoke.push(resolved.url);
+      }
+      this.attachmentUrls.update((prev) => ({ ...prev, [attachmentId]: resolved.url }));
+    } catch {
+      // Silencioso
+    }
+  }
+
+  productPhotoAttachments(detail: SaleDetail): SaleAttachment[] {
+    return detail.attachments.filter(
+      (a) => a.kind === 'package_evidence' || a.kind === 'item_reference'
+    );
+  }
+
+  labelAttachments(detail: SaleDetail): SaleAttachment[] {
+    return detail.attachments.filter((a) => a.kind === 'shipping_label');
+  }
+
+  selectLabelMode(mode: 'url' | 'file'): void {
+    if (mode === 'url') {
+      this.labelMode.set('url');
+    } else {
+      this.editLabelUrl = '';
+      this.labelMode.set('file');
+    }
+  }
+
+  resetLabelMode(): void {
+    this.editLabelUrl = '';
+    this.labelMode.set('none');
+  }
+
+  async onUploadAttachment(saleId: string, kind: SaleAttachmentKind, event: Event): Promise<void> {
+    const input = event.target as HTMLInputElement;
+    const rawFile = input.files?.[0];
+    input.value = '';
+    if (!rawFile) return;
+
+    const readyFile = rawFile.type.startsWith('image/')
+      ? await compressImageForUpload(rawFile)
+      : rawFile;
+    if (kind === 'shipping_label') {
+      this.editLabelUrl = '';
+      this.labelMode.set('file');
+    }
+    this.store.uploadAttachment(saleId, kind, readyFile);
+  }
+
+  onDeleteLabelAttachment(saleId: string, att: SaleAttachment, remainingCount: number): void {
+    this.store.deleteAttachment(saleId, att);
+    if (remainingCount <= 1) {
+      this.labelMode.set('none');
+    }
+  }
+
+  async saveSaleEdits(ev: Event): Promise<void> {
+    ev.preventDefault();
+    const detail = this.store.expandedDetail();
+    if (!detail || !this.store.canManage()) {
+      return;
+    }
+
+    let marketplaceId: string | null = null;
+    let marketplaceName: string | null = null;
+    if (this.editChannelChoice.startsWith('id:')) {
+      marketplaceId = this.editChannelChoice.slice(3);
+    } else if (this.editChannelChoice === '__custom__') {
+      marketplaceName = this.editCustomMarketplace.trim() || null;
+    } else if (this.editChannelChoice.startsWith('name:')) {
+      marketplaceName = this.editChannelChoice.slice(5);
+    }
+
+    const effectiveLabelUrl =
+      this.labelMode() === 'url' ? (this.editLabelUrl.trim() || null) : null;
+
+    const payload: UpdateSaleRequest = {
+      product_code_snapshot: this.editSku.trim() || null,
+      product_title_snapshot: this.editProductDetail.trim() || null,
+      sale_price: String(this.editPrice ?? '').trim() || '0.00',
+      marketplace_id: marketplaceId,
+      marketplace_name: marketplaceName,
+      seller_user_id: this.editSellerUserId || undefined,
+      sold_at: this.editSoldAtLocal ? new Date(this.editSoldAtLocal).toISOString() : undefined,
+      shipping_label_url: effectiveLabelUrl,
+      notes: this.editNotes.trim() || null,
+    };
+
+    const ok = await this.store.updateSale(detail.id, payload);
+    if (ok) {
+      if (this.labelMode() !== 'file') {
+        for (const att of this.labelAttachments(detail)) {
+          this.store.deleteAttachment(detail.id, att);
+        }
+      }
+      this.goBack();
+    }
+  }
+
+  requestCancelSale(detail: SaleDetail): void {
+    this.cancelConfirmSale.set(detail);
+  }
+
+  confirmCancelSale(restoreProductAvailable?: boolean): void {
+    const sale = this.cancelConfirmSale();
+    if (!sale) return;
+    this.cancelConfirmSale.set(null);
+    this.store.cancelSale(sale, restoreProductAvailable);
+    this.goBack();
+  }
+
+  deleteCurrentSale(detail: SaleDetail): void {
+    this.store.deleteSale(detail);
+    this.goBack();
+  }
+}
