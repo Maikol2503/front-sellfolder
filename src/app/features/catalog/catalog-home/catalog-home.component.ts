@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, HostListener, computed, effect, inject, signal, untracked } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, HostListener, OnDestroy, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 
 import { ProductSummary } from '../../../core/models/catalog.model';
@@ -20,7 +20,7 @@ const PAGE_SIZE = 24;
   templateUrl: './catalog-home.component.html',
   styleUrl: './catalog-home.component.css',
 })
-export class CatalogHomeComponent {
+export class CatalogHomeComponent implements OnDestroy {
   readonly auth = inject(AuthService);
   readonly catalog = inject(CatalogService);
   readonly layout = inject(LayoutStateService);
@@ -67,6 +67,9 @@ export class CatalogHomeComponent {
 
   readonly droppingFiles = signal(false);
 
+  private readonly loadSentinel = viewChild<ElementRef<HTMLDivElement>>('loadSentinel');
+  private observer: IntersectionObserver | null = null;
+
   constructor() {
     effect((onCleanup) => {
       const q = this.layout.skuSearchQuery();
@@ -98,6 +101,38 @@ export class CatalogHomeComponent {
         });
       });
     });
+
+    // Scroll infinito: al asomar el centinela (o al terminar una carga y seguir
+    // visible) se pide la siguiente página automáticamente.
+    effect(() => {
+      const el = this.loadSentinel();
+      const busy = this.loadingMore();
+      const more = this.hasMore();
+      this.disconnectObserver();
+      if (!el || !more || busy || typeof IntersectionObserver === 'undefined') {
+        return;
+      }
+      this.observer = new IntersectionObserver(
+        (entries) => {
+          if (entries.some((entry) => entry.isIntersecting)) {
+            this.loadMore();
+          }
+        },
+        { rootMargin: '250px 0px' }
+      );
+      this.observer.observe(el.nativeElement);
+    });
+  }
+
+  ngOnDestroy(): void {
+    this.disconnectObserver();
+  }
+
+  private disconnectObserver(): void {
+    if (this.observer) {
+      this.observer.disconnect();
+      this.observer = null;
+    }
   }
 
   @HostListener('document:click')

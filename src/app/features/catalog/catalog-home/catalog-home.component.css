@@ -604,3 +604,8 @@
         padding: 0.12rem 0.36rem;
       }
     }
+
+.load-sentinel {
+  height: 2px;
+  pointer-events: none;
+}
