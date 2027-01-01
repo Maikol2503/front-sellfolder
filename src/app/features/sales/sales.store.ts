@@ -31,6 +31,9 @@ export class SalesStore {
 
   readonly loading = signal(true);
   readonly sales = signal<SaleSummary[]>([]);
+  readonly hasMore = signal(false);
+  readonly nextCursor = signal<string | null>(null);
+  readonly loadingMore = signal(false);
   readonly marketplaces = signal<TenantMarketplace[]>([]);
   readonly sellers = signal<SellerOption[]>([]);
   readonly showCreateForm = signal(false);
@@ -103,27 +106,52 @@ export class SalesStore {
     });
   }
 
+  private buildListQuery(cursor?: string | null) {
+    return {
+      q: this.searchQuery(),
+      status: this.statusFilter(),
+      shipment_status: this.shipmentStatusFilter(),
+      is_exported_excel: this.excelFilter(),
+      seller_user_id: this.sellerFilter() === 'mine' ? 'me' : undefined,
+      limit: 50,
+      ...(cursor ? { cursor } : {}),
+    };
+  }
+
   loadSales(): void {
     this.loading.set(true);
-    this.salesService
-      .listSales({
-        q: this.searchQuery(),
-        status: this.statusFilter(),
-        shipment_status: this.shipmentStatusFilter(),
-        is_exported_excel: this.excelFilter(),
-        seller_user_id: this.sellerFilter() === 'mine' ? 'me' : undefined,
-        limit: 100,
-      })
-      .subscribe({
-        next: (res) => {
-          this.sales.set(res.items);
-          this.loading.set(false);
-        },
-        error: () => {
-          this.toast.error('Error cargando las ventas.');
-          this.loading.set(false);
-        },
-      });
+    this.hasMore.set(false);
+    this.nextCursor.set(null);
+    this.salesService.listSales(this.buildListQuery()).subscribe({
+      next: (res) => {
+        this.sales.set(res.items);
+        this.hasMore.set(res.has_more);
+        this.nextCursor.set(res.next_cursor ?? null);
+        this.loading.set(false);
+      },
+      error: () => {
+        this.toast.error('Error cargando las ventas.');
+        this.loading.set(false);
+      },
+    });
+  }
+
+  loadMore(): void {
+    const cursor = this.nextCursor();
+    if (!cursor || !this.hasMore() || this.loadingMore() || this.loading()) return;
+    this.loadingMore.set(true);
+    this.salesService.listSales(this.buildListQuery(cursor)).subscribe({
+      next: (res) => {
+        this.sales.update((list) => [...list, ...res.items]);
+        this.hasMore.set(res.has_more);
+        this.nextCursor.set(res.next_cursor ?? null);
+        this.loadingMore.set(false);
+      },
+      error: () => {
+        this.toast.error('No se pudieron cargar más ventas.');
+        this.loadingMore.set(false);
+      },
+    });
   }
 
   lookupSku(sku: string): Observable<SaleSkuLookupResponse> {

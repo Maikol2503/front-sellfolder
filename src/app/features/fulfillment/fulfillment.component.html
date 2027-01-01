@@ -160,6 +160,23 @@
         />
       }
     </div>
+
+    @if (store.hasMore()) {
+      <div class="more-bar">
+        <div class="load-sentinel" #loadSentinel aria-hidden="true"></div>
+        <button
+          type="button"
+          class="btn btn-secondary"
+          (click)="store.loadMore()"
+          [disabled]="store.loadingMore()"
+        >
+          @if (store.loadingMore()) {
+            <span class="sf-spinner sf-spinner-dark sf-spinner-xs"></span>
+          }
+          <span>{{ store.loadingMore() ? 'Cargando...' : 'Cargar más envíos' }}</span>
+        </button>
+      </div>
+    }
   }
 
   @if (store.viewer(); as v) {

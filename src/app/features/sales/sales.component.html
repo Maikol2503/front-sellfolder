@@ -186,8 +186,7 @@
           class="sale-card is-clickable"
           [class.is-cancelled]="sale.status === 'cancelled'"
           (click)="openSaleEditor(sale)"
-        >
-          <div class="sale-row">
+        >          <div class="sale-row">
             <div class="sale-thumb">
               @if (sale.product_cover_photo_id; as coverId) {
                 <app-secure-img
@@ -312,5 +311,22 @@
         </article>
       }
     </div>
+
+    @if (store.hasMore()) {
+      <div class="more-bar">
+        <div class="load-sentinel" #loadSentinel aria-hidden="true"></div>
+        <button
+          type="button"
+          class="btn btn-secondary"
+          (click)="store.loadMore()"
+          [disabled]="store.loadingMore()"
+        >
+          @if (store.loadingMore()) {
+            <span class="sf-spinner sf-spinner-dark sf-spinner-xs"></span>
+          }
+          <span>{{ store.loadingMore() ? 'Cargando...' : 'Cargar más ventas' }}</span>
+        </button>
+      </div>
+    }
   }
 </section>

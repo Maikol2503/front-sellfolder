@@ -298,3 +298,13 @@
     font-size: 1.12rem;
   }
 }
+
+.more-bar {
+  margin-top: 1.8rem;
+  text-align: center;
+}
+
+.load-sentinel {
+  height: 2px;
+  pointer-events: none;
+}

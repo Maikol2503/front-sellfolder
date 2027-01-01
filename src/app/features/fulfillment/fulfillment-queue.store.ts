@@ -27,6 +27,9 @@ export class FulfillmentQueueStore {
 
   readonly loading = signal(true);
   readonly items = signal<ShipmentQueueItem[]>([]);
+  readonly hasMore = signal(false);
+  readonly nextCursor = signal<string | null>(null);
+  readonly loadingMore = signal(false);
   readonly counts = signal<Record<string, number>>({});
   readonly carriers = signal<TenantCarrier[]>([]);
   readonly statusFilter = signal<ShipmentStatus | null>('pending_pack');
@@ -158,11 +161,13 @@ export class FulfillmentQueueStore {
     if (!silent) {
       this.loading.set(true);
     }
+    this.hasMore.set(false);
+    this.nextCursor.set(null);
     this.fulfillmentService
       .listShipments({
         status: this.statusFilter(),
         q: this.searchQuery(),
-        limit: 100,
+        limit: 50,
       })
       .subscribe({
         next: (res) => {
@@ -175,6 +180,8 @@ export class FulfillmentQueueStore {
               packer_notes: item.packer_notes || '',
             });
           }
+          this.hasMore.set(res.has_more);
+          this.nextCursor.set(res.next_cursor ?? null);
           this.loading.set(false);
         },
         error: () => {
@@ -182,6 +189,38 @@ export class FulfillmentQueueStore {
             this.toast.error('Error cargando la cola de empaquetado.');
           }
           this.loading.set(false);
+        },
+      });
+  }
+
+  loadMore(): void {
+    const cursor = this.nextCursor();
+    if (!cursor || !this.hasMore() || this.loadingMore() || this.loading()) return;
+    this.loadingMore.set(true);
+    this.fulfillmentService
+      .listShipments({
+        status: this.statusFilter(),
+        q: this.searchQuery(),
+        limit: 50,
+        cursor,
+      })
+      .subscribe({
+        next: (res) => {
+          for (const item of res.items) {
+            this.drafts.set(item.id, {
+              carrier_id: item.carrier_id || '',
+              tracking_number: item.tracking_number || '',
+              packer_notes: item.packer_notes || '',
+            });
+          }
+          this.items.update((list) => [...list, ...res.items]);
+          this.hasMore.set(res.has_more);
+          this.nextCursor.set(res.next_cursor ?? null);
+          this.loadingMore.set(false);
+        },
+        error: () => {
+          this.toast.error('No se pudieron cargar más envíos.');
+          this.loadingMore.set(false);
         },
       });
   }

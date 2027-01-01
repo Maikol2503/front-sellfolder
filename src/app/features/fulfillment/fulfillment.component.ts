@@ -2,12 +2,15 @@ import { CommonModule } from '@angular/common';
 import {
   ChangeDetectionStrategy,
   Component,
+  ElementRef,
   HostListener,
   OnDestroy,
   OnInit,
   computed,
+  effect,
   inject,
   signal,
+  viewChild,
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { DomSanitizer, SafeResourceUrl } from '@angular/platform-browser';
@@ -42,6 +45,32 @@ export class FulfillmentComponent implements OnInit, OnDestroy {
   private touchStartY: number | null = null;
   private readonly pullThreshold = 64;
 
+  private readonly loadSentinel = viewChild<ElementRef<HTMLDivElement>>('loadSentinel');
+  private observer: IntersectionObserver | null = null;
+
+  constructor() {
+    // Scroll infinito: al asomar el centinela (o al terminar una carga y seguir
+    // visible) se pide la siguiente página automáticamente.
+    effect(() => {
+      const el = this.loadSentinel();
+      const busy = this.store.loadingMore();
+      const hasMore = this.store.hasMore();
+      this.disconnectObserver();
+      if (!el || !hasMore || busy || typeof IntersectionObserver === 'undefined') {
+        return;
+      }
+      this.observer = new IntersectionObserver(
+        (entries) => {
+          if (entries.some((entry) => entry.isIntersecting)) {
+            this.store.loadMore();
+          }
+        },
+        { rootMargin: '250px 0px' }
+      );
+      this.observer.observe(el.nativeElement);
+    });
+  }
+
   readonly statusOptions: StatusOption[] = [
     { value: 'pending_pack', label: 'Por empaquetar', countKey: 'pending_pack' },
     { value: 'packed', label: 'Empaquetados', countKey: 'packed' },
@@ -70,7 +99,15 @@ export class FulfillmentComponent implements OnInit, OnDestroy {
   }
 
   ngOnDestroy(): void {
+    this.disconnectObserver();
     this.store.destroy();
+  }
+
+  private disconnectObserver(): void {
+    if (this.observer) {
+      this.observer.disconnect();
+      this.observer = null;
+    }
   }
 
   @HostListener('document:click')

@@ -2,6 +2,7 @@ import { CommonModule } from '@angular/common';
 import {
   ChangeDetectionStrategy,
   Component,
+  ElementRef,
   HostListener,
   OnDestroy,
   OnInit,
@@ -9,6 +10,7 @@ import {
   effect,
   inject,
   signal,
+  viewChild,
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
@@ -56,6 +58,9 @@ export class SalesComponent implements OnInit, OnDestroy {
   private readonly pullThreshold = 64;
   private readonly loadedThumbKeys = new Map<string, string>();
   private readonly objectUrlsToRevoke: string[] = [];
+
+  private readonly loadSentinel = viewChild<ElementRef<HTMLDivElement>>('loadSentinel');
+  private observer: IntersectionObserver | null = null;
 
   readonly statusOptions: SaleStatusOption[] = [
     { value: null, label: 'Todas' },
@@ -139,6 +144,27 @@ export class SalesComponent implements OnInit, OnDestroy {
         void this.resolveFallbackThumb(sale.id, att.id);
       }
     });
+
+    // Scroll infinito: al asomar el centinela (o al terminar una carga y seguir
+    // visible) se pide la siguiente página automáticamente.
+    effect(() => {
+      const el = this.loadSentinel();
+      const busy = this.store.loadingMore();
+      const hasMore = this.store.hasMore();
+      this.disconnectObserver();
+      if (!el || !hasMore || busy || typeof IntersectionObserver === 'undefined') {
+        return;
+      }
+      this.observer = new IntersectionObserver(
+        (entries) => {
+          if (entries.some((entry) => entry.isIntersecting)) {
+            this.store.loadMore();
+          }
+        },
+        { rootMargin: '250px 0px' }
+      );
+      this.observer.observe(el.nativeElement);
+    });
   }
 
   ngOnInit(): void {
@@ -146,10 +172,18 @@ export class SalesComponent implements OnInit, OnDestroy {
   }
 
   ngOnDestroy(): void {
+    this.disconnectObserver();
     for (const url of this.objectUrlsToRevoke) {
       URL.revokeObjectURL(url);
     }
     this.objectUrlsToRevoke.length = 0;
+  }
+
+  private disconnectObserver(): void {
+    if (this.observer) {
+      this.observer.disconnect();
+      this.observer = null;
+    }
   }
 
   private async resolveFallbackThumb(saleId: string, attachmentId: string): Promise<void> {
