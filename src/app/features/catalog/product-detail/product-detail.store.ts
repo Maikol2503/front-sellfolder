@@ -2610,7 +2610,10 @@ export class ProductDetailStore {
   // ---------------- CHECK USADO, ZIP, COPIADO EN 1 CLIC Y PAPELERA ----------------
 
   takeAndZipGroup(grp: Folder): void {
-    if (this.takingGroupBusy()) return;
+    if (this.takingGroupBusy()) {
+      this.toast.info('Espera un momento, se está guardando el estado de la carpeta.');
+      return;
+    }
     this.takingGroupBusy.set(true);
     this.catalog.takeFolder(grp.id).subscribe({
       next: (updated) => {
@@ -2641,7 +2644,10 @@ export class ProductDetailStore {
   }
 
   toggleTakenGroup(grp: Folder): void {
-    if (this.takingGroupBusy()) return;
+    if (this.takingGroupBusy()) {
+      this.toast.info('Espera un momento, se está guardando el estado de la carpeta.');
+      return;
+    }
     this.takingGroupBusy.set(true);
     this.catalog.takeFolder(grp.id).subscribe({
       next: (updated) => {
@@ -2670,19 +2676,24 @@ export class ProductDetailStore {
   }
 
   releaseGroup(grp: Folder, event?: Event): void {
-    if (this.takingGroupBusy() || !this.canToggleTaken(grp)) return;
+    if (this.takingGroupBusy()) {
+      this.toast.info('Espera un momento, se está guardando el estado de la carpeta.');
+      return;
+    }
+    if (!this.canToggleTaken(grp)) return;
 
     const currentUserId = this.auth.user()?.id;
     const isOtherHolder = !!grp.taken_by && grp.taken_by.id !== currentUserId;
-    if (isOtherHolder) {
-      const holderName = grp.taken_by?.full_name || 'otra persona';
-      if (!confirm(`Esta carpeta está apartada por ${holderName}. ¿Seguro que deseas quitar su selección?`)) {
-        const inputEl = event?.target as HTMLInputElement | null;
-        if (inputEl) {
-          inputEl.checked = true;
-        }
-        return;
+    const holderName = grp.taken_by?.full_name || 'otra persona';
+    const confirmMessage = isOtherHolder
+      ? `Esta carpeta está apartada por ${holderName}. ¿Seguro que deseas quitar su selección?`
+      : '¿Seguro que quieres liberar esta carpeta? Se quitará tu apartado.';
+    if (!confirm(confirmMessage)) {
+      const inputEl = event?.target as HTMLInputElement | null;
+      if (inputEl) {
+        inputEl.checked = true;
       }
+      return;
     }
 
     this.takingGroupBusy.set(true);
