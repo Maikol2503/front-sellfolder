@@ -223,7 +223,6 @@ export class CatalogHomeComponent {
     } else if (filter === 'mine') {
       query.status = 'available';
       query.taken_by_user_id = 'me';
-      query.is_published = false;
     } else if (filter === 'published') {
       query.status = 'available';
       query.taken_by_user_id = 'me';

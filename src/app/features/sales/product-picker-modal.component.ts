@@ -761,7 +761,7 @@ export class ProductPickerModalComponent implements OnInit, OnDestroy {
     }
     const filter = this.statusFilter();
     if (filter === 'mine') {
-      return 'No tienes apartados pendientes por publicar.';
+      return 'No tienes apartados.';
     }
     if (filter === 'published') {
       return 'No tienes productos publicados disponibles.';
@@ -916,7 +916,6 @@ export class ProductPickerModalComponent implements OnInit, OnDestroy {
       query.has_available_folders = true;
     } else if (filter === 'mine') {
       query.taken_by_user_id = 'me';
-      query.is_published = false;
     } else if (filter === 'published') {
       query.taken_by_user_id = 'me';
       query.is_published = true;
