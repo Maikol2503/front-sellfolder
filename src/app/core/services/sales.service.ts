@@ -22,6 +22,7 @@ export interface ListSalesQuery {
   status?: SaleStatus | null;
   shipment_status?: string | null;
   marketplace_id?: string | null;
+  seller_user_id?: string | null;
   is_external_product?: boolean | null;
   is_exported_excel?: boolean | null;
   limit?: number;
@@ -77,6 +78,9 @@ export class SalesService {
     }
     if (query.marketplace_id) {
       params = params.set('marketplace_id', query.marketplace_id);
+    }
+    if (query.seller_user_id?.trim()) {
+      params = params.set('seller_user_id', query.seller_user_id.trim());
     }
     if (query.is_external_product !== undefined && query.is_external_product !== null) {
       params = params.set('is_external_product', String(query.is_external_product));

@@ -93,6 +93,22 @@
 
         @if (filterMenuOpen()) {
           <div class="filter-popover">
+            <div class="popover-head">VENDEDOR</div>
+            @for (opt of sellerOptions; track opt.label) {
+              <button
+                type="button"
+                class="popover-option"
+                [class.is-selected]="store.sellerFilter() === opt.value"
+                (click)="selectSellerFilter(opt.value)"
+              >
+                <span>{{ opt.label }}</span>
+                @if (store.sellerFilter() === opt.value) {
+                  <span class="popover-check">✓</span>
+                }
+              </button>
+            }
+
+            <div class="popover-divider"></div>
             <div class="popover-head">EXCEL</div>
             @for (opt of excelOptions; track opt.label) {
               <button

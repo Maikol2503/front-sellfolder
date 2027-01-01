@@ -40,6 +40,7 @@ export class SalesStore {
   readonly statusFilter = signal<SaleStatus | null>(null);
   readonly shipmentStatusFilter = signal<string | null>(null);
   readonly excelFilter = signal<boolean | null>(null);
+  readonly sellerFilter = signal<'mine' | null>(null);
   readonly expandedSaleId = signal<string | null>(null);
   readonly expandedDetail = signal<SaleDetail | null>(null);
   readonly savingEdit = signal(false);
@@ -110,6 +111,7 @@ export class SalesStore {
         status: this.statusFilter(),
         shipment_status: this.shipmentStatusFilter(),
         is_exported_excel: this.excelFilter(),
+        seller_user_id: this.sellerFilter() === 'mine' ? 'me' : undefined,
         limit: 100,
       })
       .subscribe({
@@ -169,6 +171,11 @@ export class SalesStore {
 
   setExcelFilter(value: boolean | null): void {
     this.excelFilter.set(value);
+    this.loadSales();
+  }
+
+  setSellerFilter(value: 'mine' | null): void {
+    this.sellerFilter.set(value);
     this.loadSales();
   }
 
