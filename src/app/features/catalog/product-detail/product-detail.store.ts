@@ -243,6 +243,7 @@ export class ProductDetailStore {
   private touchDragTile: UnifiedPhotoTile | null = null;
   private touchDragStart: { x: number; y: number } | null = null;
   private touchMoveGuard: ((e: TouchEvent) => void) | null = null;
+  private touchScrollCancelGuard: (() => void) | null = null;
   private suppressNextClick = false;
   private copiedTimer: ReturnType<typeof setTimeout> | null = null;
   private ensuringDefaultGroup = false;
@@ -2114,8 +2115,10 @@ export class ProductDetailStore {
     this.touchDragStart = { x: touch.clientX, y: touch.clientY };
     this.touchDragTile = tile;
     this.touchDragMoved = false;
+    this.attachTouchScrollCancelGuard();
     this.touchDragTimer = setTimeout(() => {
       this.touchDragTimer = null;
+      this.detachTouchScrollCancelGuard();
       this.touchDragActive = true;
       if (canDrag) {
         this.draggingTileKey.set(tile.key);
@@ -2128,7 +2131,7 @@ export class ProductDetailStore {
           // Ignorar navegadores sin vibración
         }
       }
-    }, 450);
+    }, 550);
   }
 
   onTileTouchMove(event: TouchEvent): void {
@@ -2141,7 +2144,7 @@ export class ProductDetailStore {
     if (this.touchDragTimer && this.touchDragStart) {
       const dx = Math.abs(touch.clientX - this.touchDragStart.x);
       const dy = Math.abs(touch.clientY - this.touchDragStart.y);
-      if (dx > 8 || dy > 8) {
+      if (dx > 6 || dy > 6 || !event.cancelable) {
         // El usuario está haciendo scroll normal: cancelar pulsación larga de inmediato
         this.cancelTouchDragState();
       }
@@ -2349,11 +2352,29 @@ export class ProductDetailStore {
     }
   }
 
+  private attachTouchScrollCancelGuard(): void {
+    if (typeof window === 'undefined' || this.touchScrollCancelGuard) return;
+    this.touchScrollCancelGuard = () => {
+      if (this.touchDragTimer) {
+        this.cancelTouchDragState();
+      }
+    };
+    window.addEventListener('scroll', this.touchScrollCancelGuard, { passive: true, capture: true });
+  }
+
+  private detachTouchScrollCancelGuard(): void {
+    if (typeof window !== 'undefined' && this.touchScrollCancelGuard) {
+      window.removeEventListener('scroll', this.touchScrollCancelGuard, { capture: true });
+      this.touchScrollCancelGuard = null;
+    }
+  }
+
   private cancelTouchDragState(): void {
     if (this.touchDragTimer) {
       clearTimeout(this.touchDragTimer);
       this.touchDragTimer = null;
     }
+    this.detachTouchScrollCancelGuard();
     this.detachTouchMoveGuard();
     this.touchDragActive = false;
     this.touchDragMoved = false;
