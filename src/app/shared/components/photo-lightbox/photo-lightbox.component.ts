@@ -46,7 +46,7 @@ import { SecureImgComponent } from '../secure-img/secure-img.component';
             <div class="stage-img-wrap">
               <app-secure-img
                 [photoId]="currentPhoto()!.id"
-                [alt]="currentPhoto()!.original_filename"
+                [alt]="'Foto ' + (activeIndex() + 1)"
                 variant="full"
               />
             </div>
@@ -207,7 +207,7 @@ export class PhotoLightboxComponent {
     const photo = this.currentPhoto();
     if (!photo || this.downloading()) return;
     this.downloading.set(true);
-    this.photoService.downloadSinglePhoto(photo.id, photo.original_filename).subscribe({
+    this.photoService.downloadSinglePhoto(photo.id).subscribe({
       next: () => {
         this.downloading.set(false);
         this.toast.success('Foto descargada');

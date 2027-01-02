@@ -478,8 +478,12 @@ export class PhotoService {
     }
   }
 
-  async preparePhotoFiles(photos: Photo[], prefix = 'producto'): Promise<File[]> {
-    const safePrefix = prefix.replace(/[^\w\-]+/g, '_') || 'producto';
+  private generateNeutralBaseNum(): number {
+    return 1000 + Math.floor(Math.random() * 8800);
+  }
+
+  async preparePhotoFiles(photos: Photo[], _prefix = ''): Promise<File[]> {
+    const baseNum = this.generateNeutralBaseNum();
     const files: File[] = new Array(photos.length);
     const CONCURRENCY = 5;
     let cursor = 0;
@@ -492,8 +496,7 @@ export class PhotoService {
           this.http.get(`${this.photosApi}/${photo.id}/file`, { responseType: 'blob' })
         );
         const ext = this.extensionFromMime(photo.mime_type || blob.type);
-        const num = String(idx + 1).padStart(2, '0');
-        const filename = `${num}_${safePrefix}.${ext}`;
+        const filename = `IMG_${baseNum + idx}.${ext}`;
         files[idx] = new File([blob], filename, {
           type: photo.mime_type || blob.type || 'image/jpeg',
         });
@@ -543,10 +546,10 @@ export class PhotoService {
     return this.sharePreparedFiles(files);
   }
 
-  async downloadPhotosIndividually(photos: Photo[], prefix = 'producto'): Promise<void> {
+  async downloadPhotosIndividually(photos: Photo[], _prefix = ''): Promise<void> {
     if (!photos.length) return;
 
-    const safePrefix = prefix.replace(/[^\w\-]+/g, '_') || 'producto';
+    const baseNum = this.generateNeutralBaseNum();
 
     // Prepara todas las URLs en memoria (reutilizando la caché local si ya están cargadas en pantalla)
     const prepared: { objectUrl: string; filename: string }[] = new Array(photos.length);
@@ -559,10 +562,9 @@ export class PhotoService {
         const photo = photos[index];
         const objectUrl = await firstValueFrom(this.getPhotoObjectUrl(photo.id));
         const ext = this.extensionFromMime(photo.mime_type || 'image/jpeg');
-        const num = String(index + 1).padStart(2, '0');
         prepared[index] = {
           objectUrl,
-          filename: `${num}_${safePrefix}.${ext}`,
+          filename: `IMG_${baseNum + index}.${ext}`,
         };
       }
     };
@@ -571,7 +573,7 @@ export class PhotoService {
       Array.from({ length: Math.min(CONCURRENCY, photos.length) }, () => worker())
     );
 
-    // Dispara la descarga individual de cada foto en orden (01 Portada, 02, 03...)
+    // Dispara la descarga individual de cada foto en orden con nombre corto neutro estilo cámara
     for (let i = 0; i < prepared.length; i++) {
       const item = prepared[i];
       this.triggerObjectUrlDownload(item.objectUrl, item.filename);
@@ -596,7 +598,7 @@ export class PhotoService {
     return 'jpg';
   }
 
-  downloadSinglePhoto(photoId: string, fallbackName = 'foto_vinted.jpg'): Observable<void> {
+  downloadSinglePhoto(photoId: string, fallbackName?: string): Observable<void> {
     return this.http
       .get(`${this.photosApi}/${photoId}/file?download=true`, {
         observe: 'response',
@@ -608,14 +610,16 @@ export class PhotoService {
           if (!blob) {
             return;
           }
-          const filename = this.extractFilename(res.headers.get('Content-Disposition')) || fallbackName;
+          const ext = this.extensionFromMime(blob.type || 'image/jpeg');
+          const neutralFallback = fallbackName || `IMG_${this.generateNeutralBaseNum()}.${ext}`;
+          const filename = this.extractFilename(res.headers.get('Content-Disposition')) || neutralFallback;
           this.triggerBrowserDownload(blob, filename);
         }),
         map(() => void 0)
       );
   }
 
-  downloadFolderZip(folderId: string, fallbackName = 'carpeta_producto.zip', includeText = true): Observable<void> {
+  downloadFolderZip(folderId: string, fallbackName?: string, includeText = true): Observable<void> {
     const params = new HttpParams().set('include_text', includeText);
     return this.http
       .get(`${this.foldersApi}/${folderId}/download-zip`, {
@@ -629,7 +633,8 @@ export class PhotoService {
           if (!blob) {
             return;
           }
-          const filename = this.extractFilename(res.headers.get('Content-Disposition')) || fallbackName;
+          const neutralFallback = fallbackName || `fotos_${this.generateNeutralBaseNum()}.zip`;
+          const filename = this.extractFilename(res.headers.get('Content-Disposition')) || neutralFallback;
           this.triggerBrowserDownload(blob, filename);
         }),
         map(() => void 0)

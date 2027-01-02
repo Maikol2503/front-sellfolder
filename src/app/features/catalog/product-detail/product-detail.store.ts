@@ -2128,7 +2128,7 @@ export class ProductDetailStore {
           // Ignorar navegadores sin vibración
         }
       }
-    }, 220);
+    }, 450);
   }
 
   onTileTouchMove(event: TouchEvent): void {
@@ -2141,7 +2141,7 @@ export class ProductDetailStore {
     if (this.touchDragTimer && this.touchDragStart) {
       const dx = Math.abs(touch.clientX - this.touchDragStart.x);
       const dy = Math.abs(touch.clientY - this.touchDragStart.y);
-      if (dx > 14 || dy > 14) {
+      if (dx > 8 || dy > 8) {
         // El usuario está haciendo scroll normal: cancelar pulsación larga de inmediato
         this.cancelTouchDragState();
       }
@@ -2885,10 +2885,7 @@ export class ProductDetailStore {
         this.toast.success(`Carpeta ${grp.folder_number} apartada a tu nombre.`);
         if (updated.photos.length > 0) {
           this.photos
-            .downloadFolderZip(
-              grp.id,
-              `${this.garment()?.code || 'producto'}_carpeta${grp.folder_number}.zip`
-            )
+            .downloadFolderZip(grp.id)
             .subscribe({
               next: () => this.takingGroupBusy.set(false),
               error: () => this.takingGroupBusy.set(false),

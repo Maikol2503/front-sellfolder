@@ -894,7 +894,7 @@
                       </div>
 
                       <div class="photo-media-box">
-                        <app-secure-img [photoId]="photo.id" [alt]="photo.original_filename" />
+                        <app-secure-img [photoId]="photo.id" [alt]="'Foto ' + (idx + 1)" />
                       </div>
 
                       @if (idx === 0) {
@@ -938,10 +938,10 @@
                       (click)="store.onPendingTileClick(pending, $event)"
                       [title]="
                         pending.compressing
-                          ? 'Comprimiendo ' + pending.filename + '...'
+                          ? 'Comprimiendo...'
                           : store.uploadingPending()
-                            ? 'Subiendo ' + pending.filename + '...'
-                            : pending.filename + ' (selecciona o arrastra antes de guardar)'
+                            ? 'Subiendo...'
+                            : 'Foto ' + (idx + 1)
                       "
                     >
                       <div
@@ -1054,7 +1054,7 @@
                         @if (pending.previewUrl) {
                           <img
                             [src]="pending.previewUrl"
-                            [alt]="pending.filename"
+                            [alt]="'Foto ' + (idx + 1)"
                             draggable="false"
                             [class]="store.uploadingPending() ? 'pending-blur-img' : 'pending-draft-img'"
                           />

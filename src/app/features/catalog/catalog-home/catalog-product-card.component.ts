@@ -19,7 +19,7 @@ import { SecureImgComponent } from '../../../shared/components/secure-img/secure
         @if (item().cover_photo_id; as coverId) {
           <app-secure-img
             [photoId]="coverId"
-            [alt]="item().code ? 'Producto #' + item().code : 'Foto de producto'"
+            alt="Foto"
           />
         } @else {
           <div class="media-placeholder">

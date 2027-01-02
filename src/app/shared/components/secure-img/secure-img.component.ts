@@ -62,7 +62,7 @@ export class SecureImgComponent {
   private readonly photoService = inject(PhotoService);
 
   readonly photoId = input<string | null | undefined>(null);
-  readonly alt = input<string>('Foto de producto');
+  readonly alt = input<string>('Foto');
   readonly variant = input<PhotoVariant>('thumb');
 
   readonly loading = signal(false);
