@@ -70,12 +70,15 @@ export class SecureImgComponent {
 
   private activeSub: Subscription | null = null;
   private retriedExpired = false;
+  private proxyTried = false;
+  private startedAtMs = 0;
 
   constructor() {
     effect((onCleanup) => {
       const id = this.photoId();
       const variant = this.variant();
       this.retriedExpired = false;
+      this.proxyTried = false;
 
       if (!id) {
         this.loading.set(false);
@@ -94,18 +97,40 @@ export class SecureImgComponent {
 
   onImageError(): void {
     const id = this.photoId();
-    if (!id || this.retriedExpired) {
+    if (!id || this.proxyTried) {
       this.objectUrl.set(null);
       return;
     }
-    // Renovación transparente si la Presigned URL expiró en una pestaña inactiva
-    this.retriedExpired = true;
-    this.fetchUrl(id, this.variant(), true);
+    const elapsedMs = Date.now() - this.startedAtMs;
+    // Un fallo lento (>8 s) indica que la red no llega directa a R2 (bloqueo de red),
+    // no una URL caducada (que falla en <1 s): ir directo al proxy autenticado.
+    const networkBlocked = elapsedMs > 8000;
+    if (!this.retriedExpired && !networkBlocked) {
+      // Renovación transparente si la Presigned URL expiró en una pestaña inactiva
+      this.retriedExpired = true;
+      this.fetchUrl(id, this.variant(), true);
+      return;
+    }
+    // Último recurso: descargar por el proxy autenticado de la API (pasa por el backend).
+    this.proxyTried = true;
+    this.loading.set(true);
+    this.activeSub?.unsubscribe();
+    this.activeSub = this.photoService.getPhotoProxyUrl(id, this.variant()).subscribe({
+      next: (url) => {
+        this.objectUrl.set(url);
+        this.loading.set(false);
+      },
+      error: () => {
+        this.objectUrl.set(null);
+        this.loading.set(false);
+      },
+    });
   }
 
   private fetchUrl(id: string, variant: PhotoVariant, forceRefresh: boolean): void {
     this.activeSub?.unsubscribe();
     this.loading.set(true);
+    this.startedAtMs = Date.now();
     this.activeSub = this.photoService.getPhotoUrl(id, variant, forceRefresh).subscribe({
       next: (url) => {
         this.objectUrl.set(url);

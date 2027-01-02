@@ -116,6 +116,16 @@ export class PhotoService {
       );
   }
 
+  /**
+   * Descarga la foto a través del proxy autenticado de la API (pasa por el backend,
+   * no directo a R2). Se usa como último recurso cuando la URL firmada directa de R2
+   * no responde desde la red del usuario (p. ej. bloqueos de red hacia Cloudflare R2).
+   */
+  getPhotoProxyUrl(photoId: string, variant: PhotoVariant = 'thumb'): Observable<string> {
+    const key = this.cacheKey(photoId, variant);
+    return this.fetchProxyBlobUrl(photoId, variant, key);
+  }
+
   getPhotoObjectUrl(photoId: string): Observable<string> {
     const key = this.cacheKey(photoId, 'full');
     const cached = this.mediaCache.get(key);
