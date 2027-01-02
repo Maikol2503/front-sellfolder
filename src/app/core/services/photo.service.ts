@@ -44,6 +44,22 @@ export class PhotoService {
   private directDeliveryProbe: Observable<boolean> | null = null;
   private directDeliveryBroken = false;
 
+  private static readonly DIRECT_BROKEN_STORAGE_KEY = 'sf_direct_r2_broken_until';
+  private static readonly DIRECT_BROKEN_TTL_MS = 6 * 60 * 60 * 1000;
+
+  constructor() {
+    // Recordar entre recargas que la vía directa está bloqueada (hasta 6 h),
+    // para no repetir la espera de la sonda en cada visita.
+    try {
+      const storedUntil = Number(
+        localStorage.getItem(PhotoService.DIRECT_BROKEN_STORAGE_KEY) || '0'
+      );
+      this.directDeliveryBroken = Number.isFinite(storedUntil) && Date.now() < storedUntil;
+    } catch {
+      this.directDeliveryBroken = false;
+    }
+  }
+
   private cacheKey(photoId: string, variant: PhotoVariant): string {
     return `${photoId}:${variant}`;
   }
@@ -159,6 +175,14 @@ export class PhotoService {
 
   private markDirectDeliveryBroken(): void {
     this.directDeliveryBroken = true;
+    try {
+      localStorage.setItem(
+        PhotoService.DIRECT_BROKEN_STORAGE_KEY,
+        String(Date.now() + PhotoService.DIRECT_BROKEN_TTL_MS)
+      );
+    } catch {
+      // Almacenamiento no disponible: la marca queda solo en memoria de la sesión
+    }
     // Evitar que URLs firmadas ya cacheadas vuelvan a intentar la vía directa bloqueada
     for (const [cacheKey, entry] of this.mediaCache) {
       if (!entry.isBlob) {
