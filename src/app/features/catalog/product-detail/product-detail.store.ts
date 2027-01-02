@@ -20,7 +20,8 @@ import { ToastService } from '../../../core/services/toast.service';
 import { compressImageForUpload } from '../../../core/utils/image-compressor';
 import { MarkSoldSaleSubmitEvent } from './product-mark-sold-modal.component';
 
-const UPLOAD_PHOTOS_BATCH_SIZE = 8;
+const UPLOAD_PHOTOS_BATCH_SIZE = 20;
+const UPLOAD_PHOTOS_BATCH_MAX_BYTES = 12 * 1024 * 1024; // Máx. ~12 MB por petición HTTP
 
 export interface PendingPhotoUpload {
   tempId: string;
@@ -1675,16 +1676,39 @@ export class ProductDetailStore {
     let failedCount = 0;
     let lastErrorDetail = '';
 
+    const buildUploadBatches = (items: PendingPhotoUpload[]): PendingPhotoUpload[][] => {
+      const batches: PendingPhotoUpload[][] = [];
+      let current: PendingPhotoUpload[] = [];
+      let currentBytes = 0;
+      for (const item of items) {
+        if (!item.file) continue;
+        const size = item.file.size || 0;
+        if (
+          current.length > 0 &&
+          (current.length >= UPLOAD_PHOTOS_BATCH_SIZE ||
+            currentBytes + size > UPLOAD_PHOTOS_BATCH_MAX_BYTES)
+        ) {
+          batches.push(current);
+          current = [];
+          currentBytes = 0;
+        }
+        current.push(item);
+        currentBytes += size;
+      }
+      if (current.length > 0) {
+        batches.push(current);
+      }
+      return batches;
+    };
+
     const uploadTargetBuckets = async (
       folderId: string | null,
       rawTargetItems: PendingPhotoUpload[]
     ): Promise<void> => {
-      // Subir en el orden exacto elegido por el usuario (drag & drop) en lotes de hasta 8 fotos
+      // Subir en el orden exacto elegido por el usuario (drag & drop) en 1 sola petición de hasta 20 fotos / 12 MB
       const targetItems = this.sortPendingItemsByCustomOrder(folderId, rawTargetItems);
-      for (let offset = 0; offset < targetItems.length; offset += UPLOAD_PHOTOS_BATCH_SIZE) {
-        const batch = targetItems
-          .slice(offset, offset + UPLOAD_PHOTOS_BATCH_SIZE)
-          .filter((item) => item.file !== null);
+      const batches = buildUploadBatches(targetItems);
+      for (const batch of batches) {
         if (!batch.length) continue;
         // Los archivos ya fueron comprimidos al subirlos al front: envío inmediato sin recomprimir
         const readyFiles = batch.map((item) => item.file!);
@@ -1729,7 +1753,7 @@ export class ProductDetailStore {
     };
 
     const targets = Array.from(byTarget.values());
-    const TARGET_CONCURRENCY = 2;
+    const TARGET_CONCURRENCY = 4;
     let targetCursor = 0;
     const targetWorkers = Array.from(
       { length: Math.min(TARGET_CONCURRENCY, targets.length) },
