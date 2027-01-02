@@ -4,11 +4,12 @@ Este documento es de lectura y cumplimiento obligatorio para cualquier agente an
 
 ---
 
-## 0. Memoria Viva y Continuidad entre Sesiones (`../CONTEXT.md`) — OBLIGATORIO
+## 0. Memoria Viva y Documentación Segura (`../CONTEXT.md` y `DOCUMENTACION_FRONT.md`) — OBLIGATORIO
 
 Para no perder el contexto al cambiar de chat o de agente:
 1. **Antes de empezar cualquier tarea**: Lee obligatoriamente **`../CONTEXT.md`** (`/Users/maikol2503/sellfolder/CONTEXT.md`) para conocer las últimas decisiones de diseño UI/UX y los cambios recientes en frontend y backend.
 2. **Al finalizar cualquier cambio relevante**: Actualiza **`../CONTEXT.md`** registrando brevemente la fecha, el cambio realizado y las decisiones tomadas para que la siguiente sesión continúe exactamente desde ahí.
+3. **Documentación oficial del frontend (`DOCUMENTACION_FRONT.md`)**: Cada vez que se añada o modifique una configuración, integración (Cloudflare/Worker/PWA) o módulo relevante del frontend, actualiza **`front/DOCUMENTACION_FRONT.md`** respetando estrictamente la política de cero datos sensibles (nunca escribir secretos, tokens, contraseñas, IDs reales de cuenta/tienda ni detalles explotables).
 
 ---
 
