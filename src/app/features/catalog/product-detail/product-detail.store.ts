@@ -74,8 +74,12 @@ export class ProductDetailStore {
   readonly canShowAutoSplit = computed(() => {
     if (!this.auth.hasPermission('can_create')) return false;
     const grp = this.activeGroup();
-    if (!grp || grp.photos.length < 2) return false;
-    return this.groups().some((other) => other.id !== grp.id && other.photos.length === 0);
+    if (!grp) return false;
+    const activeTotal = grp.photos.length + this.pendingCountForGroup(grp.id);
+    if (activeTotal < 2) return false;
+    return this.groups().some(
+      (other) => other.id !== grp.id && other.photos.length + this.pendingCountForGroup(other.id) === 0
+    );
   });
 
   readonly displayedTitle = computed(() => {
@@ -126,6 +130,9 @@ export class ProductDetailStore {
     const grpId = this.activeGroup()?.id ?? null;
     return this.pendingUploads().filter((item) => item.folderId === grpId);
   });
+  readonly activeCompressingPhotos = computed(() =>
+    this.activePendingUploads().some((item) => item.compressing)
+  );
   readonly activeUnifiedPhotos = computed<UnifiedPhotoTile[]>(() => {
     const grpId = this.activeGroup()?.id ?? null;
     return this.buildOrderedTiles(this.currentPhotos(), this.activePendingUploads(), grpId);
@@ -152,7 +159,15 @@ export class ProductDetailStore {
 
   private marqueeStart: { x: number; y: number } | null = null;
   private marqueeBaseSelection: string[] = [];
+  private marqueeBasePendingSelection: string[] = [];
   readonly selectedPhotoIds = signal<string[]>([]);
+  readonly selectedPendingIds = signal<string[]>([]);
+  readonly totalSelectedCount = computed(
+    () => this.selectedPhotoIds().length + this.selectedPendingIds().length
+  );
+  readonly totalActivePhotosCount = computed(
+    () => this.currentPhotos().length + this.activePendingUploads().length
+  );
   readonly bulkActionBusy = signal(false);
   readonly moveMenuOpen = signal(false);
   readonly mobileActionsMenuOpen = signal(false);
@@ -163,9 +178,16 @@ export class ProductDetailStore {
     return this.groups().filter((g) => g.id !== activeId);
   });
   readonly allCurrentSelected = computed(() => {
-    const list = this.currentPhotos();
-    const sel = this.selectedPhotoIds();
-    return list.length > 0 && list.every((p) => sel.includes(p.id));
+    const saved = this.currentPhotos();
+    const pending = this.activePendingUploads();
+    const total = saved.length + pending.length;
+    if (total === 0) return false;
+    const selSaved = this.selectedPhotoIds();
+    const selPending = this.selectedPendingIds();
+    return (
+      saved.every((p) => selSaved.includes(p.id)) &&
+      pending.every((p) => selPending.includes(p.tempId))
+    );
   });
   readonly copiedKey = signal<string | null>(null);
 
@@ -185,7 +207,12 @@ export class ProductDetailStore {
   readonly justSavedFicha = signal(false);
   readonly showLeaveConfirmModal = signal(false);
   readonly readyIosShareFiles = signal<File[] | null>(null);
-  readonly generatingAi = signal(false);
+  readonly generatingAiFolderIds = signal<string[]>([]);
+  readonly generatingAi = computed(() => {
+    const activeId = this.activeGroup()?.id;
+    if (!activeId) return false;
+    return this.isGroupGeneratingAi(activeId);
+  });
   readonly aiTemplates = signal<AiPromptTemplate[]>([]);
   selectedAiTemplateId = '';
   aiExtraInstructions = '';
@@ -208,7 +235,7 @@ export class ProductDetailStore {
   readonly lightboxStartIndex = signal(0);
 
   private draggedPhotoIds: string[] = [];
-  private draggedPendingTempId: string | null = null;
+  private draggedPendingTempIds: string[] = [];
   private touchDragTimer: ReturnType<typeof setTimeout> | null = null;
   private touchDragActive = false;
   private touchDragMoved = false;
@@ -256,6 +283,12 @@ export class ProductDetailStore {
     this.toggleSelectPhoto(photoId, event);
   }
 
+  onPendingMenuSelect(tempId: string, event: MouseEvent): void {
+    this.openPhotoMenuId.set(null);
+    this.photoMenuShowMove.set(false);
+    this.toggleSelectPendingPhoto(tempId, event);
+  }
+
   moveSinglePhotoToFolder(photoId: string, targetGroupId: string, event: Event): void {
     event.stopPropagation();
     this.openPhotoMenuId.set(null);
@@ -269,28 +302,29 @@ export class ProductDetailStore {
     this.photoMenuShowMove.set(false);
     const target = this.groups().find((g) => g.id === targetGroupId);
     if (!target) return;
-    this.movePendingPhotoToFolder(tempId, target);
+    this.movePendingPhotosToFolder([tempId], target);
   }
 
   moveSinglePhotoToNewFolder(photoId: string, event: Event): void {
     event.stopPropagation();
     this.openPhotoMenuId.set(null);
     this.photoMenuShowMove.set(false);
-    void this.moveTileToNewFolder([photoId], null);
+    void this.moveTileToNewFolder([photoId], []);
   }
 
   movePendingPhotoToNewFolder(tempId: string, event: Event): void {
     event.stopPropagation();
     this.openPhotoMenuId.set(null);
     this.photoMenuShowMove.set(false);
-    void this.moveTileToNewFolder(null, tempId);
+    void this.moveTileToNewFolder([], [tempId]);
   }
 
   onPickMoveToNewFolder(): void {
     this.moveMenuOpen.set(false);
-    const ids = [...this.selectedPhotoIds()];
-    if (!ids.length) return;
-    void this.moveTileToNewFolder(ids, null);
+    const savedIds = [...this.selectedPhotoIds()];
+    const pendingIds = [...this.selectedPendingIds()];
+    if (!savedIds.length && !pendingIds.length) return;
+    void this.moveTileToNewFolder(savedIds, pendingIds);
   }
 
   toggleMobileActionsMenu(event: Event): void {
@@ -345,8 +379,18 @@ export class ProductDetailStore {
     }
   }
 
+  canUseAi(): boolean {
+    return this.auth.hasPermission('can_edit') || this.auth.hasPermission('can_create');
+  }
+
+  isGroupGeneratingAi(folderId: string): boolean {
+    return this.generatingAiFolderIds().some(
+      (id) => id === folderId || this.materializedGroupMap.get(id) === folderId
+    );
+  }
+
   init(): void {
-    if (this.auth.hasPermission('catalog:edit')) {
+    if (this.canUseAi()) {
       this.catalog.listAiPromptTemplates(true).subscribe({
         next: (res) => {
           const items = res.items || [];
@@ -399,16 +443,17 @@ export class ProductDetailStore {
     this.draggingTileKey.set(null);
     this.hoveredTileDropKey.set(null);
     this.draggedPhotoIds = [];
-    this.draggedPendingTempId = null;
+    this.draggedPendingTempIds = [];
     this.cancelTouchDragState();
     this.selectedPhotoIds.set([]);
+    this.selectedPendingIds.set([]);
     this.moveMenuOpen.set(false);
     this.editingInlineCode.set(false);
     this.activeGroupId.set(null);
     this.loosePhotos.set([]);
     this.groups.set([]);
     this.garment.set(null);
-    this.generatingAi.set(false);
+    this.generatingAiFolderIds.set([]);
     this.savingFicha.set(false);
     this.uploadingPending.set(false);
     this.justSavedFicha.set(false);
@@ -1032,17 +1077,25 @@ export class ProductDetailStore {
 
   removePendingUpload(tempId: string, event: Event): void {
     event.stopPropagation();
-    const target = this.pendingUploads().find((p) => p.tempId === tempId);
-    if (target?.previewUrl) {
-      URL.revokeObjectURL(target.previewUrl);
+    this.removePendingUploadsByIds([tempId]);
+  }
+
+  private removePendingUploadsByIds(tempIds: string[]): void {
+    if (!tempIds.length) return;
+    const idSet = new Set(tempIds);
+    for (const target of this.pendingUploads()) {
+      if (idSet.has(target.tempId) && target.previewUrl) {
+        URL.revokeObjectURL(target.previewUrl);
+      }
     }
-    this.pendingUploads.update((list) => list.filter((p) => p.tempId !== tempId));
-    const removedKey = `pending:${tempId}`;
+    this.pendingUploads.update((list) => list.filter((p) => !idSet.has(p.tempId)));
+    this.selectedPendingIds.update((list) => list.filter((id) => !idSet.has(id)));
+    const removedKeys = new Set(tempIds.map((id) => `pending:${id}`));
     this.folderOrderMap.update((prev) => {
       let changed = false;
       const next: Record<string, string[]> = {};
       for (const [k, keys] of Object.entries(prev)) {
-        const filtered = keys.filter((entry) => entry !== removedKey);
+        const filtered = keys.filter((entry) => !removedKeys.has(entry));
         if (filtered.length !== keys.length) changed = true;
         if (filtered.length > 0) next[k] = filtered;
       }
@@ -1085,52 +1138,88 @@ export class ProductDetailStore {
   }
 
   async generateDetailsWithAi(): Promise<void> {
-    if (!this.auth.hasPermission('can_edit') || this.generatingAi()) return;
+    if (!this.canUseAi()) return;
 
-    // Garantizar que todas las fotos subidas al front estén 100% comprimidas antes de enviar a la IA
-    await this.waitForPendingCompressions();
-    if (this.generatingAi()) return;
+    const initialGarment = this.garment();
+    const initialGroup = this.activeGroup();
+    if (!initialGarment || !initialGroup) return;
 
-    const g = this.garment();
-    const grp = this.activeGroup();
-    // Respetar el orden visual actual (drag & drop) al enviar las fotos pendientes a la IA
-    const pendingFiles = this.activeUnifiedPhotos()
-      .filter((tile): tile is Extract<UnifiedPhotoTile, { kind: 'pending' }> => tile.kind === 'pending')
-      .map((tile) => tile.pending.file)
-      .filter((f): f is File => f !== null);
-    if (!g || !grp) return;
-    if (this.currentPhotos().length === 0 && pendingFiles.length === 0) {
-      this.toast.info('Añade primero al menos una foto en esta carpeta.');
-      return;
-    }
+    const requestedGroupId = initialGroup.id;
+    if (this.isGroupGeneratingAi(requestedGroupId)) return;
 
-    const requestedGroupId = grp.id;
-    this.generatingAi.set(true);
+    // Capturar opciones e instrucciones de ESTA carpeta antes de cualquier espera/cambio de pestaña
+    const requestedBrand = this.fichaDraft.brand;
+    const requestedSize = this.fichaDraft.size;
+    const requestedTemplateId = this.selectedAiTemplateId || undefined;
+    const requestedExtraBase = this.aiExtraInstructions.trim();
+
+    this.generatingAiFolderIds.update((list) =>
+      list.includes(requestedGroupId) ? list : [...list, requestedGroupId]
+    );
+
     try {
+      // Esperar si aún hay compresión en curso para fotos recién agregadas
+      await this.waitForPendingCompressions();
+
+      const effectiveAtStart =
+        this.materializedGroupMap.get(requestedGroupId) || requestedGroupId;
+      const g = this.garment();
+      const targetGroupAtStart =
+        this.groups().find((item) => item.id === effectiveAtStart) ?? null;
+      if (!g || !targetGroupAtStart) return;
+
+      const folderPending = this.pendingUploads().filter(
+        (item) => item.folderId === effectiveAtStart || item.folderId === requestedGroupId
+      );
+      const orderedTiles = this.buildOrderedTiles(
+        targetGroupAtStart.photos,
+        folderPending,
+        effectiveAtStart
+      );
+      const pendingFiles = orderedTiles
+        .filter((tile): tile is Extract<UnifiedPhotoTile, { kind: 'pending' }> => tile.kind === 'pending')
+        .map((tile) => tile.pending.file)
+        .filter((f): f is File => f !== null);
+
+      if (targetGroupAtStart.photos.length === 0 && pendingFiles.length === 0) {
+        this.toast.info('Añade primero al menos una foto en esta carpeta.');
+        return;
+      }
+
+      // Si hay otras carpetas en borrador con título ya redactado, añadir aviso anti-duplicados
+      const siblingDraftTitles = this.groups()
+        .filter((other) => other.id !== effectiveAtStart)
+        .map((other) => this.effectiveFolderDraft(other).title.trim())
+        .filter((t) => t.length > 0);
+      let combinedExtra = requestedExtraBase;
+      if (siblingDraftTitles.length > 0 && (g.id.startsWith('draft-') || pendingFiles.length > 0)) {
+        const avoidHint = `No repitas estos títulos ya usados en otras carpetas: ${siblingDraftTitles.slice(0, 3).join(' | ')}`;
+        combinedExtra = combinedExtra ? `${combinedExtra}\n${avoidHint}` : avoidHint;
+      }
+
       // UNA SOLA CONSULTA: funciona tanto con fotos locales sin guardar como con fotos ya guardadas
-      const templateId = this.selectedAiTemplateId || undefined;
       const res =
         pendingFiles.length > 0
           ? await firstValueFrom(
               this.catalog.generateAiPreviewFromFiles(pendingFiles, {
-                brand: this.fichaDraft.brand,
-                size: this.fichaDraft.size,
+                brand: requestedBrand,
+                size: requestedSize,
                 productId: g.id,
-                folderId: grp.id,
-                extraInstructions: this.aiExtraInstructions,
-                templateId,
+                folderId: effectiveAtStart,
+                extraInstructions: combinedExtra,
+                templateId: requestedTemplateId,
               })
             )
           : await firstValueFrom(
               this.catalog.generateFolderDetailsWithAi(
-                requestedGroupId,
-                this.aiExtraInstructions,
-                templateId
+                effectiveAtStart,
+                combinedExtra,
+                requestedTemplateId
               )
             );
 
       const effectiveGroupId =
-        this.materializedGroupMap.get(requestedGroupId) || requestedGroupId;
+        this.materializedGroupMap.get(requestedGroupId) || effectiveAtStart;
       if (!this.fichaDraft.brand.trim() && res.brand) {
         this.fichaDraft.brand = res.brand;
       }
@@ -1165,7 +1254,10 @@ export class ProductDetailStore {
           : 'No se pudo generar con IA. Pulsa de nuevo para volver a intentarlo.';
       this.toast.error(detail);
     } finally {
-      this.generatingAi.set(false);
+      const mappedId = this.materializedGroupMap.get(requestedGroupId);
+      this.generatingAiFolderIds.update((list) =>
+        list.filter((id) => id !== requestedGroupId && (!mappedId || id !== mappedId))
+      );
     }
   }
 
@@ -1388,7 +1480,14 @@ export class ProductDetailStore {
 
     const perItemTasks = entries.map(async (entry, idx) => {
       const tempId = placeholders[idx].tempId;
-      const compressedFile = await entry.compressedPromise;
+      let compressedFile: File;
+      try {
+        compressedFile = await entry.compressedPromise;
+      } catch {
+        this.removePendingUploadsByIds([tempId]);
+        this.toast.error(`No se pudo preparar la foto "${entry.originalName}".`);
+        return;
+      }
 
       const stillExists = this.pendingUploads().some((p) => p.tempId === tempId);
       if (!stillExists) {
@@ -1723,18 +1822,18 @@ export class ProductDetailStore {
       ? Array.from(event.dataTransfer.files)
       : [];
     const movedIds = [...this.draggedPhotoIds];
-    const movedPendingTempId = this.draggedPendingTempId;
+    const movedPendingIds = [...this.draggedPendingTempIds];
     this.draggedPhotoIds = [];
-    this.draggedPendingTempId = null;
+    this.draggedPendingTempIds = [];
 
-    if (!droppedFiles.length && !movedIds.length && !movedPendingTempId) return;
+    if (!droppedFiles.length && !movedIds.length && !movedPendingIds.length) return;
 
     if (g.id.startsWith('draft-')) {
       const created = this.createVirtualDraftFolder(g.id);
       if (droppedFiles.length) {
         this.uploadFilesToTarget(droppedFiles, created);
-      } else if (movedPendingTempId) {
-        this.movePendingPhotoToFolder(movedPendingTempId, created);
+      } else if (movedPendingIds.length) {
+        this.movePendingPhotosToFolder(movedPendingIds, created);
       }
       return;
     }
@@ -1745,10 +1844,13 @@ export class ProductDetailStore {
         this.selectGroupTab(created);
         if (droppedFiles.length) {
           this.uploadFilesToTarget(droppedFiles, created);
-        } else if (movedPendingTempId) {
-          this.movePendingPhotoToFolder(movedPendingTempId, created);
-        } else if (movedIds.length) {
-          this.executeMovePhotos(movedIds, created.id);
+        } else {
+          if (movedPendingIds.length) {
+            this.movePendingPhotosToFolder(movedPendingIds, created);
+          }
+          if (movedIds.length) {
+            this.executeMovePhotos(movedIds, created.id);
+          }
         }
       },
       error: () => this.toast.error('No se pudo crear la nueva carpeta.'),
@@ -1763,32 +1865,49 @@ export class ProductDetailStore {
   async autoDistributeCurrentGroupPhotos(): Promise<void> {
     const g = this.garment();
     const source = this.activeGroup();
-    if (!g || !source || source.photos.length < 2 || this.distributing()) return;
+    const unified = this.activeUnifiedPhotos();
+    if (!g || !source || unified.length < 2 || this.distributing()) return;
 
     const emptyTargets = this.groups().filter(
-      (other) => other.id !== source.id && other.photos.length === 0
+      (other) =>
+        other.id !== source.id && other.photos.length + this.pendingCountForGroup(other.id) === 0
     );
     if (!emptyTargets.length) return;
 
     this.distributing.set(true);
     try {
       const totalBuckets = emptyTargets.length + 1;
-      const perBucket = Math.floor(source.photos.length / totalBuckets);
+      const perBucket = Math.floor(unified.length / totalBuckets);
       if (perBucket < 1) {
         this.distributing.set(false);
         return;
       }
 
       let cursor = perBucket; // deja las primeras 'perBucket' fotos en la carpeta actual
+      let movedAnySaved = false;
       for (const dst of emptyTargets) {
-        const sliceIds = source.photos.slice(cursor, cursor + perBucket).map((p) => p.id);
+        const slice = unified.slice(cursor, cursor + perBucket);
         cursor += perBucket;
-        if (sliceIds.length > 0) {
-          await firstValueFrom(this.photos.movePhotos(g.id, sliceIds, dst.id));
+        const sliceSavedIds = slice
+          .filter((t): t is Extract<UnifiedPhotoTile, { kind: 'saved' }> => t.kind === 'saved')
+          .map((t) => t.photo.id);
+        const slicePendingIds = slice
+          .filter((t): t is Extract<UnifiedPhotoTile, { kind: 'pending' }> => t.kind === 'pending')
+          .map((t) => t.pending.tempId);
+
+        if (slicePendingIds.length > 0) {
+          this.movePendingPhotosToFolder(slicePendingIds, dst, true);
+        }
+        if (sliceSavedIds.length > 0) {
+          await firstValueFrom(this.photos.movePhotos(g.id, sliceSavedIds, dst.id));
+          movedAnySaved = true;
         }
       }
       this.distributing.set(false);
-      this.reloadGarment(g.id, false);
+      this.clearSelection();
+      if (movedAnySaved) {
+        this.reloadGarment(g.id, false);
+      }
       this.toast.success('Fotos repartidas entre las pestañas.');
     } catch {
       this.distributing.set(false);
@@ -1856,19 +1975,22 @@ export class ProductDetailStore {
 
     if (tile.kind === 'saved') {
       const currentSel = this.selectedPhotoIds();
-      this.draggedPhotoIds = currentSel.includes(tile.photo.id)
-        ? [...currentSel]
-        : [tile.photo.id];
-      this.draggedPendingTempId = null;
+      const inSelection = currentSel.includes(tile.photo.id);
+      this.draggedPhotoIds = inSelection ? [...currentSel] : [tile.photo.id];
+      this.draggedPendingTempIds = inSelection ? [...this.selectedPendingIds()] : [];
     } else {
-      this.draggedPhotoIds = [];
-      this.draggedPendingTempId = tile.pending.tempId;
+      const currentPendingSel = this.selectedPendingIds();
+      const inSelection = currentPendingSel.includes(tile.pending.tempId);
+      this.draggedPendingTempIds = inSelection ? [...currentPendingSel] : [tile.pending.tempId];
+      this.draggedPhotoIds = inSelection ? [...this.selectedPhotoIds()] : [];
     }
+
+    const totalDragged = this.draggedPhotoIds.length + this.draggedPendingTempIds.length;
 
     // Diferimos el cambio visual (.is-dragging con scale/opacity) al siguiente frame
     // para que Chrome/Safari no aborte el dragstart nativo al mutar el elemento arrastrado.
     requestAnimationFrame(() => {
-      if (this.draggedPhotoIds.length > 0 || this.draggedPendingTempId) {
+      if (this.draggedPhotoIds.length > 0 || this.draggedPendingTempIds.length > 0) {
         this.draggingTileKey.set(tile.key);
       }
     });
@@ -1883,9 +2005,9 @@ export class ProductDetailStore {
         );
       }
 
-      if (this.draggedPhotoIds.length > 1) {
+      if (totalDragged > 1) {
         const ghost = document.createElement('div');
-        ghost.textContent = `📸 ${this.draggedPhotoIds.length} fotos`;
+        ghost.textContent = `📸 ${totalDragged} fotos`;
         ghost.style.cssText =
           'position:fixed;top:-1000px;left:-1000px;padding:6px 12px;border-radius:999px;background:#0f172a;color:#fff;font-size:12px;font-weight:700;box-shadow:0 4px 12px rgba(15,23,42,0.25);';
         document.body.appendChild(ghost);
@@ -1899,7 +2021,10 @@ export class ProductDetailStore {
     const activeKey = this.draggingTileKey();
     if (!activeKey) return false;
     if (activeKey === tile.key) return true;
-    return tile.kind === 'saved' && this.draggedPhotoIds.includes(tile.photo.id);
+    if (tile.kind === 'saved') {
+      return this.draggedPhotoIds.includes(tile.photo.id);
+    }
+    return this.draggedPendingTempIds.includes(tile.pending.tempId);
   }
 
   onTileDragEnd(): void {
@@ -1907,7 +2032,7 @@ export class ProductDetailStore {
     this.hoveredTileDropKey.set(null);
     this.hoveredDropTarget.set(null);
     this.draggedPhotoIds = [];
-    this.draggedPendingTempId = null;
+    this.draggedPendingTempIds = [];
   }
 
   onTileDragOver(event: DragEvent, targetTile: UnifiedPhotoTile): void {
@@ -1942,7 +2067,7 @@ export class ProductDetailStore {
     this.hoveredTileDropKey.set(null);
     this.draggingTileKey.set(null);
     this.draggedPhotoIds = [];
-    this.draggedPendingTempId = null;
+    this.draggedPendingTempIds = [];
 
     if (!sourceKey || sourceKey === targetTile.key) return;
     this.reorderUnifiedTiles(sourceKey, targetTile.key);
@@ -1954,7 +2079,7 @@ export class ProductDetailStore {
   onTileTouchStart(event: TouchEvent, tile: UnifiedPhotoTile): void {
     if (event.touches.length !== 1) return;
     const canDrag = this.canDragTile(tile);
-    const canSelect = tile.kind === 'saved';
+    const canSelect = tile.kind === 'saved' || (tile.kind === 'pending' && !this.uploadingPending());
     if (!canDrag && !canSelect) return;
 
     const targetEl = event.target as HTMLElement | null;
@@ -2069,6 +2194,11 @@ export class ProductDetailStore {
           this.selectedPhotoIds.update((list) =>
             list.includes(photoId) ? list.filter((id) => id !== photoId) : [...list, photoId]
           );
+        } else if (touchedTile?.kind === 'pending') {
+          const tempId = touchedTile.pending.tempId;
+          this.selectedPendingIds.update((list) =>
+            list.includes(tempId) ? list.filter((id) => id !== tempId) : [...list, tempId]
+          );
         }
         return;
       }
@@ -2078,10 +2208,17 @@ export class ProductDetailStore {
           if (sourceKey.startsWith('saved:')) {
             const photoId = sourceKey.slice(6);
             const currentSel = this.selectedPhotoIds();
-            const ids = currentSel.includes(photoId) ? [...currentSel] : [photoId];
-            void this.moveTileToNewFolder(ids, null);
+            const inSel = currentSel.includes(photoId);
+            const ids = inSel ? [...currentSel] : [photoId];
+            const pendIds = inSel ? [...this.selectedPendingIds()] : [];
+            void this.moveTileToNewFolder(ids, pendIds);
           } else if (sourceKey.startsWith('pending:')) {
-            void this.moveTileToNewFolder(null, sourceKey.slice(8));
+            const tempId = sourceKey.slice(8);
+            const currentPendSel = this.selectedPendingIds();
+            const inSel = currentPendSel.includes(tempId);
+            const pendIds = inSel ? [...currentPendSel] : [tempId];
+            const ids = inSel ? [...this.selectedPhotoIds()] : [];
+            void this.moveTileToNewFolder(ids, pendIds);
           }
           return;
         }
@@ -2090,10 +2227,23 @@ export class ProductDetailStore {
           if (sourceKey.startsWith('saved:')) {
             const photoId = sourceKey.slice(6);
             const currentSel = this.selectedPhotoIds();
-            const ids = currentSel.includes(photoId) ? [...currentSel] : [photoId];
+            const inSel = currentSel.includes(photoId);
+            const ids = inSel ? [...currentSel] : [photoId];
+            const pendIds = inSel ? [...this.selectedPendingIds()] : [];
+            if (pendIds.length) {
+              this.movePendingPhotosToFolder(pendIds, targetGroup, true);
+            }
             this.executeMovePhotos(ids, targetGroup.id);
           } else if (sourceKey.startsWith('pending:')) {
-            this.movePendingPhotoToFolder(sourceKey.slice(8), targetGroup);
+            const tempId = sourceKey.slice(8);
+            const currentPendSel = this.selectedPendingIds();
+            const inSel = currentPendSel.includes(tempId);
+            const pendIds = inSel ? [...currentPendSel] : [tempId];
+            const ids = inSel ? [...this.selectedPhotoIds()] : [];
+            this.movePendingPhotosToFolder(pendIds, targetGroup, ids.length > 0);
+            if (ids.length) {
+              this.executeMovePhotos(ids, targetGroup.id);
+            }
           }
           return;
         }
@@ -2106,8 +2256,8 @@ export class ProductDetailStore {
   }
 
   private async moveTileToNewFolder(
-    photoIds: string[] | null,
-    pendingTempId: string | null
+    photoIds: string[],
+    pendingTempIds: string[]
   ): Promise<void> {
     if (!this.auth.hasPermission('can_create') || this.creatingGroup()) return;
     if (this.materializingPromise) {
@@ -2115,24 +2265,30 @@ export class ProductDetailStore {
     }
     const g = this.garment();
     if (!g) return;
+    const ids = [...photoIds];
+    const pendIds = [...pendingTempIds];
+
     if (g.id.startsWith('draft-')) {
       const created = this.createVirtualDraftFolder(g.id);
-      if (pendingTempId) {
-        this.movePendingPhotoToFolder(pendingTempId, created);
+      if (pendIds.length > 0) {
+        this.movePendingPhotosToFolder(pendIds, created);
       }
+      this.clearSelection();
       return;
     }
-    const ids = photoIds ? [...photoIds] : [];
     this.creatingGroup.set(true);
     this.catalog.createFolder(g.id, {}).subscribe({
       next: (created) => {
         this.creatingGroup.set(false);
         this.groups.update((prev) => [...prev, created]);
         this.selectGroupTab(created);
-        if (pendingTempId) {
-          this.movePendingPhotoToFolder(pendingTempId, created);
-        } else if (ids.length > 0) {
+        if (pendIds.length > 0) {
+          this.movePendingPhotosToFolder(pendIds, created, ids.length > 0);
+        }
+        if (ids.length > 0) {
           this.executeMovePhotos(ids, created.id);
+        } else {
+          this.clearSelection();
         }
       },
       error: () => {
@@ -2217,34 +2373,57 @@ export class ProductDetailStore {
     this.justSavedFicha.set(false);
   }
 
-  private movePendingPhotoToFolder(tempId: string, targetGroup: Folder): void {
-    const item = this.pendingUploads().find((p) => p.tempId === tempId);
-    if (!item || item.folderId === targetGroup.id) return;
+  private movePendingPhotosToFolder(
+    tempIds: string[],
+    targetGroup: Folder,
+    silent = false
+  ): void {
+    const idSet = new Set(tempIds);
+    const toMove = this.pendingUploads().filter(
+      (p) => idSet.has(p.tempId) && p.folderId !== targetGroup.id
+    );
+    if (!toMove.length) return;
 
-    const sourceOrderKey = this.folderOrderKey(item.folderId);
-    const removedKey = `pending:${tempId}`;
+    const movedIdSet = new Set(toMove.map((p) => p.tempId));
+    const movedKeys = toMove.map((p) => `pending:${p.tempId}`);
+    const movedKeySet = new Set(movedKeys);
+    const sourceOrderKeys = new Set(toMove.map((p) => this.folderOrderKey(p.folderId)));
 
     this.pendingUploads.update((list) =>
-      list.map((p) => (p.tempId === tempId ? { ...p, folderId: targetGroup.id } : p))
+      list.map((p) => (movedIdSet.has(p.tempId) ? { ...p, folderId: targetGroup.id } : p))
     );
+    this.selectedPendingIds.update((list) => list.filter((id) => !movedIdSet.has(id)));
+
     this.folderOrderMap.update((prev) => {
       const next = { ...prev };
-      if (next[sourceOrderKey]) {
-        const filtered = next[sourceOrderKey].filter((k) => k !== removedKey);
-        if (filtered.length > 0) next[sourceOrderKey] = filtered;
-        else delete next[sourceOrderKey];
+      for (const srcKey of sourceOrderKeys) {
+        if (next[srcKey]) {
+          const filtered = next[srcKey].filter((k) => !movedKeySet.has(k));
+          if (filtered.length > 0) next[srcKey] = filtered;
+          else delete next[srcKey];
+        }
       }
       const targetOrderKey = this.folderOrderKey(targetGroup.id);
-      if (next[targetOrderKey] && !next[targetOrderKey].includes(removedKey)) {
-        next[targetOrderKey] = [...next[targetOrderKey], removedKey];
+      if (next[targetOrderKey]) {
+        const added = movedKeys.filter((k) => !next[targetOrderKey].includes(k));
+        if (added.length > 0) {
+          next[targetOrderKey] = [...next[targetOrderKey], ...added];
+        }
       }
       return next;
     });
-    this.toast.info(`Foto movida a ${this.groupDisplayName(targetGroup)}.`);
+
+    if (!silent) {
+      this.toast.info(
+        toMove.length === 1
+          ? `Foto movida a ${this.groupDisplayName(targetGroup)}.`
+          : `${toMove.length} fotos movidas a ${this.groupDisplayName(targetGroup)}.`
+      );
+    }
   }
 
   onPhotosPaneMouseDown(event: MouseEvent): void {
-    if (event.button !== 0 || this.currentPhotos().length === 0) return;
+    if (event.button !== 0 || this.totalActivePhotosCount() === 0) return;
     const target = event.target as HTMLElement | null;
     if (!target) return;
     if (
@@ -2256,8 +2435,9 @@ export class ProductDetailStore {
     }
 
     this.marqueeStart = { x: event.clientX, y: event.clientY };
-    this.marqueeBaseSelection =
-      event.shiftKey || event.metaKey || event.ctrlKey ? [...this.selectedPhotoIds()] : [];
+    const additive = event.shiftKey || event.metaKey || event.ctrlKey;
+    this.marqueeBaseSelection = additive ? [...this.selectedPhotoIds()] : [];
+    this.marqueeBasePendingSelection = additive ? [...this.selectedPendingIds()] : [];
   }
 
   onWindowMouseMove(event: MouseEvent): void {
@@ -2276,23 +2456,33 @@ export class ProductDetailStore {
 
     const right = left + width;
     const bottom = top + height;
-    const tiles = document.querySelectorAll<HTMLElement>('.photos-grid .photo-tile[data-photo-id]');
-    const hitIds: string[] = [];
+    const tiles = document.querySelectorAll<HTMLElement>('.photos-grid .photo-tile');
+    const hitSavedIds: string[] = [];
+    const hitPendingIds: string[] = [];
     tiles.forEach((tile) => {
       const rect = tile.getBoundingClientRect();
       if (rect.left < right && rect.right > left && rect.top < bottom && rect.bottom > top) {
         const pid = tile.dataset['photoId'];
-        if (pid) hitIds.push(pid);
+        const pendingId = tile.dataset['pendingId'];
+        if (pid) hitSavedIds.push(pid);
+        else if (pendingId) hitPendingIds.push(pendingId);
       }
     });
 
-    this.selectedPhotoIds.set(Array.from(new Set([...this.marqueeBaseSelection, ...hitIds])));
+    this.selectedPhotoIds.set(Array.from(new Set([...this.marqueeBaseSelection, ...hitSavedIds])));
+    this.selectedPendingIds.set(
+      Array.from(new Set([...this.marqueeBasePendingSelection, ...hitPendingIds]))
+    );
   }
 
   onWindowMouseUp(): void {
     if (!this.marqueeStart) return;
     const hadBox = this.marqueeBox() !== null;
-    if (!hadBox && this.marqueeBaseSelection.length === 0) {
+    if (
+      !hadBox &&
+      this.marqueeBaseSelection.length === 0 &&
+      this.marqueeBasePendingSelection.length === 0
+    ) {
       this.clearSelection();
     }
     this.marqueeStart = null;
@@ -2303,7 +2493,7 @@ export class ProductDetailStore {
     if (
       event.dataTransfer?.types.includes('Files') ||
       this.draggedPhotoIds.length > 0 ||
-      this.draggedPendingTempId !== null
+      this.draggedPendingTempIds.length > 0
     ) {
       event.preventDefault();
       event.stopPropagation();
@@ -2330,29 +2520,37 @@ export class ProductDetailStore {
       return;
     }
 
-    if (this.draggedPendingTempId) {
-      const tempId = this.draggedPendingTempId;
-      this.draggedPendingTempId = null;
-      this.draggingTileKey.set(null);
-      this.movePendingPhotoToFolder(tempId, targetGroup);
+    const pendingIds = [...this.draggedPendingTempIds];
+    const savedIds = [...this.draggedPhotoIds];
+    this.draggedPendingTempIds = [];
+    this.draggedPhotoIds = [];
+    this.draggingTileKey.set(null);
+
+    if (targetGroup.id === this.activeGroup()?.id) {
       return;
     }
-
-    if (this.draggedPhotoIds.length > 0) {
-      if (targetGroup.id === this.activeGroup()?.id) {
-        this.draggedPhotoIds = [];
-        return;
-      }
-      const ids = [...this.draggedPhotoIds];
-      this.draggedPhotoIds = [];
-      this.executeMovePhotos(ids, targetGroup.id);
+    if (pendingIds.length > 0) {
+      this.movePendingPhotosToFolder(pendingIds, targetGroup, savedIds.length > 0);
+    }
+    if (savedIds.length > 0) {
+      this.executeMovePhotos(savedIds, targetGroup.id);
     }
   }
 
   moveSelectedPhotosTo(targetGroupId: string): void {
-    const ids = this.selectedPhotoIds();
-    if (!ids.length) return;
-    this.executeMovePhotos(ids, targetGroupId);
+    const savedIds = [...this.selectedPhotoIds()];
+    const pendingIds = [...this.selectedPendingIds()];
+    if (!savedIds.length && !pendingIds.length) return;
+
+    const targetGroup = this.groups().find((g) => g.id === targetGroupId) ?? null;
+    if (pendingIds.length > 0 && targetGroup) {
+      this.movePendingPhotosToFolder(pendingIds, targetGroup, savedIds.length > 0);
+    }
+    if (savedIds.length > 0) {
+      this.executeMovePhotos(savedIds, targetGroupId);
+    } else {
+      this.clearSelection();
+    }
   }
 
   private executeMovePhotos(photoIds: string[], targetGroupId: string): void {
@@ -2381,6 +2579,10 @@ export class ProductDetailStore {
     return this.selectedPhotoIds().includes(photoId);
   }
 
+  isPendingSelected(tempId: string): boolean {
+    return this.selectedPendingIds().includes(tempId);
+  }
+
   onPhotoTileClick(photo: Photo, event?: MouseEvent): void {
     if (this.suppressNextClick) return;
     if (event && (event.shiftKey || event.metaKey || event.ctrlKey)) {
@@ -2388,7 +2590,7 @@ export class ProductDetailStore {
       this.toggleSelectPhoto(photo.id, event);
       return;
     }
-    if (this.selectedPhotoIds().length > 0) {
+    if (this.totalSelectedCount() > 0) {
       this.toggleSelectPhoto(photo.id, event!);
       return;
     }
@@ -2397,15 +2599,36 @@ export class ProductDetailStore {
     this.openLightbox(orderedSaved, savedIndex >= 0 ? savedIndex : 0);
   }
 
-  toggleSelectPhoto(photoId: string, event: MouseEvent): void {
+  onPendingTileClick(pending: PendingPhotoUpload, event?: MouseEvent): void {
+    if (this.suppressNextClick || this.uploadingPending()) return;
+    if (event && (event.shiftKey || event.metaKey || event.ctrlKey)) {
+      event.preventDefault();
+      this.toggleSelectPendingPhoto(pending.tempId, event);
+      return;
+    }
+    if (this.totalSelectedCount() > 0 && event) {
+      this.toggleSelectPendingPhoto(pending.tempId, event);
+    }
+  }
+
+  toggleSelectPhoto(photoId: string, event: Event): void {
     event.stopPropagation();
     this.selectedPhotoIds.update((list) =>
       list.includes(photoId) ? list.filter((id) => id !== photoId) : [...list, photoId]
     );
   }
 
+  toggleSelectPendingPhoto(tempId: string, event: Event): void {
+    event.stopPropagation();
+    if (this.uploadingPending()) return;
+    this.selectedPendingIds.update((list) =>
+      list.includes(tempId) ? list.filter((id) => id !== tempId) : [...list, tempId]
+    );
+  }
+
   selectAllCurrent(): void {
     this.selectedPhotoIds.set(this.currentPhotos().map((p) => p.id));
+    this.selectedPendingIds.set(this.activePendingUploads().map((p) => p.tempId));
   }
 
   toggleSelectAllCurrent(): void {
@@ -2429,6 +2652,7 @@ export class ProductDetailStore {
   clearSelection(): void {
     this.moveMenuOpen.set(false);
     this.selectedPhotoIds.set([]);
+    this.selectedPendingIds.set([]);
   }
 
   isTakenByOther(grp: Folder | null): boolean {
@@ -2544,15 +2768,31 @@ export class ProductDetailStore {
   }
 
   async trashSelectedPhotos(): Promise<void> {
-    if (!this.auth.hasPermission('can_delete')) return;
-    const ids = [...this.selectedPhotoIds()];
-    if (!ids.length || this.bulkActionBusy()) return;
+    const savedIds = [...this.selectedPhotoIds()];
+    const pendingIds = [...this.selectedPendingIds()];
+    const total = savedIds.length + pendingIds.length;
+    if (!total || this.bulkActionBusy()) return;
+    if (savedIds.length > 0 && !this.auth.hasPermission('can_delete')) return;
 
-    if (!confirm(`¿Enviar ${ids.length} foto(s) seleccionadas a la papelera?`)) {
-      return;
+    if (savedIds.length > 0) {
+      if (!confirm(`¿Eliminar ${total} foto(s) seleccionadas?`)) {
+        return;
+      }
     }
 
-    await this.executeTrashPhotoIds(ids, true);
+    if (pendingIds.length > 0) {
+      this.removePendingUploadsByIds(pendingIds);
+    }
+    if (savedIds.length > 0) {
+      await this.executeTrashPhotoIds(savedIds, true);
+    } else {
+      this.clearSelection();
+      this.toast.info(
+        pendingIds.length === 1
+          ? 'Foto sin guardar quitada.'
+          : `${pendingIds.length} fotos sin guardar quitadas.`
+      );
+    }
   }
 
   async trashSinglePhoto(photo: Photo, event: Event): Promise<void> {
