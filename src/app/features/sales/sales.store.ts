@@ -211,25 +211,41 @@ export class SalesStore {
     payload: CreateSaleRequest,
     labelFile: File | null,
     itemPhotoFile: File | null,
-    packagePhotoFile: File | null
+    packagePhotoFile: File | null,
+    extraPhotoFiles: File[] = []
   ): Promise<boolean> {
     this.savingSale.set(true);
     try {
       const created = await firstValueFrom(this.salesService.createSale(payload));
+      const uploads: Array<Promise<unknown>> = [];
       if (labelFile) {
-        await firstValueFrom(
-          this.salesService.uploadAttachment(created.id, 'shipping_label', labelFile)
+        uploads.push(
+          firstValueFrom(this.salesService.uploadAttachment(created.id, 'shipping_label', labelFile))
         );
       }
       if (itemPhotoFile) {
-        await firstValueFrom(
-          this.salesService.uploadAttachment(created.id, 'item_reference', itemPhotoFile)
+        uploads.push(
+          firstValueFrom(
+            this.salesService.uploadAttachment(created.id, 'item_reference', itemPhotoFile)
+          )
         );
       }
       if (packagePhotoFile) {
-        await firstValueFrom(
-          this.salesService.uploadAttachment(created.id, 'package_evidence', packagePhotoFile)
+        uploads.push(
+          firstValueFrom(
+            this.salesService.uploadAttachment(created.id, 'package_evidence', packagePhotoFile)
+          )
         );
+      }
+      for (const extraFile of extraPhotoFiles) {
+        uploads.push(
+          firstValueFrom(
+            this.salesService.uploadAttachment(created.id, 'package_evidence', extraFile)
+          )
+        );
+      }
+      if (uploads.length > 0) {
+        await Promise.all(uploads);
       }
       this.toast.success('Venta agregada y lista en tu lista de envíos.');
       this.showCreateForm.set(false);

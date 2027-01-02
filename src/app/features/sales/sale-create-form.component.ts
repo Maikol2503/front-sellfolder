@@ -20,6 +20,7 @@ import {
   SaleSkuLookupResponse,
   TenantMarketplace,
 } from '../../core/models/commerce.model';
+import { ToastService } from '../../core/services/toast.service';
 import { splitTotalEvenly, sumItemPrices } from '../../core/utils/bundle-pricing';
 import { compressImageForUpload } from '../../core/utils/image-compressor';
 import { SecureImgComponent } from '../../shared/components/secure-img/secure-img.component';
@@ -31,6 +32,7 @@ export interface CreateSaleSubmitEvent {
   labelFile: File | null;
   itemPhotoFile: File | null;
   packagePhotoFile: File | null;
+  extraPhotoFiles: File[];
 }
 
 export interface BundleExtraDraft {
@@ -40,6 +42,8 @@ export interface BundleExtraDraft {
   unitPrice: string;
   lookingUp: boolean;
   match: SaleSkuLookupResponse | null;
+  photoFile: File | null;
+  photoPreviewUrl: string | null;
 }
 
 const FALLBACK_CHANNELS = [
@@ -67,6 +71,7 @@ function currentLocalDateTimeInput(): string {
 })
 export class SaleCreateFormComponent implements OnDestroy {
   private readonly store = inject(SalesStore);
+  private readonly toast = inject(ToastService);
 
   readonly marketplaces = input<TenantMarketplace[]>([]);
   readonly sellers = input<SellerOption[]>([]);
@@ -178,6 +183,11 @@ export class SaleCreateFormComponent implements OnDestroy {
       clearTimeout(t);
     }
     this.extraSkuTimers.clear();
+    for (const it of this.extraItems()) {
+      if (it.photoPreviewUrl) {
+        URL.revokeObjectURL(it.photoPreviewUrl);
+      }
+    }
     this.revokePhotoPreview();
     this.revokeLabelPreview();
   }
@@ -235,10 +245,16 @@ export class SaleCreateFormComponent implements OnDestroy {
     input.value = '';
     if (!rawFile) return;
 
+    let file: File;
+    try {
+      file = rawFile.type.startsWith('image/')
+        ? await compressImageForUpload(rawFile)
+        : rawFile;
+    } catch {
+      this.toast.error('No se pudo preparar la imagen. Prueba con otra foto.');
+      return;
+    }
     this.revokePhotoPreview();
-    const file = rawFile.type.startsWith('image/')
-      ? await compressImageForUpload(rawFile)
-      : rawFile;
     this.photoFile.set(file);
     this.photoPreviewUrl.set(URL.createObjectURL(file));
   }
@@ -248,6 +264,47 @@ export class SaleCreateFormComponent implements OnDestroy {
     event.stopPropagation();
     this.revokePhotoPreview();
     this.photoFile.set(null);
+  }
+
+  async onPickExtraPhoto(key: string, event: Event): Promise<void> {
+    const input = event.target as HTMLInputElement;
+    const rawFile = input.files?.[0] ?? null;
+    input.value = '';
+    if (!rawFile) return;
+
+    let file: File;
+    try {
+      file = rawFile.type.startsWith('image/')
+        ? await compressImageForUpload(rawFile)
+        : rawFile;
+    } catch {
+      this.toast.error('No se pudo preparar la imagen. Prueba con otra foto.');
+      return;
+    }
+    const nextUrl = URL.createObjectURL(file);
+    this.extraItems.update((list) =>
+      list.map((it) => {
+        if (it.key !== key) return it;
+        if (it.photoPreviewUrl) {
+          URL.revokeObjectURL(it.photoPreviewUrl);
+        }
+        return { ...it, photoFile: file, photoPreviewUrl: nextUrl };
+      })
+    );
+  }
+
+  clearExtraPhoto(key: string, event: Event): void {
+    event.preventDefault();
+    event.stopPropagation();
+    this.extraItems.update((list) =>
+      list.map((it) => {
+        if (it.key !== key) return it;
+        if (it.photoPreviewUrl) {
+          URL.revokeObjectURL(it.photoPreviewUrl);
+        }
+        return { ...it, photoFile: null, photoPreviewUrl: null };
+      })
+    );
   }
 
   selectLabelMode(mode: 'url' | 'file'): void {
@@ -356,6 +413,8 @@ export class SaleCreateFormComponent implements OnDestroy {
         unitPrice: prod.base_price || '',
         lookingUp: false,
         match: this.productToMatch(prod),
+        photoFile: null,
+        photoPreviewUrl: null,
       }));
       this.extraItems.update((list) => [...list, ...additions]);
       if (this.priceMode() === 'individual') {
@@ -379,6 +438,8 @@ export class SaleCreateFormComponent implements OnDestroy {
         unitPrice: '',
         lookingUp: false,
         match: null,
+        photoFile: null,
+        photoPreviewUrl: null,
       },
     ]);
   }
@@ -388,6 +449,10 @@ export class SaleCreateFormComponent implements OnDestroy {
     if (timer) {
       clearTimeout(timer);
       this.extraSkuTimers.delete(key);
+    }
+    const existing = this.extraItems().find((it) => it.key === key);
+    if (existing?.photoPreviewUrl) {
+      URL.revokeObjectURL(existing.photoPreviewUrl);
     }
     this.extraItems.update((list) => list.filter((it) => it.key !== key));
     if (this.extraItems().length === 0) {
@@ -540,6 +605,9 @@ export class SaleCreateFormComponent implements OnDestroy {
       labelFile: this.labelMode() === 'file' ? this.labelFile() : null,
       itemPhotoFile: null,
       packagePhotoFile: this.photoFile(),
+      extraPhotoFiles: extras
+        .map((it) => it.photoFile)
+        .filter((f): f is File => f !== null),
     });
   }
 }

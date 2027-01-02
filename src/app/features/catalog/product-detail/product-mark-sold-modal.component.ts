@@ -23,6 +23,7 @@ import {
 import { AuthService } from '../../../core/services/auth.service';
 import { SalesService } from '../../../core/services/sales.service';
 import { TeamService } from '../../../core/services/team.service';
+import { ToastService } from '../../../core/services/toast.service';
 import { splitTotalEvenly, sumItemPrices } from '../../../core/utils/bundle-pricing';
 import { compressImageForUpload } from '../../../core/utils/image-compressor';
 import { SecureImgComponent } from '../../../shared/components/secure-img/secure-img.component';
@@ -32,6 +33,7 @@ export interface MarkSoldSaleSubmitEvent {
   payload: CreateSaleRequest;
   labelFile: File | null;
   packagePhotoFile: File | null;
+  extraPhotoFiles: File[];
 }
 
 interface ModalBundleExtra {
@@ -41,6 +43,8 @@ interface ModalBundleExtra {
   unitPrice: string;
   lookingUp: boolean;
   match: SaleSkuLookupResponse | null;
+  photoFile: File | null;
+  photoPreviewUrl: string | null;
 }
 
 const FALLBACK_CHANNELS = [
@@ -197,11 +201,70 @@ function currentLocalDateTimeInput(): string {
                 <div class="bundle-item-card">
                   <div class="bundle-item-media">
                     <div class="bundle-item-thumb">
-                      @if (item.match?.cover_photo_id; as cid) {
-                        <app-secure-img [photoId]="cid" variant="thumb" [alt]="item.title || item.sku" />
+                      @if (item.photoPreviewUrl; as customUrl) {
+                        <img [src]="customUrl" class="photo-img" alt="Foto" />
+                        <button
+                          type="button"
+                          class="thumb-clear-btn"
+                          (click)="clearExtraPhoto(item.key, $event)"
+                          title="Quitar foto"
+                          aria-label="Quitar foto"
+                        >
+                          ✕
+                        </button>
+                      } @else if (item.match?.cover_photo_id; as cid) {
+                        <app-secure-img [photoId]="cid" variant="thumb" alt="Foto" />
                       } @else {
                         <span class="thumb-empty-label">Sin foto</span>
                       }
+                    </div>
+                    <div class="bundle-thumb-actions">
+                      <label class="thumb-icon-btn" title="Hacer foto con la cámara" aria-label="Cámara">
+                        <svg
+                          width="14"
+                          height="14"
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          stroke-width="2"
+                          stroke-linecap="round"
+                          stroke-linejoin="round"
+                          aria-hidden="true"
+                        >
+                          <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z" />
+                          <circle cx="12" cy="13" r="4" />
+                        </svg>
+                        <input
+                          type="file"
+                          accept="image/*"
+                          capture="environment"
+                          (change)="onPickExtraPhoto(item.key, $event)"
+                          hidden
+                        />
+                      </label>
+                      <label class="thumb-icon-btn" title="Elegir de la galería" aria-label="Galería">
+                        <svg
+                          width="14"
+                          height="14"
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          stroke-width="2"
+                          stroke-linecap="round"
+                          stroke-linejoin="round"
+                          aria-hidden="true"
+                        >
+                          <rect x="3" y="3" width="18" height="18" rx="2" ry="2" />
+                          <circle cx="8.5" cy="8.5" r="1.5" />
+                          <polyline points="21 15 16 10 5 21" />
+                        </svg>
+                        <input
+                          type="file"
+                          accept="image/jpeg,image/png,image/webp"
+                          (change)="onPickExtraPhoto(item.key, $event)"
+                          hidden
+                        />
+                      </label>
                     </div>
                   </div>
                   <div class="bundle-item-fields">
@@ -1092,6 +1155,7 @@ export class ProductMarkSoldModalComponent implements OnInit, OnDestroy {
   private readonly auth = inject(AuthService);
   private readonly salesService = inject(SalesService);
   private readonly teamService = inject(TeamService);
+  private readonly toast = inject(ToastService);
 
   readonly productId = input.required<string>();
   readonly folderId = input<string | null>(null);
@@ -1204,6 +1268,11 @@ export class ProductMarkSoldModalComponent implements OnInit, OnDestroy {
       clearTimeout(t);
     }
     this.extraSkuTimers.clear();
+    for (const it of this.extraItems()) {
+      if (it.photoPreviewUrl) {
+        URL.revokeObjectURL(it.photoPreviewUrl);
+      }
+    }
     this.revokePhotoPreview();
     this.revokeLabelPreview();
   }
@@ -1235,6 +1304,8 @@ export class ProductMarkSoldModalComponent implements OnInit, OnDestroy {
         cover_photo_id: prod.cover_photo_id,
         has_active_sale: false,
       },
+      photoFile: null,
+      photoPreviewUrl: null,
     }));
     this.extraItems.update((list) => [...list, ...additions]);
     if (this.priceMode() === 'individual') {
@@ -1250,7 +1321,16 @@ export class ProductMarkSoldModalComponent implements OnInit, OnDestroy {
     }
     this.extraItems.update((list) => [
       ...list,
-      { key, sku: '', title: '', unitPrice: '', lookingUp: false, match: null },
+      {
+        key,
+        sku: '',
+        title: '',
+        unitPrice: '',
+        lookingUp: false,
+        match: null,
+        photoFile: null,
+        photoPreviewUrl: null,
+      },
     ]);
   }
 
@@ -1259,6 +1339,10 @@ export class ProductMarkSoldModalComponent implements OnInit, OnDestroy {
     if (t) {
       clearTimeout(t);
       this.extraSkuTimers.delete(key);
+    }
+    const existing = this.extraItems().find((it) => it.key === key);
+    if (existing?.photoPreviewUrl) {
+      URL.revokeObjectURL(existing.photoPreviewUrl);
     }
     this.extraItems.update((list) => list.filter((it) => it.key !== key));
     if (this.extraItems().length === 0) {
@@ -1431,6 +1515,47 @@ export class ProductMarkSoldModalComponent implements OnInit, OnDestroy {
     this.labelMode.set('none');
   }
 
+  async onPickExtraPhoto(key: string, event: Event): Promise<void> {
+    const input = event.target as HTMLInputElement;
+    const rawFile = input.files?.[0] ?? null;
+    input.value = '';
+    if (!rawFile) return;
+
+    let file = rawFile;
+    if (rawFile.type.startsWith('image/')) {
+      try {
+        file = await compressImageForUpload(rawFile);
+      } catch {
+        this.toast.error('No se pudo procesar la imagen. Prueba con otra foto.');
+        return;
+      }
+    }
+    const nextUrl = URL.createObjectURL(file);
+    this.extraItems.update((list) =>
+      list.map((it) => {
+        if (it.key !== key) return it;
+        if (it.photoPreviewUrl) {
+          URL.revokeObjectURL(it.photoPreviewUrl);
+        }
+        return { ...it, photoFile: file, photoPreviewUrl: nextUrl };
+      })
+    );
+  }
+
+  clearExtraPhoto(key: string, event: Event): void {
+    event.preventDefault();
+    event.stopPropagation();
+    this.extraItems.update((list) =>
+      list.map((it) => {
+        if (it.key !== key) return it;
+        if (it.photoPreviewUrl) {
+          URL.revokeObjectURL(it.photoPreviewUrl);
+        }
+        return { ...it, photoFile: null, photoPreviewUrl: null };
+      })
+    );
+  }
+
   onSubmit(event: Event): void {
     event.preventDefault();
     const extras = this.extraItems();
@@ -1493,6 +1618,9 @@ export class ProductMarkSoldModalComponent implements OnInit, OnDestroy {
       },
       labelFile: this.labelMode() === 'file' ? this.labelFile() : null,
       packagePhotoFile: this.photoFile(),
+      extraPhotoFiles: extras
+        .map((it) => it.photoFile)
+        .filter((f): f is File => f !== null),
     });
   }
 }

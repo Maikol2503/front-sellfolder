@@ -3082,15 +3082,30 @@ export class ProductDetailStore {
     this.savingMarkSold.set(true);
     try {
       const created = await firstValueFrom(this.salesService.createSale(ev.payload));
+      const uploads: Array<Promise<unknown>> = [];
       if (ev.labelFile) {
-        await firstValueFrom(
-          this.salesService.uploadAttachment(created.id, 'shipping_label', ev.labelFile)
+        uploads.push(
+          firstValueFrom(
+            this.salesService.uploadAttachment(created.id, 'shipping_label', ev.labelFile)
+          )
         );
       }
       if (ev.packagePhotoFile) {
-        await firstValueFrom(
-          this.salesService.uploadAttachment(created.id, 'package_evidence', ev.packagePhotoFile)
+        uploads.push(
+          firstValueFrom(
+            this.salesService.uploadAttachment(created.id, 'package_evidence', ev.packagePhotoFile)
+          )
         );
+      }
+      for (const extraFile of ev.extraPhotoFiles ?? []) {
+        uploads.push(
+          firstValueFrom(
+            this.salesService.uploadAttachment(created.id, 'package_evidence', extraFile)
+          )
+        );
+      }
+      if (uploads.length > 0) {
+        await Promise.all(uploads);
       }
       const activatedPack = !!ev.labelFile || !!ev.payload.shipping_label_url;
       this.showMarkSoldModal.set(false);

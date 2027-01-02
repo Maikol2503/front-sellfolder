@@ -88,7 +88,8 @@ export class SaleCreatePageComponent implements OnInit {
       ev.payload,
       ev.labelFile,
       ev.itemPhotoFile,
-      ev.packagePhotoFile
+      ev.packagePhotoFile,
+      ev.extraPhotoFiles
     );
     if (ok) {
       void this.router.navigate(['/sales']);
