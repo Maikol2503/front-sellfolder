@@ -18,6 +18,7 @@ import { Router, RouterLink } from '@angular/router';
 import {
   SaleAttachment,
   SaleAttachmentKind,
+  SaleItem,
   SaleStatus,
   SaleSummary,
   ShipmentStatus,
@@ -270,6 +271,19 @@ export class SalesComponent implements OnInit, OnDestroy {
 
   firstAttachment(sale: SaleSummary, kind: SaleAttachmentKind): SaleAttachment | null {
     return sale.attachments?.find((a) => a.kind === kind) ?? null;
+  }
+
+  /**
+   * Productos del lote con foto de portada (sin repetir la portada principal)
+   * para la tira compacta con scroll de la tarjeta. Máximo 20 para no saturar el DOM.
+   */
+  lotCoverItems(sale: SaleSummary): SaleItem[] {
+    const items = sale.items ?? [];
+    return items
+      .filter(
+        (i) => i.cover_photo_id && i.cover_photo_id !== sale.product_cover_photo_id
+      )
+      .slice(0, 20);
   }
 
   hasPrice(sale: SaleSummary): boolean {

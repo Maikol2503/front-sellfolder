@@ -331,6 +331,52 @@
 .thumb-fallback {
   font-size: 1.4rem;
 }
+/* Tira compacta con scroll de las fotos del lote (no colapsa la tarjeta por muchos productos) */
+.sale-lot-strip {
+  display: flex;
+  gap: 0.45rem;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+  padding-bottom: 0.1rem;
+}
+.sale-lot-strip::-webkit-scrollbar {
+  display: none;
+}
+.lot-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.38rem;
+  padding: 0.24rem 0.55rem 0.24rem 0.26rem;
+  border-radius: var(--radius-md);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  text-decoration: none;
+  color: var(--text-primary);
+  font-size: 0.76rem;
+  flex-shrink: 0;
+  transition: background 0.14s ease, border-color 0.14s ease;
+}
+a.lot-chip:hover {
+  background: var(--bg-card-hover);
+  border-color: var(--brand);
+}
+.lot-thumb {
+  width: 32px;
+  height: 40px;
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+  background: var(--bg-media);
+  flex-shrink: 0;
+  display: block;
+}
+.lot-code {
+  font-weight: 700;
+}
+.lot-price {
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
 .sale-main {
   flex: 1;
   min-width: 0;

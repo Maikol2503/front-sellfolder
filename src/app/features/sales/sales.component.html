@@ -308,6 +308,41 @@
               </div>
             </div>
           </div>
+
+          @if (lotCoverItems(sale); as lotItems) {
+            @if (lotItems.length > 0) {
+              <div class="sale-lot-strip" (click)="$event.stopPropagation()">
+                @for (bi of lotItems; track bi.id) {
+                  @if (bi.product_id; as pid) {
+                    <a
+                      class="lot-chip"
+                      [routerLink]="['/products', pid]"
+                      [title]="bi.product_title_snapshot || bi.product_code_snapshot || 'Ver producto'"
+                    >
+                      <span class="lot-thumb">
+                        <app-secure-img
+                          [photoId]="bi.cover_photo_id!"
+                          variant="thumb"
+                          [alt]="bi.product_code_snapshot || ''"
+                        />
+                      </span>
+                      <span class="lot-code">
+                        {{ bi.product_code_snapshot ? '#' + bi.product_code_snapshot : 'Prenda' }}
+                      </span>
+                      <span class="lot-price">{{ bi.unit_price }} {{ sale.currency }}</span>
+                    </a>
+                  } @else {
+                    <div class="lot-chip">
+                      <span class="lot-code">
+                        {{ bi.product_code_snapshot ? '#' + bi.product_code_snapshot : (bi.product_title_snapshot || 'Prenda') }}
+                      </span>
+                      <span class="lot-price">{{ bi.unit_price }} {{ sale.currency }}</span>
+                    </div>
+                  }
+                }
+              </div>
+            }
+          }
         </article>
       }
     </div>
