@@ -5,6 +5,7 @@ import { Observable, catchError, finalize, firstValueFrom, map, of, shareReplay,
 import { environment } from '../../../environments/environment';
 import { Photo } from '../models/catalog.model';
 import { PaginatedResponse } from '../models/pagination.model';
+import { DirectDeliveryService } from './direct-delivery.service';
 
 export type PhotoVariant = 'thumb' | 'full';
 
@@ -26,11 +27,11 @@ interface CachedMediaEntry {
 
 const MAX_CACHED_MEDIA = 260;
 const PRESIGNED_RENEWAL_BUFFER_MS = 45_000;
-const DIRECT_PROBE_TIMEOUT_MS = 6000;
 
 @Injectable({ providedIn: 'root' })
 export class PhotoService {
   private readonly http = inject(HttpClient);
+  private readonly directDelivery = inject(DirectDeliveryService);
   private readonly photosApi = `${environment.apiUrl}/photos`;
   private readonly foldersApi = `${environment.apiUrl}/folders`;
   private readonly productsApi = `${environment.apiUrl}/products`;
@@ -38,27 +39,6 @@ export class PhotoService {
   // Caché LRU acotada para Presigned URLs de Cloudflare R2 (con expiración) y Blob URLs locales
   private readonly mediaCache = new Map<string, CachedMediaEntry>();
   private readonly inFlight = new Map<string, Observable<string>>();
-
-  // Sonda de conectividad directa a R2: si la red no llega al almacén (bloqueo del ISP),
-  // todas las fotos pasan por el proxy autenticado de la API sin esperar el timeout del navegador.
-  private directDeliveryProbe: Observable<boolean> | null = null;
-  private directDeliveryBroken = false;
-
-  private static readonly DIRECT_BROKEN_STORAGE_KEY = 'sf_direct_r2_broken_until';
-  private static readonly DIRECT_BROKEN_TTL_MS = 6 * 60 * 60 * 1000;
-
-  constructor() {
-    // Recordar entre recargas que la vía directa está bloqueada (hasta 6 h),
-    // para no repetir la espera de la sonda en cada visita.
-    try {
-      const storedUntil = Number(
-        localStorage.getItem(PhotoService.DIRECT_BROKEN_STORAGE_KEY) || '0'
-      );
-      this.directDeliveryBroken = Number.isFinite(storedUntil) && Date.now() < storedUntil;
-    } catch {
-      this.directDeliveryBroken = false;
-    }
-  }
 
   private cacheKey(photoId: string, variant: PhotoVariant): string {
     return `${photoId}:${variant}`;
@@ -92,7 +72,7 @@ export class PhotoService {
 
     // Si ya se detectó que la red no llega directa a R2, evitar la llamada /url
     // y descargar directamente por el proxy autenticado.
-    if (this.directDeliveryBroken) {
+    if (this.directDelivery.isBroken) {
       const req$ = this.fetchProxyBlobUrl(photoId, variant, key).pipe(
         finalize(() => this.inFlight.delete(key)),
         shareReplay(1)
@@ -114,7 +94,7 @@ export class PhotoService {
               isBlob: false,
               expiresAtMs: Date.now() + ttlMs,
             });
-            return this.ensureDirectDeliveryProbe(signedUrl).pipe(
+            return this.directDelivery.ensureProbe(signedUrl).pipe(
               switchMap((directOk) => {
                 if (!directOk) {
                   this.evictCacheKey(key);
@@ -135,60 +115,6 @@ export class PhotoService {
 
     this.inFlight.set(key, req$);
     return req$;
-  }
-
-  /**
-   * Comprueba una sola vez por sesión si el navegador alcanza R2 directamente.
-   * Usa la primera URL firmada como muestra con `no-cors`: si la red responde
-   * (aunque sea un error HTTP) la vía directa funciona; si el fetch falla o
-   * tarda más de 6 s, la red está bloqueando el almacén y se marca el proxy
-   * como vía única para el resto de la sesión.
-   */
-  private ensureDirectDeliveryProbe(sampleUrl: string): Observable<boolean> {
-    const existing = this.directDeliveryProbe;
-    if (existing) {
-      return existing;
-    }
-    const probe = new Observable<boolean>((observer) => {
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), DIRECT_PROBE_TIMEOUT_MS);
-      fetch(sampleUrl, { mode: 'no-cors', signal: controller.signal })
-        .then(() => {
-          clearTimeout(timer);
-          observer.next(true);
-          observer.complete();
-        })
-        .catch(() => {
-          clearTimeout(timer);
-          this.markDirectDeliveryBroken();
-          observer.next(false);
-          observer.complete();
-        });
-      return () => {
-        clearTimeout(timer);
-        controller.abort();
-      };
-    }).pipe(shareReplay(1));
-    this.directDeliveryProbe = probe;
-    return probe;
-  }
-
-  private markDirectDeliveryBroken(): void {
-    this.directDeliveryBroken = true;
-    try {
-      localStorage.setItem(
-        PhotoService.DIRECT_BROKEN_STORAGE_KEY,
-        String(Date.now() + PhotoService.DIRECT_BROKEN_TTL_MS)
-      );
-    } catch {
-      // Almacenamiento no disponible: la marca queda solo en memoria de la sesión
-    }
-    // Evitar que URLs firmadas ya cacheadas vuelvan a intentar la vía directa bloqueada
-    for (const [cacheKey, entry] of this.mediaCache) {
-      if (!entry.isBlob) {
-        this.mediaCache.delete(cacheKey);
-      }
-    }
   }
 
   private fetchProxyBlobUrl(

@@ -25,6 +25,7 @@ import {
   UpdateSaleRequest,
 } from '../../core/models/commerce.model';
 import { SalesService } from '../../core/services/sales.service';
+import { ToastService } from '../../core/services/toast.service';
 import { splitTotalEvenly, sumItemPrices } from '../../core/utils/bundle-pricing';
 import { compressImageForUpload } from '../../core/utils/image-compressor';
 import {
@@ -78,6 +79,7 @@ function isoToLocalInput(iso: string): string {
 export class SaleEditPageComponent implements OnInit, OnDestroy {
   readonly store = inject(SalesStore);
   private readonly salesService = inject(SalesService);
+  private readonly toast = inject(ToastService);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly location = inject(Location);
@@ -513,9 +515,15 @@ export class SaleEditPageComponent implements OnInit, OnDestroy {
     input.value = '';
     if (!rawFile) return;
 
-    const readyFile = rawFile.type.startsWith('image/')
-      ? await compressImageForUpload(rawFile)
-      : rawFile;
+    let readyFile: File;
+    try {
+      readyFile = rawFile.type.startsWith('image/')
+        ? await compressImageForUpload(rawFile)
+        : rawFile;
+    } catch {
+      this.toast.error('No se pudo preparar la imagen. Prueba con otra foto.');
+      return;
+    }
     if (kind === 'shipping_label') {
       this.editLabelUrl = '';
       this.labelMode.set('file');

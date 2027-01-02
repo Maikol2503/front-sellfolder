@@ -3,6 +3,7 @@ import { Injectable, inject } from '@angular/core';
 import { Observable, firstValueFrom } from 'rxjs';
 
 import { environment } from '../../../environments/environment';
+import { DirectDeliveryService } from './direct-delivery.service';
 import {
   CreateSaleRequest,
   SaleAttachment,
@@ -33,6 +34,7 @@ export interface ListSalesQuery {
 @Injectable({ providedIn: 'root' })
 export class SalesService {
   private readonly http = inject(HttpClient);
+  private readonly directDelivery = inject(DirectDeliveryService);
   private readonly salesApi = `${environment.apiUrl}/sales`;
   private readonly marketplacesApi = `${environment.apiUrl}/marketplaces`;
   private readonly carriersApi = `${environment.apiUrl}/carriers`;
@@ -146,6 +148,7 @@ export class SalesService {
 
   /**
    * Resuelve la URL utilizable en el navegador (Presigned URL directa en R2 o Blob autenticado en local).
+   * Si la red bloquea el acceso directo a R2 (sonda compartida con las fotos), cae al proxy autenticado.
    */
   async resolveAttachmentViewUrl(
     saleId: string,
@@ -156,12 +159,18 @@ export class SalesService {
       this.getAttachmentSignedUrl(saleId, attachmentId, download)
     );
     if (meta.delivery === 'presigned' && meta.url) {
-      return {
-        url: meta.url,
-        isObjectUrl: false,
-        mimeType: meta.mime_type,
-        filename: meta.original_filename,
-      };
+      if (!this.directDelivery.isBroken) {
+        const directOk = await firstValueFrom(this.directDelivery.ensureProbe(meta.url));
+        if (directOk) {
+          return {
+            url: meta.url,
+            isObjectUrl: false,
+            mimeType: meta.mime_type,
+            filename: meta.original_filename,
+          };
+        }
+      }
+      // Vía directa bloqueada: descargar por el proxy autenticado de la API
     }
     const blob = await firstValueFrom(
       this.http.get(`${this.salesApi}/${saleId}/attachments/${attachmentId}/file`, {
