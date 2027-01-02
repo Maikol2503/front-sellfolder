@@ -141,14 +141,36 @@ function buildBrowserCacheControl(storageKey, disposition) {
   return 'private, max-age=86400';
 }
 
+function buildNeutralInlineDisposition(storageKey, contentType) {
+  let hash = 2166136261;
+  for (let i = 0; i < storageKey.length; i++) {
+    hash ^= storageKey.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  const num = 1000 + ((hash >>> 0) % 8800);
+  let ext = 'jpg';
+  const dotIdx = storageKey.lastIndexOf('.');
+  if (dotIdx !== -1 && dotIdx < storageKey.length - 1) {
+    const rawExt = storageKey.slice(dotIdx + 1).toLowerCase();
+    if (/^[a-z0-9]{2,5}$/.test(rawExt)) {
+      ext = rawExt;
+    }
+  } else if (contentType && contentType.includes('webp')) {
+    ext = 'webp';
+  } else if (contentType && contentType.includes('png')) {
+    ext = 'png';
+  }
+  return `inline; filename="IMG_${num}.${ext}"`;
+}
+
 function buildMediaHeaders({ storageKey, contentType, disposition, etag, size }) {
+  const resolvedDisposition =
+    disposition || buildNeutralInlineDisposition(storageKey, contentType);
   const headers = baseHeaders({
     'Content-Type': contentType || 'application/octet-stream',
-    'Cache-Control': buildBrowserCacheControl(storageKey, disposition),
+    'Cache-Control': buildBrowserCacheControl(storageKey, resolvedDisposition),
+    'Content-Disposition': resolvedDisposition,
   });
-  if (disposition) {
-    headers['Content-Disposition'] = disposition;
-  }
   if (etag) {
     headers['ETag'] = etag;
   }

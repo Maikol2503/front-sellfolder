@@ -12,7 +12,7 @@ import { PhotoService, PhotoVariant } from '../../../core/services/photo.service
     } @else if (objectUrl()) {
       <img
         [src]="objectUrl()!"
-        [alt]="alt()"
+        alt="Foto"
         class="secure-image"
         loading="lazy"
         (error)="onImageError()"

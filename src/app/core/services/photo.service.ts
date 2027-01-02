@@ -414,7 +414,7 @@ export class PhotoService {
     });
   }
 
-  downloadLooseZip(productId: string, fallbackName = 'fotos_producto.zip'): Observable<void> {
+  downloadLooseZip(productId: string, fallbackName?: string): Observable<void> {
     return this.http
       .get(`${this.productsApi}/${productId}/download-zip`, {
         observe: 'response',
@@ -424,8 +424,9 @@ export class PhotoService {
         tap((res) => {
           const blob = res.body;
           if (!blob) return;
+          const neutralFallback = fallbackName || `fotos_${this.generateNeutralBaseNum()}.zip`;
           const filename =
-            this.extractFilename(res.headers.get('Content-Disposition')) || fallbackName;
+            this.extractFilename(res.headers.get('Content-Disposition')) || neutralFallback;
           this.triggerBrowserDownload(blob, filename);
         }),
         map(() => void 0)

@@ -2732,13 +2732,9 @@ export class ProductDetailStore {
     if (this.bulkActionBusy()) return;
     if (!this.confirmOwnerOverrideIfTakenByOther('descargar esta foto')) return;
 
-    const g = this.garment();
-    const grp = this.activeGroup();
-    const prefix = `${g?.code || 'producto'}_g${grp?.folder_number ?? 1}`;
-
     this.bulkActionBusy.set(true);
     try {
-      await this.executePhotoDownloadOrIosShare([photo], prefix);
+      await this.executePhotoDownloadOrIosShare([photo]);
     } catch {
       this.toast.error('No se pudo descargar la foto.');
     } finally {
@@ -2755,13 +2751,9 @@ export class ProductDetailStore {
     const targets = current.filter((p) => ids.includes(p.id));
     if (!targets.length) return;
 
-    const g = this.garment();
-    const grp = this.activeGroup();
-    const prefix = `${g?.code || 'producto'}_g${grp?.folder_number ?? 1}`;
-
     this.bulkActionBusy.set(true);
     try {
-      await this.executePhotoDownloadOrIosShare(targets, prefix);
+      await this.executePhotoDownloadOrIosShare(targets);
     } catch {
       this.toast.error('No se pudieron descargar todas las fotos seleccionadas.');
     } finally {
@@ -2769,10 +2761,10 @@ export class ProductDetailStore {
     }
   }
 
-  private async executePhotoDownloadOrIosShare(targets: Photo[], prefix: string): Promise<void> {
+  private async executePhotoDownloadOrIosShare(targets: Photo[]): Promise<void> {
     // En iPhone/iPad, usar la hoja nativa "Guardar N imágenes" para guardarlas directo al Carrete
     if (this.photos.isIosDevice() && this.photos.canShareMobileFiles()) {
-      const files = await this.photos.preparePhotoFiles(targets, prefix);
+      const files = await this.photos.preparePhotoFiles(targets);
       const outcome = await this.photos.sharePreparedFiles(files);
       if (outcome === 'shared') {
         this.toast.success(`${files.length} foto(s) listas en Fotos.`);
@@ -2788,7 +2780,7 @@ export class ProductDetailStore {
       }
     }
 
-    await this.photos.downloadPhotosIndividually(targets, prefix);
+    await this.photos.downloadPhotosIndividually(targets);
     this.toast.success(`${targets.length} foto(s) descargadas.`);
   }
 
@@ -3034,15 +3026,12 @@ export class ProductDetailStore {
     const g = this.garment();
     if (!g || this.downloadingZip()) return;
     if (!this.confirmOwnerOverrideIfTakenByOther('descargar las fotos de esta carpeta')) return;
-    const grp = this.activeGroup();
     const list = this.currentPhotos();
     if (!list.length) return;
 
-    const prefix = `${g.code || 'producto'}_g${grp?.folder_number ?? 1}`;
-
     this.downloadingZip.set(true);
     try {
-      await this.executePhotoDownloadOrIosShare(list, prefix);
+      await this.executePhotoDownloadOrIosShare(list);
     } catch {
       this.toast.error('No se pudieron descargar las fotos.');
     } finally {

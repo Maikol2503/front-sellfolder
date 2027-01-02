@@ -217,7 +217,7 @@ const PAGE_SIZE = 36;
               </div>
 
               <div class="photo-media-box">
-                <app-secure-img [photoId]="photo.id" [alt]="photo.original_filename" />
+                <app-secure-img [photoId]="photo.id" alt="Foto" />
               </div>
 
               <button
