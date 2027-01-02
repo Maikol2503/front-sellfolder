@@ -1,6 +1,19 @@
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
-import { Observable, catchError, finalize, firstValueFrom, map, of, shareReplay, switchMap, tap } from 'rxjs';
+import {
+  Observable,
+  Subscription,
+  catchError,
+  defer,
+  finalize,
+  firstValueFrom,
+  from,
+  map,
+  of,
+  shareReplay,
+  switchMap,
+  tap,
+} from 'rxjs';
 
 import { environment } from '../../../environments/environment';
 import { Photo } from '../models/catalog.model';
@@ -27,6 +40,7 @@ interface CachedMediaEntry {
 
 const MAX_CACHED_MEDIA = 260;
 const PRESIGNED_RENEWAL_BUFFER_MS = 45_000;
+const MAX_CONCURRENT_PROXY_FETCHES = 6;
 
 @Injectable({ providedIn: 'root' })
 export class PhotoService {
@@ -39,6 +53,13 @@ export class PhotoService {
   // Caché LRU acotada para Presigned URLs de Cloudflare R2 (con expiración) y Blob URLs locales
   private readonly mediaCache = new Map<string, CachedMediaEntry>();
   private readonly inFlight = new Map<string, Observable<string>>();
+
+  // Evita que las primeras 24 tarjetas disparen 24 llamadas /url en paralelo mientras la sonda decide
+  private discoveryPromise: Promise<void> | null = null;
+
+  // Cola con límite de concurrencia y cancelación para no saturar Railway cuando R2 está bloqueado
+  private activeProxyFetches = 0;
+  private readonly proxyQueue: Array<() => void> = [];
 
   private cacheKey(photoId: string, variant: PhotoVariant): string {
     return `${photoId}:${variant}`;
@@ -70,19 +91,105 @@ export class PhotoService {
       return existingReq;
     }
 
-    // Si ya se detectó que la red no llega directa a R2, evitar la llamada /url
-    // y descargar directamente por el proxy autenticado.
+    // Si ya se detectó bloqueo hacia R2, ir directo al proxy sin gastar una llamada /url
     if (this.directDelivery.isBroken) {
       const req$ = this.fetchProxyBlobUrl(photoId, variant, key).pipe(
         finalize(() => this.inFlight.delete(key)),
-        shareReplay(1)
+        shareReplay({ bufferSize: 1, refCount: true })
       );
       this.inFlight.set(key, req$);
       return req$;
     }
 
+    // Si aún no sabemos si R2 responde en esta sesión, solo la 1ª foto lanza /url + sonda;
+    // el resto de fotos en pantalla esperan la decisión y así ahorran todas las llamadas /url si hay bloqueo.
+    if (this.directDelivery.needsProbe) {
+      if (this.discoveryPromise) {
+        const gatedReq$ = defer(() => from(this.discoveryPromise!)).pipe(
+          switchMap(() => this.buildResolvedPhotoRequest(photoId, variant, key)),
+          finalize(() => this.inFlight.delete(key)),
+          shareReplay({ bufferSize: 1, refCount: true })
+        );
+        this.inFlight.set(key, gatedReq$);
+        return gatedReq$;
+      }
+
+      const leaderReq$ = defer(() => from(this.runLeaderDiscovery(photoId, variant, key))).pipe(
+        finalize(() => this.inFlight.delete(key)),
+        shareReplay({ bufferSize: 1, refCount: true })
+      );
+      this.inFlight.set(key, leaderReq$);
+      return leaderReq$;
+    }
+
+    const req$ = this.buildResolvedPhotoRequest(photoId, variant, key).pipe(
+      finalize(() => {
+        this.inFlight.delete(key);
+      }),
+      shareReplay({ bufferSize: 1, refCount: true })
+    );
+
+    this.inFlight.set(key, req$);
+    return req$;
+  }
+
+  private runLeaderDiscovery(
+    photoId: string,
+    variant: PhotoVariant,
+    key: string
+  ): Promise<string> {
+    let resolveGate!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      resolveGate = resolve;
+    });
+    this.discoveryPromise = gate;
+
     const params = new HttpParams().set('variant', variant);
-    const req$ = this.http
+    return firstValueFrom(
+      this.http.get<PhotoSignedUrlResponse>(`${this.photosApi}/${photoId}/url`, { params })
+    )
+      .then(async (meta) => {
+        if (meta.delivery === 'presigned' && meta.url) {
+          const signedUrl = meta.url;
+          const directOk = await firstValueFrom(this.directDelivery.ensureProbe(signedUrl));
+          resolveGate();
+          if (directOk) {
+            const ttlMs = Math.max(30_000, meta.expires_in * 1000 - PRESIGNED_RENEWAL_BUFFER_MS);
+            this.storeInCache(key, {
+              url: signedUrl,
+              isBlob: false,
+              expiresAtMs: Date.now() + ttlMs,
+            });
+            return signedUrl;
+          }
+          this.purgeNonBlobEntries();
+          return firstValueFrom(this.fetchProxyBlobUrl(photoId, variant, key));
+        }
+        resolveGate();
+        return firstValueFrom(this.fetchProxyBlobUrl(photoId, variant, key));
+      })
+      .catch(() => {
+        resolveGate();
+        return firstValueFrom(this.fetchProxyBlobUrl(photoId, variant, key));
+      })
+      .finally(() => {
+        if (this.discoveryPromise === gate) {
+          this.discoveryPromise = null;
+        }
+      });
+  }
+
+  private buildResolvedPhotoRequest(
+    photoId: string,
+    variant: PhotoVariant,
+    key: string
+  ): Observable<string> {
+    if (this.directDelivery.isBroken) {
+      return this.fetchProxyBlobUrl(photoId, variant, key);
+    }
+
+    const params = new HttpParams().set('variant', variant);
+    return this.http
       .get<PhotoSignedUrlResponse>(`${this.photosApi}/${photoId}/url`, { params })
       .pipe(
         switchMap((meta) => {
@@ -94,27 +201,49 @@ export class PhotoService {
               isBlob: false,
               expiresAtMs: Date.now() + ttlMs,
             });
-            return this.directDelivery.ensureProbe(signedUrl).pipe(
-              switchMap((directOk) => {
-                if (!directOk) {
-                  this.evictCacheKey(key);
-                  return this.fetchProxyBlobUrl(photoId, variant, key);
-                }
-                return of(signedUrl);
-              })
-            );
+            if (this.directDelivery.needsProbe) {
+              return this.directDelivery.ensureProbe(signedUrl).pipe(
+                switchMap((directOk) => {
+                  if (!directOk) {
+                    this.purgeNonBlobEntries();
+                    return this.fetchProxyBlobUrl(photoId, variant, key);
+                  }
+                  return of(signedUrl);
+                })
+              );
+            }
+            return of(signedUrl);
           }
           return this.fetchProxyBlobUrl(photoId, variant, key);
         }),
-        catchError(() => this.fetchProxyBlobUrl(photoId, variant, key)),
-        finalize(() => {
-          this.inFlight.delete(key);
-        }),
-        shareReplay(1)
+        catchError(() => this.fetchProxyBlobUrl(photoId, variant, key))
       );
+  }
 
-    this.inFlight.set(key, req$);
-    return req$;
+  /**
+   * Marca el bloqueo sobrevenido a mitad de sesión (ej. activación dinámica de bloqueo ISP)
+   * y limpia URLs firmadas directas en memoria para que las siguientes fotos usen el proxy al instante.
+   */
+  notifyDirectDeliveryBlocked(): void {
+    this.directDelivery.markBroken();
+    this.purgeNonBlobEntries();
+  }
+
+  private purgeNonBlobEntries(): void {
+    for (const [cacheKey, entry] of this.mediaCache.entries()) {
+      if (!entry.isBlob) {
+        this.mediaCache.delete(cacheKey);
+      }
+    }
+  }
+
+  private buildProxyParams(variant: PhotoVariant): HttpParams {
+    let params = new HttpParams().set('variant', variant);
+    const partition = this.directDelivery.getCachePartitionKey();
+    if (partition) {
+      params = params.set('u', partition);
+    }
+    return params;
   }
 
   private fetchProxyBlobUrl(
@@ -122,20 +251,79 @@ export class PhotoService {
     variant: PhotoVariant,
     key: string
   ): Observable<string> {
-    const params = new HttpParams().set('variant', variant);
-    return this.http
-      .get(`${this.photosApi}/${photoId}/file`, { params, responseType: 'blob' })
-      .pipe(
-        map((blob) => {
-          const objectUrl = URL.createObjectURL(blob);
-          this.storeInCache(key, {
-            url: objectUrl,
-            isBlob: true,
-            expiresAtMs: Number.POSITIVE_INFINITY,
-          });
-          return objectUrl;
-        })
-      );
+    const params = this.buildProxyParams(variant);
+    return this.runWithProxyLimit(() =>
+      this.http.get(`${this.photosApi}/${photoId}/file`, { params, responseType: 'blob' })
+    ).pipe(
+      map((blob) => {
+        const objectUrl = URL.createObjectURL(blob);
+        this.storeInCache(key, {
+          url: objectUrl,
+          isBlob: true,
+          expiresAtMs: Number.POSITIVE_INFINITY,
+        });
+        return objectUrl;
+      })
+    );
+  }
+
+  private runWithProxyLimit<T>(factory: () => Observable<T>): Observable<T> {
+    return new Observable<T>((observer) => {
+      let innerSub: Subscription | null = null;
+      let started = false;
+      let cancelled = false;
+      let slotReleased = false;
+
+      const releaseSlot = (): void => {
+        if (!started || slotReleased) return;
+        slotReleased = true;
+        this.activeProxyFetches = Math.max(0, this.activeProxyFetches - 1);
+        this.drainProxyQueue();
+      };
+
+      const start = (): void => {
+        if (cancelled) return;
+        started = true;
+        this.activeProxyFetches += 1;
+        innerSub = factory().subscribe({
+          next: (val) => observer.next(val),
+          error: (err) => {
+            releaseSlot();
+            observer.error(err);
+          },
+          complete: () => {
+            releaseSlot();
+            observer.complete();
+          },
+        });
+      };
+
+      if (this.activeProxyFetches < MAX_CONCURRENT_PROXY_FETCHES) {
+        start();
+      } else {
+        this.proxyQueue.push(start);
+      }
+
+      return () => {
+        cancelled = true;
+        if (!started) {
+          const idx = this.proxyQueue.indexOf(start);
+          if (idx !== -1) {
+            this.proxyQueue.splice(idx, 1);
+          }
+        } else {
+          innerSub?.unsubscribe();
+          releaseSlot();
+        }
+      };
+    });
+  }
+
+  private drainProxyQueue(): void {
+    while (this.activeProxyFetches < MAX_CONCURRENT_PROXY_FETCHES && this.proxyQueue.length > 0) {
+      const next = this.proxyQueue.shift();
+      next?.();
+    }
   }
 
   /**

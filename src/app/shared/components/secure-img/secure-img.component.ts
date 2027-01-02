@@ -102,10 +102,12 @@ export class SecureImgComponent {
       return;
     }
     const elapsedMs = Date.now() - this.startedAtMs;
-    // Un fallo lento (>8 s) indica que la red no llega directa a R2 (bloqueo de red),
-    // no una URL caducada (que falla en <1 s): ir directo al proxy autenticado.
-    const networkBlocked = elapsedMs > 8000;
-    if (!this.retriedExpired && !networkBlocked) {
+    // Un fallo lento (>5 s) indica bloqueo sobrevenido hacia R2 a mitad de sesión
+    // (no una URL caducada, que falla en <1 s): activar modo proxy global y descargar por backend.
+    const networkBlocked = elapsedMs > 5000;
+    if (networkBlocked) {
+      this.photoService.notifyDirectDeliveryBlocked();
+    } else if (!this.retriedExpired) {
       // Renovación transparente si la Presigned URL expiró en una pestaña inactiva
       this.retriedExpired = true;
       this.fetchUrl(id, this.variant(), true);

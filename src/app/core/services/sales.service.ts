@@ -1,6 +1,6 @@
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
-import { Observable, firstValueFrom } from 'rxjs';
+import { Observable, defer, firstValueFrom, from } from 'rxjs';
 
 import { environment } from '../../../environments/environment';
 import { DirectDeliveryService } from './direct-delivery.service';
@@ -146,6 +146,19 @@ export class SalesService {
     );
   }
 
+  private buildAttachmentProxyParams(download = false): HttpParams | undefined {
+    let params = new HttpParams();
+    if (download) {
+      params = params.set('download', 'true');
+    } else {
+      const partition = this.directDelivery.getCachePartitionKey();
+      if (partition) {
+        params = params.set('u', partition);
+      }
+    }
+    return params.keys().length > 0 ? params : undefined;
+  }
+
   /**
    * Resuelve la URL utilizable en el navegador (Presigned URL directa en R2 o Blob autenticado en local).
    * Si la red bloquea el acceso directo a R2 (sonda compartida con las fotos), cae al proxy autenticado.
@@ -155,26 +168,40 @@ export class SalesService {
     attachmentId: string,
     download = false
   ): Promise<{ url: string; isObjectUrl: boolean; mimeType: string; filename: string }> {
+    if (this.directDelivery.isBroken) {
+      const blob = await firstValueFrom(
+        this.http.get(`${this.salesApi}/${saleId}/attachments/${attachmentId}/file`, {
+          params: this.buildAttachmentProxyParams(download),
+          responseType: 'blob',
+        })
+      );
+      const ext = blob.type.includes('pdf') ? 'pdf' : blob.type.includes('png') ? 'png' : 'jpg';
+      return {
+        url: URL.createObjectURL(blob),
+        isObjectUrl: true,
+        mimeType: blob.type || 'application/octet-stream',
+        filename: `adjunto_${attachmentId.slice(0, 8)}.${ext}`,
+      };
+    }
+
     const meta = await firstValueFrom(
       this.getAttachmentSignedUrl(saleId, attachmentId, download)
     );
     if (meta.delivery === 'presigned' && meta.url) {
-      if (!this.directDelivery.isBroken) {
-        const directOk = await firstValueFrom(this.directDelivery.ensureProbe(meta.url));
-        if (directOk) {
-          return {
-            url: meta.url,
-            isObjectUrl: false,
-            mimeType: meta.mime_type,
-            filename: meta.original_filename,
-          };
-        }
+      const directOk = await firstValueFrom(this.directDelivery.ensureProbe(meta.url));
+      if (directOk) {
+        return {
+          url: meta.url,
+          isObjectUrl: false,
+          mimeType: meta.mime_type,
+          filename: meta.original_filename,
+        };
       }
       // Vía directa bloqueada: descargar por el proxy autenticado de la API
     }
     const blob = await firstValueFrom(
       this.http.get(`${this.salesApi}/${saleId}/attachments/${attachmentId}/file`, {
-        params: download ? new HttpParams().set('download', 'true') : undefined,
+        params: this.buildAttachmentProxyParams(download),
         responseType: 'blob',
       })
     );
@@ -187,8 +214,37 @@ export class SalesService {
   }
 
   getAttachmentBlob(saleId: string, attachmentId: string): Observable<Blob> {
+    if (this.directDelivery.isBroken) {
+      return this.fetchAttachmentProxyBlob(saleId, attachmentId);
+    }
+    return defer(() => from(this.resolveDirectOrProxyAttachmentBlob(saleId, attachmentId)));
+  }
+
+  private fetchAttachmentProxyBlob(saleId: string, attachmentId: string): Observable<Blob> {
     return this.http.get(`${this.salesApi}/${saleId}/attachments/${attachmentId}/file`, {
+      params: this.buildAttachmentProxyParams(false),
       responseType: 'blob',
     });
+  }
+
+  private async resolveDirectOrProxyAttachmentBlob(
+    saleId: string,
+    attachmentId: string
+  ): Promise<Blob> {
+    try {
+      const meta = await firstValueFrom(this.getAttachmentSignedUrl(saleId, attachmentId, false));
+      if (meta.delivery === 'presigned' && meta.url && meta.url.includes('/_media/')) {
+        const directOk = await firstValueFrom(this.directDelivery.ensureProbe(meta.url));
+        if (directOk) {
+          const resp = await fetch(meta.url, { mode: 'cors' });
+          if (resp.ok && resp.headers.get('x-sf-media-edge') === '1') {
+            return await resp.blob();
+          }
+        }
+      }
+    } catch {
+      // Fallback silencioso al proxy autenticado de Railway
+    }
+    return firstValueFrom(this.fetchAttachmentProxyBlob(saleId, attachmentId));
   }
 }
